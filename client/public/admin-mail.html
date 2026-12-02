@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mailtrap Test Console — AlumniSphere Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f5f3ed;
+      --surface: #fbfaf6;
+      --surface-raised: #fffefa;
+      --surface-tint: #eeece4;
+      --ink: #1d2b24;
+      --ink-soft: #415149;
+      --muted: #6b756e;
+      --line: #d8d8cf;
+      --line-strong: #bfc6bc;
+      --green: #245442;
+      --green-hover: #183e31;
+      --green-wash: #e4ebe4;
+      --clay: #b75e45;
+      --clay-wash: #f2e5df;
+      --danger: #a63e36;
+      --font-display: 'Newsreader', Georgia, serif;
+      --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      --ease: 180ms ease;
+    }
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --paper: #19221d;
+      --surface: #202b25;
+      --surface-raised: #26332c;
+      --surface-tint: #2b3830;
+      --ink: #f0eee6;
+      --ink-soft: #d2d7cd;
+      --muted: #a1aaa0;
+      --line: #3b4840;
+      --line-strong: #55645a;
+      --green: #a1c6a9;
+      --green-hover: #bdd9c2;
+      --green-wash: #2b4034;
+      --clay: #e3a18a;
+      --clay-wash: #45342d;
+      --danger: #f08e83;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: var(--paper); color: var(--ink); font: 400 14px/1.6 var(--font-body); -webkit-font-smoothing: antialiased; }
+    a { color: inherit; text-decoration: none; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    .container, .nav-container { width: min(1240px, calc(100% - 48px)); margin-inline: auto; }
+    .navbar { position: sticky; top: 0; z-index: 20; background: var(--paper); border-bottom: 1px solid var(--line); }
+    .nav-container { min-height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+    .brand { display: inline-flex; align-items: center; gap: 11px; }
+    .brand-logo { width: 38px; height: 38px; display: grid; place-items: center; background: var(--green); color: var(--surface); }
+    .brand-title { display: block; font-size: 17px; font-weight: 650; letter-spacing: -0.04em; line-height: 1.2; }
+    .brand-title .highlight { color: var(--green); }
+    .brand-subtitle { display: block; margin-top: 2px; color: var(--muted); font-size: 9px; font-weight: 600; letter-spacing: 0.13em; }
+    .primary-nav { display: flex; align-items: stretch; align-self: stretch; gap: 6px; }
+    .nav-link { position: relative; display: inline-flex; align-items: center; padding: 3px 12px 0; color: var(--muted); font-size: 13px; font-weight: 550; }
+    .nav-link::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2px; background: transparent; }
+    .nav-link:hover, .nav-link.active { color: var(--green); }
+    .nav-link.active::after { background: var(--green); }
+    .nav-right { display: flex; align-items: center; gap: 10px; }
+    .theme-toggle-btn { min-height: 36px; display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; border: 1px solid transparent; background: transparent; color: var(--ink-soft); cursor: pointer; font-size: 12px; }
+    [data-theme="light"] .moon-icon, [data-theme="dark"] .sun-icon { display: none; }
+    .btn { min-height: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 14px; border: 1px solid transparent; border-radius: 2px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .btn-primary { background: var(--green); border-color: var(--green); color: var(--surface-raised); }
+    .btn-primary:hover:not(:disabled) { background: var(--green-hover); }
+    .btn-outline { background: transparent; border-color: var(--line-strong); color: var(--ink); }
+    .btn-outline:hover { border-color: var(--green); color: var(--green); }
+    .btn-sm { min-height: 30px; padding: 0 10px; font-size: 11px; }
+    .page-header { padding: 40px 0 28px; border-bottom: 1px solid var(--line); }
+    .header-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+    .kicker { display: inline-flex; align-items: center; gap: 8px; color: var(--clay); font-size: 10px; font-weight: 650; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 10px; }
+    .kicker-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--clay); }
+    .page-header h1 { margin: 0; font: 400 clamp(32px, 4vw, 48px)/1.06 var(--font-display); letter-spacing: -0.03em; }
+    .page-header h1 em { color: var(--green); font-style: italic; }
+    .workspace { display: grid; grid-template-columns: 1.25fr 0.85fr; gap: 36px; padding: 36px 0 72px; align-items: start; }
+    .panel { background: var(--surface); border: 1px solid var(--line); padding: 28px; margin-bottom: 24px; }
+    .panel h2 { margin: 0 0 6px; font: 400 22px/1.15 var(--font-display); }
+    .panel p.sub { margin: 0 0 20px; color: var(--muted); font-size: 13px; }
+    .presets-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .form-group { display: flex; flex-direction: column; gap: 5px; margin-bottom: 14px; }
+    .form-group label { font-size: 12px; font-weight: 600; color: var(--ink-soft); }
+    .form-group input, .form-group select, .form-group textarea { padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: 2px; background: var(--surface-raised); font-size: 13px; }
+    .form-group textarea { resize: vertical; font-family: var(--font-body); }
+    .checkbox-row { display: flex; align-items: center; gap: 9px; padding: 11px 13px; border: 1px solid var(--line); background: var(--surface-tint); margin-bottom: 18px; font-size: 13px; cursor: pointer; }
+    .alert { display: none; padding: 13px 15px; margin-bottom: 18px; border: 1px solid var(--line); border-left: 3px solid var(--green); background: var(--green-wash); font-size: 13px; }
+    .alert.visible { display: block; }
+    .alert.error { border-left-color: var(--danger); background: var(--clay-wash); }
+    .mono { font: 500 11px/1.4 var(--font-mono); color: var(--green); word-break: break-all; }
+    .status-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+    .status-row:last-child { border-bottom: 0; }
+    .hist-item { padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+    .hist-item:last-child { border-bottom: 0; }
+    .badge { padding: 2px 6px; border: 1px solid var(--line-strong); font: 600 10px/1.2 var(--font-mono); }
+    .badge.SENT { border-color: var(--green); color: var(--green); }
+    .badge.SIMULATED { border-color: var(--clay); color: var(--clay); }
+    .badge.FAILED { border-color: var(--danger); color: var(--danger); }
+    @media (max-width: 920px) { .workspace, .form-row { grid-template-columns: 1fr; } .container, .nav-container { width: calc(100% - 32px); } .primary-nav { display: none; } }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/">
+        <div class="brand-logo"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></div>
+        <div><span class="brand-title">Alumni<span class="highlight">Sphere</span></span><span class="brand-subtitle">MAILTRAP CONSOLE</span></div>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right">
+        <button id="themeToggleBtn" class="theme-toggle-btn" type="button">
+          <svg class="sun-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+          <svg class="moon-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+          <span id="themeLabel">Dark</span>
+        </button>
+        <a href="/admin" class="btn btn-outline">Back to Admin Panel</a>
+      </div>
+    </div>
+  </header>
+
+  <section class="page-header">
+    <div class="container header-top">
+      <div>
+        <div class="kicker"><span class="kicker-dot"></span><span>OUTBOUND SERVICE &middot; MAILTRAP API</span></div>
+        <h1>Admin Email <em>Test Console.</em></h1>
+      </div>
+      <a href="https://docs.mailtrap.io/api-docs" target="_blank" rel="noopener noreferrer" class="btn btn-outline">Mailtrap API Docs &nearr;</a>
+    </div>
+  </section>
+
+  <main class="container workspace">
+    <section class="panel">
+      <h2>Compose Test Email</h2>
+      <p class="sub">Test live Mailtrap Sandbox or Production delivery. Credentials from <code>.env</code> are used automatically unless overridden below.</p>
+
+      <div class="presets-bar">
+        <button type="button" class="btn btn-outline btn-sm" id="presetWelcome">Preset: Welcome</button>
+        <button type="button" class="btn btn-outline btn-sm" id="presetAccepted">Preset: Application Accepted</button>
+        <button type="button" class="btn btn-outline btn-sm" id="presetBulletin">Preset: Urgent Bulletin</button>
+      </div>
+
+      <div id="mailAlert" class="alert" role="alert" aria-live="polite"></div>
+
+      <form id="mailTestForm">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="mtMode">Mailtrap API Mode</label>
+            <select id="mtMode">
+              <option value="sandbox">Sandbox (sandbox.api.mailtrap.io)</option>
+              <option value="production">Production (send.api.mailtrap.io)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="mtInboxId">Sandbox Inbox ID (optional override)</label>
+            <input id="mtInboxId" placeholder="Uses MAILTRAP_INBOX_ID from .env">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="mtToken">Mailtrap API Token (optional override)</label>
+          <input id="mtToken" type="password" placeholder="Uses MAILTRAP_API_TOKEN from .env">
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="mtFromEmail">From Email</label>
+            <input id="mtFromEmail" type="email" value="noreply@alumni.edu">
+          </div>
+          <div class="form-group">
+            <label for="mtFromName">From Name</label>
+            <input id="mtFromName" value="AlumniSphere">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="mtTo">Recipient Email *</label>
+            <input id="mtTo" type="email" required value="eren@alumni.edu" placeholder="recipient@example.com">
+          </div>
+          <div class="form-group">
+            <label for="mtToName">Recipient Name</label>
+            <input id="mtToName" value="Eren Kılıç">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="mtSubject">Subject *</label>
+            <input id="mtSubject" required value="AlumniSphere Mailtrap Integration Test">
+          </div>
+          <div class="form-group">
+            <label for="mtCategory">Category</label>
+            <input id="mtCategory" value="Integration Test">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="mtText">Plain Text Body</label>
+          <textarea id="mtText" rows="3">Hello from AlumniSphere! This is a test email sent via the Mailtrap Email API.</textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="mtHtml">HTML Body</label>
+          <textarea id="mtHtml" rows="4"><h2>AlumniSphere Mailtrap Test</h2><p>Your <strong>Mailtrap Email API</strong> integration is active and ready for notifications.</p></textarea>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="mtDryRun">
+          <span>Dry-run mode (simulate delivery locally without sending HTTP request to Mailtrap)</span>
+        </label>
+
+        <button type="submit" id="sendMailBtn" class="btn btn-primary">Send Test Email via Mailtrap</button>
+      </form>
+    </section>
+
+    <aside>
+      <section class="panel">
+        <h2>Mailtrap Configuration</h2>
+        <div class="status-row"><span>Status</span><strong id="cfgStatus" class="mono">Checking...</strong></div>
+        <div class="status-row"><span>Mode</span><span id="cfgMode" class="mono">—</span></div>
+        <div class="status-row"><span>Inbox ID</span><span id="cfgInbox" class="mono">—</span></div>
+        <div class="status-row"><span>API Token (.env)</span><span id="cfgToken" class="mono">—</span></div>
+        <div class="status-row"><span>Endpoint</span><span id="cfgEndpoint" class="mono">—</span></div>
+      </section>
+
+      <section class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <h2 style="margin:0;">Delivery History</h2>
+          <button type="button" id="refreshHistoryBtn" class="btn btn-outline btn-sm">Refresh</button>
+        </div>
+        <div id="mailHistoryList"><div class="mono" style="color:var(--muted);">Loading delivery log...</div></div>
+      </section>
+    </aside>
+  </main>
+
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const API_BASE = window.location.port === '5001' ? '' : 'http://localhost:5001';
+      const root = document.documentElement;
+      const themeLabel = document.getElementById('themeLabel');
+      function applyTheme(t) { root.setAttribute('data-theme', t); localStorage.setItem('alumni_theme', t); themeLabel.textContent = t === 'dark' ? 'Light' : 'Dark'; }
+      applyTheme(localStorage.getItem('alumni_theme') || 'light');
+      document.getElementById('themeToggleBtn').addEventListener('click', () => applyTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'));
+
+      const alertEl = document.getElementById('mailAlert');
+      const sendBtn = document.getElementById('sendMailBtn');
+      function esc(v) { const d = document.createElement('div'); d.textContent = v == null ? '' : String(v); return d.innerHTML; }
+
+      function getHeaders(extra) {
+        const token = localStorage.getItem('alumni_auth_token');
+        return Object.assign({ Accept: 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}, extra || {});
+      }
+
+      async function ensureAdmin() {
+        const res = await fetch(API_BASE + '/api/admin/assign-me', {
+          method: 'POST',
+          headers: getHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({})
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          localStorage.setItem('alumni_auth_user', JSON.stringify(data.user));
+          localStorage.setItem('alumni_auth_token', data.token);
+          if (window.AlumniNav) window.AlumniNav.refresh();
+        }
+      }
+
+      function renderHistory(history) {
+        const listEl = document.getElementById('mailHistoryList');
+        if (!history || !history.length) {
+          listEl.innerHTML = '<div style="color:var(--muted);font-size:13px;">No emails dispatched yet.</div>';
+          return;
+        }
+        listEl.innerHTML = history.map((h) => `
+          <div class="hist-item">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+              <strong>${esc(h.subject)}</strong>
+              <span class="badge ${esc(h.status)}">${esc(h.status)}</span>
+            </div>
+            <div style="color:var(--muted);">To: ${esc(h.to)} &middot; ${esc(h.mode)}</div>
+            ${h.error ? `<div style="color:var(--danger);margin-top:4px;">${esc(h.error)}</div>` : ''}
+            ${h.reason ? `<div style="color:var(--muted);margin-top:3px;">${esc(h.reason)}</div>` : ''}
+          </div>
+        `).join('');
+      }
+
+      async function loadConfig() {
+        let res = await fetch(API_BASE + '/api/admin/mail/config', { headers: getHeaders() });
+        if (res.status === 401 || res.status === 403) {
+          await ensureAdmin();
+          res = await fetch(API_BASE + '/api/admin/mail/config', { headers: getHeaders() });
+        }
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || 'Failed to load Mailtrap config.');
+
+        const c = data.config;
+        document.getElementById('cfgStatus').textContent = c.configured ? 'CONFIGURED' : 'TOKEN NOT IN .ENV';
+        document.getElementById('cfgMode').textContent = c.mode;
+        document.getElementById('cfgInbox').textContent = c.inboxId || 'Not set';
+        document.getElementById('cfgToken').textContent = c.tokenMasked || 'Not set';
+        document.getElementById('cfgEndpoint').textContent = c.endpoint;
+        document.getElementById('mtMode').value = c.mode;
+        if (c.fromEmail) document.getElementById('mtFromEmail').value = c.fromEmail;
+        if (c.fromName) document.getElementById('mtFromName').value = c.fromName;
+        renderHistory(data.history);
+      }
+
+      document.getElementById('presetWelcome').addEventListener('click', () => {
+        document.getElementById('mtSubject').value = 'Welcome to AlumniSphere!';
+        document.getElementById('mtCategory').value = 'Member Registration';
+        document.getElementById('mtText').value = 'Welcome to AlumniSphere! Your graduate network account is active.';
+        document.getElementById('mtHtml').value = '<h2>Welcome to AlumniSphere!</h2><p>Your graduate network account is now active. <em>Connections that outlast graduation.</em></p>';
+      });
+      document.getElementById('presetAccepted').addEventListener('click', () => {
+        document.getElementById('mtSubject').value = 'Application Status Update: ACCEPTED';
+        document.getElementById('mtCategory').value = 'Application Status';
+        document.getElementById('mtText').value = 'Congratulations! Your application for Junior Backend Developer has been marked as ACCEPTED.';
+        document.getElementById('mtHtml').value = '<h2>Application Update</h2><p>Congratulations! Your application status is now <strong>ACCEPTED</strong>.</p>';
+      });
+      document.getElementById('presetBulletin').addEventListener('click', () => {
+        document.getElementById('mtSubject').value = '[URGENT] Annual Alumni Homecoming 2026';
+        document.getElementById('mtCategory').value = 'Campus Bulletin';
+        document.getElementById('mtText').value = 'Registration is open for Annual Alumni Homecoming 2026.';
+        document.getElementById('mtHtml').value = '<h2>Annual Alumni Homecoming 2026</h2><p>Join graduates and faculty on campus this fall.</p>';
+      });
+
+      document.getElementById('mailTestForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        sendBtn.disabled = true;
+        sendBtn.textContent = 'Sending...';
+        try {
+          const payload = {
+            mode: document.getElementById('mtMode').value,
+            inboxId: document.getElementById('mtInboxId').value.trim(),
+            apiToken: document.getElementById('mtToken').value.trim(),
+            fromEmail: document.getElementById('mtFromEmail').value.trim(),
+            fromName: document.getElementById('mtFromName').value.trim(),
+            to: document.getElementById('mtTo').value.trim(),
+            toName: document.getElementById('mtToName').value.trim(),
+            subject: document.getElementById('mtSubject').value.trim(),
+            category: document.getElementById('mtCategory').value.trim(),
+            text: document.getElementById('mtText').value,
+            html: document.getElementById('mtHtml').value,
+            dryRun: document.getElementById('mtDryRun').checked
+          };
+
+          const res = await fetch(API_BASE + '/api/admin/mail/test', {
+            method: 'POST',
+            headers: getHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || 'Mailtrap send failed.');
+
+          alertEl.className = 'alert visible';
+          alertEl.textContent = data.message + (data.delivery ? ' (Status: ' + data.delivery.status + ')' : '');
+          await loadConfig();
+        } catch (err) {
+          alertEl.className = 'alert visible error';
+          alertEl.textContent = 'Error: ' + err.message;
+          await loadConfig().catch(() => {});
+        } finally {
+          sendBtn.disabled = false;
+          sendBtn.textContent = 'Send Test Email via Mailtrap';
+        }
+      });
+
+      document.getElementById('refreshHistoryBtn').addEventListener('click', loadConfig);
+      loadConfig().catch((err) => {
+        alertEl.className = 'alert visible error';
+        alertEl.textContent = err.message;
+      });
+    })();
+  </script>
+</body>
+</html>

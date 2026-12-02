@@ -39,6 +39,10 @@ app.get(['/admin', '/admin.html'], (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'admin.html'));
 });
 
+app.get(['/admin/mail', '/admin-mail.html'], (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'admin-mail.html'));
+});
+
 app.get(['/profile', '/profile.html'], (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'profile.html'));
 });

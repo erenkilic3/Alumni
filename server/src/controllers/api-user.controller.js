@@ -3,6 +3,7 @@ const AlumniModel = require('../models/alumni.model');
 const AnnouncementModel = require('../models/announcement.model');
 const JobPostingModel = require('../models/job-posting.model');
 const ApplicationModel = require('../models/application.model');
+const { MailtrapService } = require('../services');
 const { issueToken, extractToken, revokeToken } = require('../middlewares/auth.middleware');
 
 /**
@@ -310,6 +311,9 @@ class ApiUserController {
           userId: newUser.id
         });
       }
+
+      // Dispatch non-blocking welcome email via Mailtrap outbound service
+      MailtrapService.sendWelcomeEmail(newUser).catch(() => {});
 
       return res.status(201).json({
         success: true,

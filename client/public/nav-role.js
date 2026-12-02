@@ -34,6 +34,7 @@
     ADMIN: [
       { label: 'Directory', href: '/' },
       { label: 'Admin', href: '/admin' },
+      { label: 'Mail Test', href: '/admin/mail' },
       { label: 'My Profile', href: '/profile' },
       { label: 'Users', href: BACKEND_ORIGIN + '/users', external: true },
       { label: 'Announcements', href: BACKEND_ORIGIN + '/announcements', external: true },

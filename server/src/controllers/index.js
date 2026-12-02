@@ -7,6 +7,7 @@ const ApiAlumniController = require('./api-alumni.controller');
 const ApiJobController = require('./api-job.controller');
 const ApiApplicationController = require('./api-application.controller');
 const NestedController = require('./nested.controller');
+const ApiMailController = require('./api-mail.controller');
 
 module.exports = {
   UserController,
@@ -17,6 +18,7 @@ module.exports = {
   ApiAlumniController,
   ApiJobController,
   ApiApplicationController,
-  NestedController
+  NestedController,
+  ApiMailController
 };
 

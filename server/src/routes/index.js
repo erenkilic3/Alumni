@@ -9,6 +9,7 @@ const apiAlumniRoutes = require('./api-alumni.routes');
 const apiJobRoutes = require('./api-job.routes');
 const apiApplicationRoutes = require('./api-application.routes');
 const nestedRoutes = require('./nested.routes');
+const apiMailRoutes = require('./api-mail.routes');
 
 router.use(userRoutes);
 router.use(apiUserRoutes);
@@ -19,6 +20,7 @@ router.use(apiAlumniRoutes);
 router.use(apiJobRoutes);
 router.use(apiApplicationRoutes);
 router.use(nestedRoutes);
+router.use(apiMailRoutes);
 
 module.exports = {
   router,
@@ -30,6 +32,7 @@ module.exports = {
   apiAlumniRoutes,
   apiJobRoutes,
   apiApplicationRoutes,
-  nestedRoutes
+  nestedRoutes,
+  apiMailRoutes
 };
 
