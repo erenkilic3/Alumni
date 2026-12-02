@@ -697,6 +697,18 @@
 
       <div id="registerAlert" class="alert-box" role="alert" aria-live="polite"></div>
 
+      <div id="googleRegisterSection" style="margin-bottom: 22px; padding: 16px; border: 1px solid var(--line); background: var(--surface-raised);">
+        <div style="font-size: 11px; font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px;">QUICK SIGN UP WITH GOOGLE</div>
+        <div id="googleRegisterBtnContainer" style="display: flex; align-items: center;"></div>
+        <div id="googleRegisterStatus" style="margin-top: 8px; font-size: 12px; color: var(--muted);">Loading Google Sign-In...</div>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 12px; margin: 0 0 22px; color: var(--muted); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;">
+        <span style="flex: 1; height: 1px; background: var(--line);"></span>
+        <span>OR REGISTER WITH EMAIL</span>
+        <span style="flex: 1; height: 1px; background: var(--line);"></span>
+      </div>
+
       <form id="registerForm" novalidate>
         <div class="role-selector" role="radiogroup" aria-label="Account Role">
           <label class="role-option selected" data-role-card="STUDENT">
@@ -926,6 +938,7 @@
   </footer>
 
   <script src="/nav-role.js"></script>
+  <script src="/google-auth.js"></script>
   <script>
     (function () {
       const API_BASE = window.location.port === '5001' ? '' : 'http://localhost:5001';
@@ -1118,6 +1131,50 @@
       });
 
       loadRecentMembers();
+
+      if (window.AlumniGoogleAuth) {
+        window.AlumniGoogleAuth.init({
+          apiBase: API_BASE,
+          containerEl: document.getElementById('googleRegisterBtnContainer'),
+          statusEl: document.getElementById('googleRegisterStatus'),
+          buttonText: 'signup_with',
+          getExtraPayload: function () {
+            const selectedRole = document.querySelector('input[name="role"]:checked')?.value || 'STUDENT';
+            const department = document.getElementById('regDepartment').value;
+            const extra = { role: selectedRole === 'ADMIN' ? 'STUDENT' : selectedRole, department };
+            if (extra.role === 'ALUMNI') {
+              extra.graduationYear = Number(document.getElementById('regGradYear').value) || 2024;
+              extra.company = document.getElementById('regCompany').value.trim();
+              extra.jobTitle = document.getElementById('regJobTitle').value.trim();
+              extra.location = document.getElementById('regLocation').value.trim();
+              extra.skills = document.getElementById('regSkills').value.trim();
+              extra.bio = document.getElementById('regBio').value.trim();
+              extra.isMentor = document.getElementById('regIsMentor').checked;
+            }
+            return extra;
+          },
+          onSuccess: async function (data) {
+            const u = data.user || {};
+            const mailInfo = data.welcomeEmail || {};
+            const mailNote = mailInfo.status
+              ? ' &bull; WELCOME MAIL: ' + escapeHtml(mailInfo.status) + (mailInfo.mode ? ' (' + escapeHtml(mailInfo.mode.toUpperCase()) + ')' : '')
+              : '';
+            showAlert(
+              'success',
+              (data.isNewUser ? 'Registered with Google: ' : 'Signed in with Google: ') + (u.name || u.email),
+              data.isNewUser
+                ? 'Your AlumniSphere account was created using your verified Google account.'
+                : 'Welcome back! Signed in with your existing Google-linked account.',
+              '<div class="alert-meta">ID #' + escapeHtml(u.id) + ' &bull; ROLE: ' + escapeHtml(u.role) + ' &bull; DEPT: ' + escapeHtml(u.department) + mailNote + '</div>' +
+              '<div class="alert-links"><a href="/">Open Alumni Directory &rarr;</a><a href="/profile">Open Profile &rarr;</a></div>'
+            );
+            await loadRecentMembers();
+          },
+          onError: function (err) {
+            showAlert('error', 'Google sign-up failed', err.message || 'Could not authenticate with Google.');
+          }
+        });
+      }
     })();
   </script>
 </body>

@@ -1,5 +1,7 @@
+const path = require('path');
 const express = require('express');
 const cors = require('cors');
+require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
 require('dotenv').config();
 
 const { Pool } = require('pg');
@@ -492,6 +494,7 @@ const {
   apiAlumniRoutes,
   apiJobRoutes,
   apiApplicationRoutes,
+  apiMailRoutes,
   nestedRoutes
 } = require('./routes');
 const { JobPostingModel, ApplicationModel } = require('./models');
@@ -519,6 +522,9 @@ app.use(apiJobRoutes);
 
 // Mount REST API Direct Application routes (/api/applications, /api/applications/:id, /api/applications/count, etc.)
 app.use(apiApplicationRoutes);
+
+// Mount Admin Mailtrap Test Page & API routes (/admin/mail, /api/admin/mail/*)
+app.use(apiMailRoutes);
 
 // Mount REST API Nested Relational routes (/api/users/:userId/..., /api/alumni/:alumniId/..., /api/jobs/:jobId/..., /api/applications/:applicationId/...)
 app.use(nestedRoutes);

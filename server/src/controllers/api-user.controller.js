@@ -4,7 +4,7 @@ const AlumniModel = require('../models/alumni.model');
 const AnnouncementModel = require('../models/announcement.model');
 const JobPostingModel = require('../models/job-posting.model');
 const ApplicationModel = require('../models/application.model');
-const { MailtrapService } = require('../services');
+const { MailtrapService, GoogleAuthService } = require('../services');
 const { issueToken, extractToken, revokeToken } = require('../middlewares/auth.middleware');
 
 /**
@@ -28,6 +28,8 @@ class ApiUserController {
     this.logout = this.logout.bind(this);
     this.forgotPassword = this.forgotPassword.bind(this);
     this.resetPassword = this.resetPassword.bind(this);
+    this.googleAuthConfig = this.googleAuthConfig.bind(this);
+    this.googleAuth = this.googleAuth.bind(this);
     this.me = this.me.bind(this);
     this.assignAdminToMe = this.assignAdminToMe.bind(this);
     this.adminOverview = this.adminOverview.bind(this);
@@ -538,6 +540,106 @@ class ApiUserController {
       return res.status(500).json({
         success: false,
         error: 'Failed to reset password: ' + err.message
+      });
+    }
+  }
+
+  /**
+   * GET /api/auth/google/config
+   * Expose Google Identity Services public Client ID & availability to the frontend
+   */
+  async googleAuthConfig(req, res) {
+    return res.status(200).json({
+      success: true,
+      ...GoogleAuthService.getPublicConfig()
+    });
+  }
+
+  /**
+   * POST /api/auth/google
+   * Verify Google ID token and sign in or register a user account
+   */
+  async googleAuth(req, res) {
+    try {
+      const {
+        credential,
+        role,
+        department,
+        graduationYear,
+        company,
+        jobTitle,
+        location,
+        industry,
+        skills,
+        isMentor,
+        bio
+      } = req.body || {};
+
+      const googleProfile = await GoogleAuthService.verifyIdToken(credential);
+
+      let user = await this.model.findByEmail(googleProfile.email);
+      let isNewUser = false;
+      let alumniProfile = null;
+      let welcomeEmail = null;
+
+      if (!user) {
+        isNewUser = true;
+        const allowedGoogleRoles = ['STUDENT', 'ALUMNI'];
+        const requestedRole = role ? String(role).trim().toUpperCase() : 'STUDENT';
+        const safeRole = allowedGoogleRoles.includes(requestedRole) ? requestedRole : 'STUDENT';
+
+        user = await this.model.create({
+          name: googleProfile.name,
+          email: googleProfile.email,
+          role: safeRole,
+          department: department && String(department).trim() ? String(department).trim() : 'Belirtilmedi'
+        });
+
+        if (user.role === 'ALUMNI') {
+          alumniProfile = await AlumniModel.create({
+            name: user.name,
+            graduationYear: Number(graduationYear) || 2024,
+            department: user.department,
+            company: company && String(company).trim() ? String(company).trim() : 'Freelance / Independent',
+            role: jobTitle && String(jobTitle).trim() ? String(jobTitle).trim() : 'Alumni Member',
+            location: location && String(location).trim() ? String(location).trim() : 'Remote',
+            industry: industry && String(industry).trim() ? String(industry).trim() : 'Technology',
+            skills: skills || '',
+            isMentor: Boolean(isMentor),
+            bio: bio ? String(bio).trim() : '',
+            userId: user.id
+          });
+        }
+
+        // Dispatch welcome email via Mailtrap outbound service
+        welcomeEmail = await MailtrapService.sendWelcomeEmail(user).catch(() => null);
+      } else {
+        alumniProfile = await AlumniModel.findByUserId(user.id).catch(() => null);
+      }
+
+      const token = issueToken(user);
+
+      return res.status(isNewUser ? 201 : 200).json({
+        success: true,
+        provider: 'google',
+        isNewUser,
+        message: isNewUser
+          ? 'Account registered with Google successfully.'
+          : 'Signed in with Google successfully.',
+        token,
+        user,
+        googleProfile: {
+          picture: googleProfile.picture,
+          emailVerified: googleProfile.emailVerified
+        },
+        alumniProfile,
+        welcomeEmail
+      });
+    } catch (err) {
+      const statusCode = err.statusCode || 400;
+      return res.status(statusCode).json({
+        success: false,
+        error: err.message || 'Google authentication failed.'
       });
     }
   }

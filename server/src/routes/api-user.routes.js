@@ -61,11 +61,16 @@ router.post('/api/forgot-password', ApiUserController.forgotPassword);
 router.post('/forgot-password', ApiUserController.forgotPassword);
 router.post('/api/reset-password', ApiUserController.resetPassword);
 router.post('/reset-password', ApiUserController.resetPassword);
+router.get('/api/auth/google/config', ApiUserController.googleAuthConfig);
+router.post('/api/auth/google', ApiUserController.googleAuth);
 router.get(['/api/me', '/api/auth/me'], requireAuth, ApiUserController.me);
 
 // Admin Panel & RBAC endpoints
 router.get('/nav-role.js', (req, res) => {
   res.sendFile(path.resolve(__dirname, '../../../client/public/nav-role.js'));
+});
+router.get('/google-auth.js', (req, res) => {
+  res.sendFile(path.resolve(__dirname, '../../../client/public/google-auth.js'));
 });
 router.get('/admin', (req, res) => {
   res.sendFile(path.resolve(__dirname, '../../../client/public/admin.html'));

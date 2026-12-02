@@ -234,6 +234,8 @@ class MailtrapService {
       messageIds: providerResponse.message_ids || []
     });
 
+    console.log(`📧 Mailtrap SENT (${cfg.mode}) -> ${delivery.to} | "${payload.subject}" | ids=${JSON.stringify(delivery.messageIds)}`);
+
     return {
       success: true,
       simulated: false,

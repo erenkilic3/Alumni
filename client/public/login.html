@@ -598,6 +598,18 @@
 
       <div id="loginAlert" class="alert-box" role="alert" aria-live="polite"></div>
 
+      <div id="googleLoginSection" style="margin-bottom: 20px; padding: 15px; border: 1px solid var(--line); background: var(--surface-raised);">
+        <div style="font-size: 11px; font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px;">SIGN IN WITH GOOGLE</div>
+        <div id="googleLoginBtnContainer" style="display: flex; align-items: center;"></div>
+        <div id="googleLoginStatus" style="margin-top: 8px; font-size: 12px; color: var(--muted);">Loading Google Sign-In...</div>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 12px; margin: 0 0 20px; color: var(--muted); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;">
+        <span style="flex: 1; height: 1px; background: var(--line);"></span>
+        <span>OR SIGN IN WITH EMAIL</span>
+        <span style="flex: 1; height: 1px; background: var(--line);"></span>
+      </div>
+
       <form id="loginForm" novalidate>
         <div class="form-group">
           <label for="loginEmail">Email Address *</label>
@@ -667,6 +679,7 @@
   </footer>
 
   <script src="/nav-role.js"></script>
+  <script src="/google-auth.js"></script>
   <script>
     (function () {
       const API_BASE = window.location.port === '5001' ? '' : 'http://localhost:5001';
@@ -854,6 +867,28 @@
 
       renderSessionState();
       loadDemoAccounts();
+
+      if (window.AlumniGoogleAuth) {
+        window.AlumniGoogleAuth.init({
+          apiBase: API_BASE,
+          containerEl: document.getElementById('googleLoginBtnContainer'),
+          statusEl: document.getElementById('googleLoginStatus'),
+          buttonText: 'signin_with',
+          onSuccess: function (data) {
+            renderSessionState();
+            loadDemoAccounts();
+            const u = data.user || {};
+            showAlert(
+              'success',
+              (data.isNewUser ? 'Registered & signed in with Google: ' : 'Signed in with Google: ') + (u.name || u.email),
+              'Role: ' + (u.role || 'STUDENT') + ' — Session is now active across AlumniSphere.'
+            );
+          },
+          onError: function (err) {
+            showAlert('error', 'Google sign-in failed', err.message || 'Unable to sign in with Google.');
+          }
+        });
+      }
     })();
   </script>
 </body>
