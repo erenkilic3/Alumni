@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Integrations &amp; Alumni Map — AlumniSphere</title>
+  <meta name="description" content="Explore AlumniSphere external integrations: Alumni World & Turkey Map, Gemini AI Mentor Matching, GitHub Portfolio, Google Calendar, Zoom Mentorship, Cloudinary Media, and Resend/Brevo Automation.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f5f3ed;
+      --surface: #fbfaf6;
+      --surface-raised: #fffefa;
+      --surface-tint: #eeece4;
+      --ink: #1d2b24;
+      --ink-soft: #415149;
+      --muted: #6b756e;
+      --line: #d8d8cf;
+      --line-strong: #bfc6bc;
+      --green: #245442;
+      --green-hover: #183e31;
+      --green-wash: #e4ebe4;
+      --clay: #b75e45;
+      --clay-wash: #f2e5df;
+      --danger: #a63e36;
+      --font-display: 'Newsreader', Georgia, serif;
+      --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      --ease: 180ms ease;
+    }
+
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --paper: #19221d;
+      --surface: #202b25;
+      --surface-raised: #26332c;
+      --surface-tint: #2b3830;
+      --ink: #f0eee6;
+      --ink-soft: #d2d7cd;
+      --muted: #a1aaa0;
+      --line: #3b4840;
+      --line-strong: #55645a;
+      --green: #a1c6a9;
+      --green-hover: #bdd9c2;
+      --green-wash: #2b4034;
+      --clay: #e3a18a;
+      --clay-wash: #45342d;
+      --danger: #f08e83;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-width: 320px;
+      min-height: 100vh;
+      background: var(--paper);
+      color: var(--ink);
+      font: 400 14px/1.6 var(--font-body);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+
+    .container, .nav-container {
+      width: min(1220px, calc(100% - 48px));
+      margin-inline: auto;
+    }
+
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 400;
+      background: var(--paper);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .nav-container {
+      min-height: 74px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .brand { display: inline-flex; align-items: center; gap: 10px; }
+    .brand-logo {
+      width: 38px; height: 38px;
+      display: grid; place-items: center;
+      background: var(--green); color: var(--surface);
+    }
+    .brand-title { display: block; font-size: 16px; font-weight: 650; letter-spacing: -0.04em; line-height: 1.2; }
+    .brand-title .highlight { color: var(--green); }
+    .brand-subtitle { display: block; color: var(--muted); font-size: 9px; font-weight: 600; letter-spacing: 0.13em; }
+
+    .primary-nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .nav-link {
+      padding: 6px 11px;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 550;
+      border-bottom: 2px solid transparent;
+    }
+    .nav-link:hover, .nav-link.active { color: var(--green); border-bottom-color: var(--green); }
+
+    .nav-right { display: flex; align-items: center; gap: 10px; }
+    .theme-toggle-btn {
+      min-height: 34px; padding: 0 10px; border: 1px solid var(--line); background: transparent;
+      color: var(--ink-soft); cursor: pointer; font-size: 12px; border-radius: 2px;
+    }
+
+    .btn {
+      min-height: 36px; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      padding: 0 14px; border: 1px solid transparent; border-radius: 2px;
+      font-size: 12.5px; font-weight: 600; cursor: pointer; transition: all var(--ease);
+    }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-primary { background: var(--green); border-color: var(--green); color: var(--surface-raised); }
+    .btn-primary:hover:not(:disabled) { background: var(--green-hover); }
+    .btn-outline { background: transparent; border-color: var(--line-strong); color: var(--ink); }
+    .btn-outline:hover:not(:disabled) { border-color: var(--green); color: var(--green); }
+    .btn-sm { min-height: 30px; padding: 0 10px; font-size: 11.5px; }
+
+    .page-header {
+      padding: 42px 0 30px;
+      border-bottom: 1px solid var(--line);
+    }
+    .kicker {
+      display: inline-flex; align-items: center; gap: 8px;
+      color: var(--clay); font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+    .kicker-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--clay); }
+    .page-header h1 {
+      margin: 0; font: 400 clamp(32px, 4.2vw, 48px)/1.08 var(--font-display); letter-spacing: -0.03em;
+    }
+    .page-header h1 em { color: var(--green); font-style: italic; }
+    .page-header p { max-width: 680px; margin: 12px 0 0; color: var(--ink-soft); font-size: 14.5px; }
+
+    /* Status strip */
+    .status-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 10px;
+      margin: 24px 0 32px;
+    }
+    .status-pill {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .status-pill-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .status-pill strong { font-size: 12.5px; }
+    .badge {
+      font: 600 10px/1.2 var(--font-mono);
+      padding: 2px 6px;
+      border-radius: 2px;
+      border: 1px solid var(--line-strong);
+      text-transform: uppercase;
+    }
+    .badge-live { background: var(--green-wash); border-color: var(--green); color: var(--green); }
+    .badge-fallback { background: var(--clay-wash); border-color: var(--clay); color: var(--clay); }
+    .status-pill small { color: var(--muted); font-size: 11px; }
+
+    /* Section grid */
+    .hub-section {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      padding: 26px 28px;
+      margin-bottom: 28px;
+    }
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding-bottom: 16px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--line);
+    }
+    .section-head h2 {
+      margin: 4px 0 0;
+      font: 400 25px/1.15 var(--font-display);
+      letter-spacing: -0.02em;
+    }
+    .section-head p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px;
+    }
+
+    .subcard {
+      background: var(--surface-raised);
+      border: 1px solid var(--line);
+      padding: 18px 20px;
+    }
+    .subcard h3 {
+      margin: 0 0 6px;
+      font: 500 17px/1.25 var(--font-display);
+    }
+    .subcard .subdesc { margin: 0 0 14px; font-size: 12.5px; color: var(--muted); }
+
+    .form-group { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    .form-group label { font-size: 11.5px; font-weight: 600; color: var(--ink-soft); }
+    .form-group input, .form-group select, .form-group textarea {
+      width: 100%; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 2px;
+      background: var(--surface); color: var(--ink); font-size: 13px;
+    }
+    .form-group textarea { min-height: 76px; resize: vertical; }
+    .form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+
+    .output-box {
+      margin-top: 14px;
+      padding: 12px 14px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-left: 3px solid var(--green);
+      font-size: 12.5px;
+      display: none;
+    }
+    .output-box.visible { display: block; }
+    .output-box.error { border-left-color: var(--danger); background: var(--clay-wash); }
+
+    .tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .tag {
+      padding: 2px 8px;
+      background: var(--green-wash);
+      color: var(--green);
+      font: 500 11px/1.4 var(--font-mono);
+      border-radius: 2px;
+    }
+
+    /* Map */
+    #alumniMap {
+      height: 390px;
+      width: 100%;
+      border: 1px solid var(--line-strong);
+      z-index: 1;
+    }
+    .city-list {
+      max-height: 390px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .city-card {
+      padding: 12px 14px;
+      background: var(--surface-raised);
+      border: 1px solid var(--line);
+      cursor: pointer;
+      transition: border-color var(--ease);
+    }
+    .city-card:hover { border-color: var(--green); }
+    .city-card-top { display: flex; justify-content: space-between; align-items: center; }
+
+    .repo-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .repo-card {
+      padding: 10px 12px;
+      background: var(--surface-raised);
+      border: 1px solid var(--line);
+      font-size: 12px;
+    }
+
+    .mentor-card {
+      padding: 12px 14px;
+      background: var(--surface-raised);
+      border: 1px solid var(--line);
+      border-left: 3px solid var(--green);
+      margin-top: 10px;
+    }
+
+    .footer {
+      border-top: 1px solid var(--line);
+      padding: 24px 0;
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 20px;
+    }
+
+    @media (max-width: 900px) {
+      .two-col, .form-row { grid-template-columns: 1fr; }
+      .hub-section { padding: 20px 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/">
+        <div class="brand-logo">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
+            <path d="M6 12v5c3 3 9 3 12 0v-5"/>
+          </svg>
+        </div>
+        <div>
+          <span class="brand-title">Alumni<span class="highlight">Sphere</span></span>
+          <span class="brand-subtitle">INTEGRATIONS GATEWAY</span>
+        </div>
+      </a>
+
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation">
+        <a href="/" class="nav-link">Directory</a>
+        <a href="/integrations" class="nav-link active">Integrations &amp; Map</a>
+        <a href="/login" class="nav-link">Login</a>
+        <a href="/register" class="nav-link">Register</a>
+      </nav>
+
+      <div class="nav-right">
+        <button id="themeToggleBtn" class="theme-toggle-btn" type="button">Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="page-header">
+    <div class="container">
+      <div class="kicker"><span class="kicker-dot"></span><span>EXTERNAL SERVICES &amp; AI HUB</span></div>
+      <h1>Connected ecosystem for <em>global alumni.</em></h1>
+      <p>
+        Live status and interactive consoles for all 6 integration pillars: LinkedIn &amp; GitHub identity,
+        Resend/Brevo notifications, Google Calendar &amp; Zoom mentorship, World/Turkey Alumni Map,
+        Cloudinary cloud storage, and Gemini AI intelligence.
+      </p>
+    </div>
+  </section>
+
+  <main class="container">
+    <!-- Live Status Matrix -->
+    <div id="statusStrip" class="status-strip">
+      <div class="status-pill"><strong>Loading integration status...</strong><small>Querying /api/integrations/status</small></div>
+    </div>
+
+    <!-- 4. Konum ve Mezun Haritası -->
+    <section class="hub-section" id="sec-map">
+      <div class="section-head">
+        <div>
+          <div class="kicker" style="margin-bottom:4px;"><span class="kicker-dot"></span><span>4. LOCATION &amp; ALUMNI MAP</span></div>
+          <h2>World &amp; Turkey Alumni Distribution Map</h2>
+          <p>Geocoded via Google Maps Platform / Mapbox API (with Turkey &amp; global hub fallback). Click a city to focus.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="focusTurkeyBtn" class="btn btn-outline btn-sm">Focus Turkey</button>
+          <button type="button" id="focusWorldBtn" class="btn btn-outline btn-sm">World View</button>
+          <button type="button" id="refreshMapBtn" class="btn btn-primary btn-sm">Refresh Map</button>
+        </div>
+      </div>
+
+      <div class="two-col" style="grid-template-columns: minmax(0, 1.55fr) minmax(260px, 0.85fr);">
+        <div id="alumniMap"></div>
+        <div>
+          <div id="mapSummaryBar" style="font: 600 11.5px/1.4 var(--font-mono); color: var(--muted); margin-bottom: 10px;">
+            Loading alumni coordinates...
+          </div>
+          <div id="cityList" class="city-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Akıllı Özellikler (Gemini AI) -->
+    <section class="hub-section" id="sec-ai">
+      <div class="section-head">
+        <div>
+          <div class="kicker" style="margin-bottom:4px;"><span class="kicker-dot"></span><span>6. SMART FEATURES &middot; GEMINI AI</span></div>
+          <h2>AI Mentor Matching &amp; Job Posting Summarizer</h2>
+          <p>Powered by Google Gemini API (`GEMINI_API_KEY`) with instant deterministic scoring fallback.</p>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <!-- Mentor Matching -->
+        <div class="subcard">
+          <h3>Automatic Student-Mentor Matching</h3>
+          <p class="subdesc">Enter a student's department, skills, and goals to rank the strongest alumni mentors.</p>
+          <form id="mentorMatchForm">
+            <div class="form-group">
+              <label for="aiDept">Student Department</label>
+              <input type="text" id="aiDept" value="Computer Engineering" placeholder="e.g. Computer Engineering">
+            </div>
+            <div class="form-group">
+              <label for="aiSkills">Skills / Interests (comma separated)</label>
+              <input type="text" id="aiSkills" value="Cloud, Kubernetes, Go, Backend" placeholder="e.g. React, TypeScript, AI">
+            </div>
+            <div class="form-group">
+              <label for="aiGoals">Career Goal</label>
+              <textarea id="aiGoals" placeholder="Describe target role or industry...">Want to work in distributed cloud infrastructure or European tech companies after graduation.</textarea>
+            </div>
+            <button type="submit" id="mentorMatchBtn" class="btn btn-primary">Find Best Mentors</button>
+          </form>
+          <div id="mentorMatchOutput" class="output-box"></div>
+        </div>
+
+        <!-- Job Summarizer -->
+        <div class="subcard">
+          <h3>Job Posting Summarizer &amp; Auto-Tagger</h3>
+          <p class="subdesc">Select an active AlumniSphere job or paste any description to extract summary, seniority, and tags.</p>
+          <form id="jobSummaryForm">
+            <div class="form-group">
+              <label for="aiJobSelect">Pick Existing Job (optional)</label>
+              <select id="aiJobSelect">
+                <option value="">— Custom Job Description —</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="aiJobTitle">Job Title</label>
+                <input type="text" id="aiJobTitle" value="Senior Backend Cloud Engineer">
+              </div>
+              <div class="form-group">
+                <label for="aiJobCompany">Company</label>
+                <input type="text" id="aiJobCompany" value="Alumni Tech Labs">
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="aiJobDesc">Description</label>
+              <textarea id="aiJobDesc">We are hiring a Senior Backend Engineer experienced with Node.js, PostgreSQL, Docker, and Kubernetes to architect high-throughput distributed APIs. Remote-friendly across Europe and Turkey.</textarea>
+            </div>
+            <button type="submit" id="jobSummaryBtn" class="btn btn-primary">Summarize &amp; Tag Job</button>
+          </form>
+          <div id="jobSummaryOutput" class="output-box"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1. Profil, Kariyer & Kimlik -->
+    <section class="hub-section" id="sec-identity">
+      <div class="section-head">
+        <div>
+          <div class="kicker" style="margin-bottom:4px;"><span class="kicker-dot"></span><span>1. PROFILE, CAREER &amp; IDENTITY</span></div>
+          <h2>GitHub Portfolio Sync &amp; LinkedIn OpenID Connect</h2>
+          <p>Fetch live open-source repositories, language stats, and verify one-click LinkedIn + Google sign-up.</p>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="subcard">
+          <h3>GitHub REST API Profile &amp; Repos Explorer</h3>
+          <p class="subdesc">Works live right away — enter any graduate's GitHub username to fetch stats and top repos.</p>
+          <form id="githubForm" style="display:flex;gap:8px;align-items:flex-end;">
+            <div class="form-group" style="flex:1;margin-bottom:0;">
+              <label for="githubUsername">GitHub Username</label>
+              <input type="text" id="githubUsername" value="erenkilic3" placeholder="e.g. erenkilic3 or torvalds">
+            </div>
+            <button type="submit" id="githubFetchBtn" class="btn btn-primary">Fetch GitHub</button>
+          </form>
+          <div id="githubOutput" class="output-box"></div>
+        </div>
+
+        <div class="subcard">
+          <h3>Social OAuth Providers (Google &amp; LinkedIn OIDC)</h3>
+          <p class="subdesc">One-click registration pulls verified name, email, and profile avatar directly into AlumniSphere.</p>
+          <div id="oauthSummary" style="font-size:12.5px;color:var(--ink-soft);margin-bottom:14px;">Checking OAuth status...</div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <a href="/register" class="btn btn-primary btn-sm">Open Register Page &rarr;</a>
+            <a href="/login" class="btn btn-outline btn-sm">Open Login Page &rarr;</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Etkinlik ve Mentorluk Yönetimi -->
+    <section class="hub-section" id="sec-events">
+      <div class="section-head">
+        <div>
+          <div class="kicker" style="margin-bottom:4px;"><span class="kicker-dot"></span><span>3. EVENTS &amp; MENTORSHIP</span></div>
+          <h2>Google Calendar Events &amp; Zoom Mentorship Rooms</h2>
+          <p>Add "Mezuniyet Buluşması" or "Kariyer Günü" to Google Calendar in one click, and generate Zoom mentorship links.</p>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <!-- Google Calendar -->
+        <div class="subcard">
+          <h3>Google Calendar Event Creator</h3>
+          <p class="subdesc">Generates a 1-click Google Calendar link, downloadable <code>.ics</code> file, and direct API sync if token is set.</p>
+          <div id="existingEventsList" style="margin-bottom:14px;"></div>
+          <form id="calendarForm">
+            <div class="form-group">
+              <label for="calTitle">Event Title</label>
+              <input type="text" id="calTitle" value="Mezuniyet Buluşması &amp; Kariyer Günü">
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="calStart">Start Date &amp; Time</label>
+                <input type="datetime-local" id="calStart" value="2026-06-20T18:00">
+              </div>
+              <div class="form-group">
+                <label for="calLocation">Location</label>
+                <input type="text" id="calLocation" value="Kampüs Konferans Salonu">
+              </div>
+            </div>
+            <button type="submit" id="calSubmitBtn" class="btn btn-primary">Create Calendar Event</button>
+          </form>
+          <div id="calendarOutput" class="output-box"></div>
+        </div>
+
+        <!-- Zoom Mentorship -->
+        <div class="subcard">
+          <h3>Zoom Mentorship Meeting Generator</h3>
+          <p class="subdesc">Auto-generates an online meeting room when a student-mentor session is approved.</p>
+          <form id="zoomForm">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="zoomMentor">Alumni Mentor</label>
+                <input type="text" id="zoomMentor" value="Hakan Tosun (Google)">
+              </div>
+              <div class="form-group">
+                <label for="zoomStudent">Student Name</label>
+                <input type="text" id="zoomStudent" value="Eren Kılıç">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="zoomTopic">Session Topic</label>
+                <input type="text" id="zoomTopic" value="Cloud Engineering Career Mentorship">
+              </div>
+              <div class="form-group">
+                <label for="zoomDuration">Duration (min)</label>
+                <input type="number" id="zoomDuration" value="45" min="15" max="180">
+              </div>
+            </div>
+            <button type="submit" id="zoomSubmitBtn" class="btn btn-primary">Generate Zoom Link</button>
+          </form>
+          <div id="zoomOutput" class="output-box"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Medya (Cloudinary) & 2. Bildirim Otomasyonu (Resend / Brevo) -->
+    <section class="hub-section" id="sec-media-mail">
+      <div class="section-head">
+        <div>
+          <div class="kicker" style="margin-bottom:4px;"><span class="kicker-dot"></span><span>2 &amp; 5. CLOUDINARY MEDIA &amp; RESEND / BREVO AUTOMATION</span></div>
+          <h2>Cloud Asset Storage &amp; Multi-Provider Email Dispatch</h2>
+          <p>Upload profile photos or CV PDFs to Cloudinary, and dispatch automated notifications through Resend, Brevo, or Mailtrap.</p>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <!-- Cloudinary -->
+        <div class="subcard">
+          <h3>Cloudinary Uploader (Avatar / Album / CV PDF)</h3>
+          <p class="subdesc">Select a local image or PDF (or leave empty to test with a sample avatar) to upload with signed SHA-1 auth.</p>
+          <form id="cloudinaryForm">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="cldAssetType">Asset Category</label>
+                <select id="cldAssetType">
+                  <option value="avatar">Profile Photo (Auto-resize 256x256)</option>
+                  <option value="event_album">Event Album Photo</option>
+                  <option value="cv_pdf">Graduate CV (PDF)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="cldFileInput">Choose File (Image or PDF)</label>
+                <input type="file" id="cldFileInput" accept="image/*,.pdf">
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="submit" id="cldUploadBtn" class="btn btn-primary">Upload to Cloudinary</button>
+              <button type="button" id="cldSignBtn" class="btn btn-outline">Inspect Upload Signature</button>
+            </div>
+          </form>
+          <div id="cloudinaryOutput" class="output-box"></div>
+        </div>
+
+        <!-- Resend / Brevo / Mailtrap -->
+        <div class="subcard">
+          <h3>Resend / Brevo / Mailtrap Notification Automation</h3>
+          <p class="subdesc">Trigger templated alumni reunion invitations, job alerts, or verification emails.</p>
+          <form id="notifyMailForm">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="notifProvider">Mail Provider</label>
+                <select id="notifProvider">
+                  <option value="resend">Resend API</option>
+                  <option value="brevo">Brevo (Sendinblue) API</option>
+                  <option value="mailtrap">Mailtrap Email API</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="notifTemplate">Notification Template</label>
+                <select id="notifTemplate">
+                  <option value="reunion_invite">Mezun Buluşması Davetiyesi</option>
+                  <option value="job_alert">Yeni İş İlanı Bildirimi</option>
+                  <option value="account_verification">Hesap Doğrulama E-postası</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="notifTo">Recipient Email</label>
+                <input type="email" id="notifTo" value="eren@alumni.edu" required>
+              </div>
+              <div class="form-group">
+                <label for="notifName">Recipient Name</label>
+                <input type="text" id="notifName" value="Eren Kılıç">
+              </div>
+            </div>
+            <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin-bottom:12px;">
+              <input type="checkbox" id="notifDryRun"> Dry-run simulation (do not call live provider)
+            </label>
+            <button type="submit" id="notifSubmitBtn" class="btn btn-primary">Send Notification</button>
+          </form>
+          <div id="notifyMailOutput" class="output-box"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+      <div><strong>AlumniSphere</strong> &middot; External Services &amp; AI Gateway</div>
+      <div style="display:flex;gap:14px;font-family:var(--font-mono);font-size:11px;">
+        <a href="/">directory</a>
+        <a href="/admin/mail">mail console</a>
+        <a href="/register">register</a>
+        <a href="http://localhost:5001/api/integrations/status" target="_blank" rel="noopener noreferrer">status json</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const API_BASE = window.location.port === '5001' ? '' : 'http://localhost:5001';
+      const root = document.documentElement;
+      const themeBtn = document.getElementById('themeToggleBtn');
+
+      function applyTheme(t) {
+        root.setAttribute('data-theme', t);
+        localStorage.setItem('alumni_theme', t);
+        themeBtn.textContent = t === 'dark' ? 'Light' : 'Dark';
+      }
+      applyTheme(localStorage.getItem('alumni_theme') || 'light');
+      themeBtn.addEventListener('click', function () {
+        applyTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+      });
+
+      function esc(v) {
+        const d = document.createElement('div');
+        d.textContent = v == null ? '' : String(v);
+        return d.innerHTML;
+      }
+
+      function showBox(el, html, isError) {
+        el.className = 'output-box visible' + (isError ? ' error' : '');
+        el.innerHTML = html;
+      }
+
+      // 1. Load Status Strip
+      async function loadStatus() {
+        const strip = document.getElementById('statusStrip');
+        const oauthSummary = document.getElementById('oauthSummary');
+        try {
+          const res = await fetch(API_BASE + '/api/integrations/status');
+          const data = await res.json();
+          const c = data.categories || {};
+
+          const cards = [
+            { name: 'Google OAuth', live: c.identityAndCareer?.googleAuth?.enabled, sub: 'GOOGLE_CLIENT_ID' },
+            { name: 'LinkedIn OIDC', live: c.identityAndCareer?.linkedinOidc?.enabled, sub: 'LINKEDIN_CLIENT_ID' },
+            { name: 'GitHub REST', live: true, sub: c.identityAndCareer?.githubRest?.rateLimitTier || 'Public API' },
+            { name: 'Resend / Brevo', live: c.emailAutomation?.providers?.resend?.configured || c.emailAutomation?.providers?.brevo?.configured, sub: 'Mailtrap: ' + (c.emailAutomation?.providers?.mailtrap?.configured ? 'LIVE' : 'SIM') },
+            { name: 'G-Calendar & Zoom', live: c.eventsAndMentorship?.zoom?.configured, sub: '1-click GCal always active' },
+            { name: 'Maps / Mapbox', live: c.locationAndMap?.googleMapsConfigured || c.locationAndMap?.mapboxConfigured, sub: c.locationAndMap?.provider || 'Leaflet + Cities' },
+            { name: 'Cloudinary', live: c.mediaAndFiles?.configured, sub: c.mediaAndFiles?.cloudName || 'Signed upload ready' },
+            { name: 'Gemini AI', live: c.aiSmartFeatures?.configured, sub: c.aiSmartFeatures?.model || 'gemini-2.5-flash' }
+          ];
+
+          strip.innerHTML = cards.map(function (card) {
+            return (
+              '<div class="status-pill">' +
+                '<div class="status-pill-top">' +
+                  '<strong>' + esc(card.name) + '</strong>' +
+                  '<span class="badge ' + (card.live ? 'badge-live' : 'badge-fallback') + '">' + (card.live ? 'LIVE' : 'READY') + '</span>' +
+                '</div>' +
+                '<small>' + esc(card.sub) + '</small>' +
+              '</div>'
+            );
+          }).join('');
+
+          oauthSummary.innerHTML =
+            '<strong>Google Identity Services:</strong> ' + (c.identityAndCareer?.googleAuth?.enabled ? 'Configured & Live' : 'Set GOOGLE_CLIENT_ID in .env') + '<br>' +
+            '<strong>LinkedIn OpenID Connect:</strong> ' + (c.identityAndCareer?.linkedinOidc?.enabled ? 'Configured & Live' : 'Set LINKEDIN_CLIENT_ID & LINKEDIN_CLIENT_SECRET in .env') + '<br>' +
+            '<strong>Callback URI:</strong> <code>' + esc(c.identityAndCareer?.linkedinOidc?.redirectUri || '') + '</code>';
+        } catch (err) {
+          strip.innerHTML = '<div class="status-pill"><strong>Backend offline</strong><small>Start API on port 5001</small></div>';
+        }
+      }
+
+      // 2. Interactive Alumni Map (Leaflet)
+      let map = null;
+      let markerLayer = null;
+
+      function initMap() {
+        if (typeof L === 'undefined') return;
+        map = L.map('alumniMap').setView([44, 22], 4);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+        markerLayer = L.layerGroup().addTo(map);
+      }
+
+      async function loadAlumniMap() {
+        const summaryEl = document.getElementById('mapSummaryBar');
+        const listEl = document.getElementById('cityList');
+        try {
+          const res = await fetch(API_BASE + '/api/integrations/map/alumni');
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || 'Failed to load map data');
+
+          summaryEl.textContent =
+            data.totalAlumniMapped + ' ALUMNI MAPPED ACROSS ' + data.totalCities + ' CITIES • ENGINE: ' + (data.config?.provider || 'Geocoder');
+
+          if (markerLayer) markerLayer.clearLayers();
+
+          const clusters = data.clusters || [];
+          clusters.forEach(function (c) {
+            if (map && markerLayer) {
+              const marker = L.circleMarker([c.lat, c.lng], {
+                radius: Math.min(22, 8 + c.count * 3),
+                color: '#245442',
+                fillColor: '#245442',
+                fillOpacity: 0.72,
+                weight: 2
+              }).addTo(markerLayer);
+
+              const membersHtml = (c.members || []).map(function (m) {
+                return '<li><strong>' + esc(m.name) + '</strong> — ' + esc(m.role) + ' @ ' + esc(m.company) + '</li>';
+              }).join('');
+
+              marker.bindPopup(
+                '<div style="font-family:Inter,sans-serif;font-size:12px;">' +
+                  '<strong>' + esc(c.label) + '</strong> (' + c.count + ' alumni)<br>' +
+                  '<ul style="margin:6px 0 0;padding-left:16px;">' + membersHtml + '</ul>' +
+                '</div>'
+              );
+            }
+          });
+
+          listEl.innerHTML = clusters.map(function (c) {
+            return (
+              '<div class="city-card" data-lat="' + c.lat + '" data-lng="' + c.lng + '">' +
+                '<div class="city-card-top">' +
+                  '<strong>' + esc(c.label) + '</strong>' +
+                  '<span class="badge badge-live">' + c.count + ' ALUMNI</span>' +
+                '</div>' +
+                '<div style="font-size:11.5px;color:var(--muted);margin-top:4px;">' +
+                  'Mentors: ' + c.mentorCount + ' &middot; Companies: ' + esc((c.companies || []).join(', ')) +
+                '</div>' +
+              '</div>'
+            );
+          }).join('');
+
+          listEl.querySelectorAll('.city-card').forEach(function (card) {
+            card.addEventListener('click', function () {
+              if (map) {
+                map.flyTo([Number(card.dataset.lat), Number(card.dataset.lng)], 9, { duration: 0.8 });
+              }
+            });
+          });
+        } catch (err) {
+          summaryEl.textContent = 'Map error: ' + err.message;
+        }
+      }
+
+      document.getElementById('focusTurkeyBtn').addEventListener('click', function () {
+        if (map) map.flyTo([39.1, 35.2], 6, { duration: 0.7 });
+      });
+      document.getElementById('focusWorldBtn').addEventListener('click', function () {
+        if (map) map.flyTo([44, 18], 3, { duration: 0.7 });
+      });
+      document.getElementById('refreshMapBtn').addEventListener('click', loadAlumniMap);
+
+      // 3. GitHub REST API Explorer
+      document.getElementById('githubForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const username = document.getElementById('githubUsername').value.trim();
+        const btn = document.getElementById('githubFetchBtn');
+        const out = document.getElementById('githubOutput');
+        btn.disabled = true;
+        btn.textContent = 'Fetching...';
+        try {
+          const res = await fetch(API_BASE + '/api/integrations/github/' + encodeURIComponent(username));
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || 'GitHub lookup failed');
+          const p = data.portfolio;
+          const langs = (p.languages || []).slice(0, 5).map(function (l) {
+            return '<span class="tag">' + esc(l.name) + ' ' + l.percentage + '%</span>';
+          }).join('');
+          const repos = (p.topRepositories || []).slice(0, 4).map(function (r) {
+            return (
+              '<div class="repo-card">' +
+                '<a href="' + esc(r.htmlUrl) + '" target="_blank" rel="noopener noreferrer" style="font-weight:650;color:var(--green);">' + esc(r.name) + ' &nearr;</a>' +
+                '<div style="color:var(--muted);margin:3px 0;">' + esc(r.description) + '</div>' +
+                '<div style="font-family:var(--font-mono);font-size:11px;">' + esc(r.language) + ' &bull; &#9733; ' + r.stars + ' &bull; Forks ' + r.forks + '</div>' +
+              '</div>'
+            );
+          }).join('');
+
+          showBox(out,
+            '<div style="display:flex;align-items:center;gap:12px;">' +
+              '<img src="' + esc(p.avatarUrl) + '" alt="" style="width:44px;height:44px;border-radius:50%;border:1px solid var(--line);">' +
+              '<div>' +
+                '<strong>' + esc(p.name) + '</strong> <a href="' + esc(p.profileUrl) + '" target="_blank" rel="noopener noreferrer" style="color:var(--green);font-family:var(--font-mono);font-size:11.5px;">@' + esc(p.username) + '</a><br>' +
+                '<span style="color:var(--muted);font-size:12px;">Repos: ' + p.stats.publicRepos + ' &bull; Followers: ' + p.stats.followers + ' &bull; Stars: ' + p.stats.totalStars + '</span>' +
+              '</div>' +
+            '</div>' +
+            (langs ? '<div class="tag-row">' + langs + '</div>' : '') +
+            (repos ? '<div class="repo-grid">' + repos + '</div>' : ''),
+            false
+          );
+        } catch (err) {
+          showBox(out, '<strong>GitHub Error:</strong> ' + esc(err.message), true);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Fetch GitHub';
+        }
+      });
+
+      // 4. Gemini AI — Mentor Matching
+      document.getElementById('mentorMatchForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const btn = document.getElementById('mentorMatchBtn');
+        const out = document.getElementById('mentorMatchOutput');
+        btn.disabled = true;
+        btn.textContent = 'Matching...';
+        try {
+          const res = await fetch(API_BASE + '/api/integrations/ai/match-mentors', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              department: document.getElementById('aiDept').value.trim(),
+              skills: document.getElementById('aiSkills').value.trim(),
+              goals: document.getElementById('aiGoals').value.trim()
+            })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || 'Mentor matching failed');
+
+          const html =
+            '<div style="font-family:var(--font-mono);font-size:11px;color:var(--muted);">ENGINE: ' + esc(data.engine) + '</div>' +
+            (data.matches || []).map(function (m) {
+              return (
+                '<div class="mentor-card">' +
+                  '<div style="display:flex;justify-content:space-between;align-items:center;">' +
+                    '<strong>' + esc(m.name) + ' — ' + esc(m.role) + ' @ ' + esc(m.company) + '</strong>' +
+                    '<span class="badge badge-live">' + m.matchScore + '% MATCH</span>' +
+                  '</div>' +
+                  '<div style="margin-top:4px;color:var(--ink-soft);">' + esc(m.reasoning) + '</div>' +
+                  (m.suggestedQuestions && m.suggestedQuestions.length
+                    ? '<div style="margin-top:6px;font-size:11.5px;color:var(--muted);"><em>Suggested question:</em> "' + esc(m.suggestedQuestions[0]) + '"</div>'
+                    : '') +
+                '</div>'
+              );
+            }).join('');
+
+          showBox(out, html, false);
+        } catch (err) {
+          showBox(out, '<strong>AI Error:</strong> ' + esc(err.message), true);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Find Best Mentors';
+        }
+      });
+
+      // 5. Gemini AI — Job Summarizer
+      async function loadJobOptions() {
+        const sel = document.getElementById('aiJobSelect');
+        try {
+          const res = await fetch(API_BASE + '/api/jobs');
+          const data = await res.json();
+          const jobs = Array.isArray(data.jobs) ? data.jobs : [];
+          jobs.forEach(function (j) {
+            const opt = document.createElement('option');
+            opt.value = j.id;
+            opt.textContent = j.title + ' — ' + j.company;
+            opt.dataset.job = JSON.stringify(j);
+            sel.appendChild(opt);
+          });
+          sel.addEventListener('change', function () {
+            const chosen = sel.options[sel.selectedIndex];
+            if (chosen && chosen.dataset.job) {
+              const j = JSON.parse(chosen.dataset.job);
+              document.getElementById('aiJobTitle').value = j.title || '';
+              document.getElementById('aiJobCompany').value = j.company || '';
+              document.getElementById('aiJobDesc').value = j.description || '';
+            }
+          });
+        } catch (e) {}
+      }
+
+      document.getElementById('jobSummaryForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const btn = document.getElementById('jobSummaryBtn');
+        const out = document.getElementById('jobSummaryOutput');
+        btn.disabled = true;
+        btn.textContent = 'Analyzing...';
+        try {
+          const res = await fetch(API_BASE + '/api/integrations/ai/summarize-job', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              jobId: document.getElementById('aiJobSelect').value || undefined,
+              title: document.getElementById('aiJobTitle').value.trim(),
+              company: document.getElementById('aiJobCompany').value.trim(),
+              description: document.getElementById('aiJobDesc').value.trim()
+            })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || 'Summarization failed');
+          const r = data.result || {};
+          const tags = (r.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('');
+          showBox(out,
+            '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">' +
+              '<span style="font-family:var(--font-mono);font-size:11px;color:var(--muted);">ENGINE: ' + esc(data.engine) + '</span>' +
+              '<span class="badge badge-live">' + esc(r.seniority || 'Mid-Level') + '</span>' +
+            '</div>' +
+            '<p style="margin:0 0 8px;">' + esc(r.summary) + '</p>' +
+            '<div style="font-size:12px;color:var(--muted);"><strong>Target Departments:</strong> ' + esc((r.recommendedDepartments || []).join(', ')) + '</div>' +
+            '<div class="tag-row">' + tags + '</div>',
+            false
+          );
+        } catch (err) {
+          showBox(out, '<strong>AI Error:</strong> ' + esc(err.message), true);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Summarize & Tag Job';
+        }
+      });
+
+      // 6. Google Calendar & Zoom
+      async function loadExistingEvents() {
+        const el = document.getElementById('existingEventsList');
+        try {
+          const res = await fetch(API_BASE + '/api/integrations/calendar/events');
+          const data = await res.json();
+          const events = data.events || [];
+          el.innerHTML = events.slice(0, 3).map(function (ev) {
+            return (
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12px;">' +
+                '<div><strong>' + esc(ev.title) + '</strong><br><span style="color:var(--muted);">' + esc(ev.location) + '</span></div>' +
+                '<a href="' + esc(ev.googleCalendarUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">+ Google Calendar</a>' +
+              '</div>'
+            );
+          }).join('');
+        } catch (e) {}
+      }
+
+      document.getElementById('calendarForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const out = document.getElementById('calendarOutput');
+        try {
+          const res = await fetch(API_BASE + '/api/integrations/calendar/events', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              title: document.getElementById('calTitle').value.trim(),
+              startTime: document.getElementById('calStart').value,
+              location: document.getElementById('calLocation').value.trim(),
+              description: 'Created via AlumniSphere Events Hub'
+            })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || 'Calendar creation failed');
+          const icsBlob = new Blob([data.icsContent || ''], { type: 'text/calendar' });
+          const icsUrl = URL.createObjectURL(icsBlob);
+
+          showBox(out,
+            '<strong>Event Created:</strong> ' + esc(data.event.title) + '<br>' +
+            '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">' +
+              '<a href="' + esc(data.event.googleCalendarUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">Add to Google Calendar &rarr;</a>' +
+              '<a href="' + icsUrl + '" download="alumnisphere-event.ics" class="btn btn-outline btn-sm">Download .ICS</a>' +
+            '</div>',
+            false
+          );
+          loadExistingEvents();
+        } catch (err) {
+          showBox(out, '<strong>Error:</strong> ' + esc(err.message), true);
+        }
+      });
+
+      document.getElementById('zoomForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const out = document.getElementById('zoomOutput');
+        try {
+          const res = await fetch(API_BASE + '/api/integrations/zoom/meetings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              mentorName: document.getElementById('zoomMentor').value.trim(),
+              studentName: document.getElementById('zoomStudent').value.trim(),
+              topic: document.getElementById('zoomTopic').value.trim(),
+              durationMinutes: Number(document.getElementById('zoomDuration').value) || 45
+            })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || 'Zoom generation failed');
+          const m = data.meeting;
+          showBox(out,
+            '<strong>' + esc(m.provider) + '</strong> — ' + esc(m.topic) + '<br>' +
+            '<div style="font-family:var(--font-mono);font-size:11.5px;margin:6px 0;word-break:break-all;">' +
+              'JOIN URL: <a href="' + esc(m.joinUrl) + '" target="_blank" rel="noopener noreferrer" style="color:var(--green);text-decoration:underline;">' + esc(m.joinUrl) + '</a><br>' +
+              'PASSCODE: ' + esc(m.passcode || 'N/A') +
+            '</div>' +
+            '<a href="' + esc(m.googleCalendarUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">+ Add Meeting to Google Calendar</a>',
+            false
+          );
+        } catch (err) {
+          showBox(out, '<strong>Zoom Error:</strong> ' + esc(err.message), true);
+        }
+      });
+
+      // 7. Cloudinary Media Uploader
+      function readFileAsDataUrl(file) {
+        return new Promise(function (resolve, reject) {
+          const reader = new FileReader();
+          reader.onload = function () { resolve(reader.result); };
+          reader.onerror = function () { reject(new Error('Could not read file.')); };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      document.getElementById('cloudinaryForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const out = document.getElementById('cloudinaryOutput');
+        const fileInput = document.getElementById('cldFileInput');
+        const assetType = document.getElementById('cldAssetType').value;
+        try {
+          let filePayload = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+          let fileName = assetType === 'cv_pdf' ? 'sample-cv.pdf' : 'sample-avatar.png';
+          if (fileInput.files && fileInput.files[0]) {
+            fileName = fileInput.files[0].name;
+            filePayload = await readFileAsDataUrl(fileInput.files[0]);
+          }
+          const res = await fetch(API_BASE + '/api/integrations/cloudinary/upload', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ file: filePayload, fileName, assetType })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || 'Cloudinary upload failed');
+          const a = data.asset;
+          showBox(out,
+            '<strong>' + (a.simulated ? 'Simulated Cloudinary Upload' : 'Uploaded to Cloudinary CDN') + '</strong> (' + esc(a.fileName) + ')<br>' +
+            '<div style="font-family:var(--font-mono);font-size:11px;margin-top:6px;word-break:break-all;">' +
+              'URL: ' + esc(a.secureUrl) + '<br>' +
+              'OPTIMIZED: ' + esc(a.optimizedUrl) +
+            '</div>' +
+            (a.note ? '<div style="margin-top:6px;color:var(--muted);font-size:11.5px;">' + esc(a.note) + '</div>' : ''),
+            false
+          );
+        } catch (err) {
+          showBox(out, '<strong>Upload Error:</strong> ' + esc(err.message), true);
+        }
+      });
+
+      document.getElementById('cldSignBtn').addEventListener('click', async function () {
+        const out = document.getElementById('cloudinaryOutput');
+        const res = await fetch(API_BASE + '/api/integrations/cloudinary/sign', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ assetType: document.getElementById('cldAssetType').value })
+        });
+        const data = await res.json();
+        showBox(out, '<pre style="margin:0;white-space:pre-wrap;font-family:var(--font-mono);font-size:11px;">' + esc(JSON.stringify(data, null, 2)) + '</pre>', false);
+      });
+
+      // 8. Resend / Brevo / Mailtrap Notification Dispatch
+      document.getElementById('notifyMailForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const out = document.getElementById('notifyMailOutput');
+        const btn = document.getElementById('notifSubmitBtn');
+        btn.disabled = true;
+        btn.textContent = 'Dispatching...';
+        try {
+          const res = await fetch(API_BASE + '/api/integrations/mail/notify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              provider: document.getElementById('notifProvider').value,
+              template: document.getElementById('notifTemplate').value,
+              to: document.getElementById('notifTo').value.trim(),
+              toName: document.getElementById('notifName').value.trim(),
+              dryRun: document.getElementById('notifDryRun').checked
+            })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || 'Dispatch failed');
+          showBox(out,
+            '<strong>' + esc(data.provider.toUpperCase()) + ' — ' + esc(data.delivery?.status || 'SENT') + '</strong><br>' +
+            '<div style="font-family:var(--font-mono);font-size:11px;margin-top:4px;">' +
+              'TO: ' + esc(data.delivery?.to) + ' &bull; SUBJECT: ' + esc(data.delivery?.subject) +
+            '</div>' +
+            (data.reason ? '<div style="margin-top:4px;color:var(--muted);font-size:11.5px;">' + esc(data.reason) + '</div>' : ''),
+            false
+          );
+        } catch (err) {
+          showBox(out, '<strong>Mail Error:</strong> ' + esc(err.message), true);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Send Notification';
+        }
+      });
+
+      // Initialize
+      initMap();
+      loadStatus();
+      loadAlumniMap();
+      loadJobOptions();
+      loadExistingEvents();
+    })();
+  </script>
+</body>
+</html>

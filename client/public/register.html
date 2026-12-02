@@ -698,9 +698,12 @@
       <div id="registerAlert" class="alert-box" role="alert" aria-live="polite"></div>
 
       <div id="googleRegisterSection" style="margin-bottom: 22px; padding: 16px; border: 1px solid var(--line); background: var(--surface-raised);">
-        <div style="font-size: 11px; font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px;">QUICK SIGN UP WITH GOOGLE</div>
-        <div id="googleRegisterBtnContainer" style="display: flex; align-items: center;"></div>
-        <div id="googleRegisterStatus" style="margin-top: 8px; font-size: 12px; color: var(--muted);">Loading Google Sign-In...</div>
+        <div style="font-size: 11px; font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px;">QUICK SIGN UP WITH GOOGLE OR LINKEDIN</div>
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+          <div id="googleRegisterBtnContainer" style="display: flex; align-items: center;"></div>
+          <div id="linkedinRegisterBtnContainer" style="display: flex; align-items: center;"></div>
+        </div>
+        <div id="googleRegisterStatus" style="margin-top: 8px; font-size: 12px; color: var(--muted);">Loading identity providers...</div>
       </div>
 
       <div style="display: flex; align-items: center; gap: 12px; margin: 0 0 22px; color: var(--muted); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;">
@@ -1172,6 +1175,35 @@
           },
           onError: function (err) {
             showAlert('error', 'Google sign-up failed', err.message || 'Could not authenticate with Google.');
+          }
+        });
+      }
+
+      if (window.AlumniLinkedInAuth) {
+        window.AlumniLinkedInAuth.init({
+          apiBase: API_BASE,
+          containerEl: document.getElementById('linkedinRegisterBtnContainer'),
+          returnTo: '/register',
+          getExtraParams: function () {
+            const selectedRole = document.querySelector('input[name="role"]:checked')?.value || 'ALUMNI';
+            return {
+              role: selectedRole === 'ADMIN' ? 'ALUMNI' : selectedRole,
+              department: document.getElementById('regDepartment').value
+            };
+          },
+          onCallbackSuccess: async function (data) {
+            const u = data.user || {};
+            showAlert(
+              'success',
+              (data.isNewUser ? 'Registered with LinkedIn: ' : 'Signed in with LinkedIn: ') + (u.name || u.email),
+              'Authenticated via LinkedIn OpenID Connect.',
+              '<div class="alert-meta">ID #' + escapeHtml(u.id) + ' &bull; ROLE: ' + escapeHtml(u.role) + ' &bull; DEPT: ' + escapeHtml(u.department) + '</div>' +
+              '<div class="alert-links"><a href="/">Open Alumni Directory &rarr;</a><a href="/integrations">Explore Integrations &rarr;</a></div>'
+            );
+            await loadRecentMembers();
+          },
+          onCallbackError: function (err) {
+            showAlert('error', 'LinkedIn sign-up failed', err.message || 'Could not complete LinkedIn authentication.');
           }
         });
       }

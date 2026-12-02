@@ -16,28 +16,31 @@
   const MENU_BY_ROLE = {
     GUEST: [
       { label: 'Directory', href: '/' },
+      { label: 'Integrations & Map', href: '/integrations' },
       { label: 'Login', href: '/login' },
       { label: 'Register', href: '/register' }
     ],
     STUDENT: [
       { label: 'Directory', href: '/' },
       { label: 'Student Portal', href: '/student' },
+      { label: 'Integrations & AI', href: '/integrations' },
       { label: 'My Profile', href: '/profile' },
       { label: 'Announcements', href: BACKEND_ORIGIN + '/announcements', external: true }
     ],
     ALUMNI: [
       { label: 'Directory', href: '/' },
       { label: 'Alumni Portal', href: '/alumni-portal' },
+      { label: 'Integrations & Map', href: '/integrations' },
       { label: 'My Profile', href: '/profile' },
       { label: 'Announcements', href: BACKEND_ORIGIN + '/announcements', external: true }
     ],
     ADMIN: [
       { label: 'Directory', href: '/' },
       { label: 'Admin', href: '/admin' },
+      { label: 'Integrations', href: '/integrations' },
       { label: 'Mail Test', href: '/admin/mail' },
       { label: 'My Profile', href: '/profile' },
       { label: 'Users', href: BACKEND_ORIGIN + '/users', external: true },
-      { label: 'Announcements', href: BACKEND_ORIGIN + '/announcements', external: true },
       { label: 'API Docs', href: BACKEND_ORIGIN + '/api/swagger', external: true }
     ]
   };

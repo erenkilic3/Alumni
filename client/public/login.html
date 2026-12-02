@@ -599,9 +599,12 @@
       <div id="loginAlert" class="alert-box" role="alert" aria-live="polite"></div>
 
       <div id="googleLoginSection" style="margin-bottom: 20px; padding: 15px; border: 1px solid var(--line); background: var(--surface-raised);">
-        <div style="font-size: 11px; font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px;">SIGN IN WITH GOOGLE</div>
-        <div id="googleLoginBtnContainer" style="display: flex; align-items: center;"></div>
-        <div id="googleLoginStatus" style="margin-top: 8px; font-size: 12px; color: var(--muted);">Loading Google Sign-In...</div>
+        <div style="font-size: 11px; font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px;">SIGN IN WITH GOOGLE OR LINKEDIN</div>
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+          <div id="googleLoginBtnContainer" style="display: flex; align-items: center;"></div>
+          <div id="linkedinLoginBtnContainer" style="display: flex; align-items: center;"></div>
+        </div>
+        <div id="googleLoginStatus" style="margin-top: 8px; font-size: 12px; color: var(--muted);">Loading identity providers...</div>
       </div>
 
       <div style="display: flex; align-items: center; gap: 12px; margin: 0 0 20px; color: var(--muted); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;">
@@ -886,6 +889,27 @@
           },
           onError: function (err) {
             showAlert('error', 'Google sign-in failed', err.message || 'Unable to sign in with Google.');
+          }
+        });
+      }
+
+      if (window.AlumniLinkedInAuth) {
+        window.AlumniLinkedInAuth.init({
+          apiBase: API_BASE,
+          containerEl: document.getElementById('linkedinLoginBtnContainer'),
+          returnTo: '/login',
+          onCallbackSuccess: function (data) {
+            renderSessionState();
+            loadDemoAccounts();
+            const u = data.user || {};
+            showAlert(
+              'success',
+              (data.isNewUser ? 'Registered & signed in with LinkedIn: ' : 'Signed in with LinkedIn: ') + (u.name || u.email),
+              'Role: ' + (u.role || 'ALUMNI') + ' — Session is now active across AlumniSphere.'
+            );
+          },
+          onCallbackError: function (err) {
+            showAlert('error', 'LinkedIn sign-in failed', err.message || 'Unable to authenticate with LinkedIn.');
           }
         });
       }

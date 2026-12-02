@@ -122,5 +122,76 @@
     }
   }
 
+  async function initLinkedInAuth(options) {
+    const {
+      apiBase,
+      containerEl,
+      returnTo = '/login',
+      getExtraParams = function () { return {}; },
+      onCallbackSuccess = function () {},
+      onCallbackError = function () {}
+    } = options;
+
+    // 1. Handle redirect callback (?linkedin_token=... or ?oauth_error=...)
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('oauth_error')) {
+      onCallbackError(new Error(params.get('oauth_error')));
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (params.get('linkedin_token')) {
+      const user = {
+        id: params.get('linkedin_id') || '0',
+        name: params.get('linkedin_name') || 'LinkedIn Member',
+        email: params.get('linkedin_email') || '',
+        role: params.get('linkedin_role') || 'ALUMNI',
+        department: params.get('linkedin_dept') || 'Belirtilmedi'
+      };
+      const token = params.get('linkedin_token');
+      const isNewUser = params.get('linkedin_new') === 'true';
+      localStorage.setItem('alumni_auth_user', JSON.stringify(user));
+      localStorage.setItem('alumni_auth_token', token);
+      if (window.AlumniNav) window.AlumniNav.refresh();
+      window.history.replaceState({}, document.title, window.location.pathname);
+      onCallbackSuccess({ user, token, isNewUser, provider: 'linkedin' });
+    }
+
+    if (!containerEl) return;
+
+    try {
+      const res = await fetch(apiBase + '/api/auth/linkedin/config', {
+        headers: { Accept: 'application/json' }
+      });
+      const cfg = await res.json();
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-outline';
+      btn.style.width = '100%';
+      btn.style.justifyContent = 'center';
+      btn.innerHTML =
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="#0A66C2" aria-hidden="true">' +
+          '<path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/>' +
+        '</svg>' +
+        '<span>' + (cfg.enabled ? 'Continue with LinkedIn (OpenID Connect)' : 'Continue with LinkedIn (Set LINKEDIN_CLIENT_ID in .env)') + '</span>';
+
+      if (!cfg.enabled) {
+        btn.disabled = true;
+        btn.style.opacity = '0.7';
+        btn.style.cursor = 'not-allowed';
+      } else {
+        btn.addEventListener('click', function () {
+          const extra = typeof getExtraParams === 'function' ? (getExtraParams() || {}) : {};
+          const q = new URLSearchParams(Object.assign({ returnTo: returnTo }, extra));
+          window.location.href = apiBase + '/api/auth/linkedin?' + q.toString();
+        });
+      }
+
+      containerEl.innerHTML = '';
+      containerEl.appendChild(btn);
+    } catch (err) {
+      containerEl.innerHTML = '';
+    }
+  }
+
   window.AlumniGoogleAuth = { init: initGoogleAuth };
+  window.AlumniLinkedInAuth = { init: initLinkedInAuth };
 })();

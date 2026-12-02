@@ -12,8 +12,8 @@ const PORT = process.env.PORT || 5001;
 
 app.use(loggerMiddleware);
 app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(authMiddleware);
 
 // Centralized PostgreSQL Database Module
@@ -495,6 +495,7 @@ const {
   apiJobRoutes,
   apiApplicationRoutes,
   apiMailRoutes,
+  apiIntegrationsRoutes,
   nestedRoutes
 } = require('./routes');
 const { JobPostingModel, ApplicationModel } = require('./models');
@@ -525,6 +526,9 @@ app.use(apiApplicationRoutes);
 
 // Mount Admin Mailtrap Test Page & API routes (/admin/mail, /api/admin/mail/*)
 app.use(apiMailRoutes);
+
+// Mount Unified External Integrations routes (/integrations, /api/integrations/*, /api/auth/linkedin*)
+app.use(apiIntegrationsRoutes);
 
 // Mount REST API Nested Relational routes (/api/users/:userId/..., /api/alumni/:alumniId/..., /api/jobs/:jobId/..., /api/applications/:applicationId/...)
 app.use(nestedRoutes);
