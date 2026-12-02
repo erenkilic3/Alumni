@@ -1087,12 +1087,18 @@
           const alumniNote = data.alumniProfile
             ? ' &bull; Linked Alumni Profile #' + escapeHtml(data.alumniProfile.id)
             : '';
+          const mailInfo = data.welcomeEmail || {};
+          const mailNote = mailInfo.status
+            ? ' &bull; WELCOME MAIL: ' + escapeHtml(mailInfo.status) + (mailInfo.mode ? ' (' + escapeHtml(mailInfo.mode.toUpperCase()) + ')' : '')
+            : '';
 
           showAlert(
             'success',
             'Account created for ' + (createdUser.name || name),
-            'Welcome to AlumniSphere! Your account is active and stored in the directory.',
-            '<div class="alert-meta">ID #' + escapeHtml(createdUser.id) + ' &bull; ROLE: ' + escapeHtml(createdUser.role) + ' &bull; DEPT: ' + escapeHtml(createdUser.department) + alumniNote + '</div>' +
+            mailInfo.sent
+              ? 'Welcome to AlumniSphere! Your account is active and a welcome email has been sent to ' + (createdUser.email || email) + '.'
+              : 'Welcome to AlumniSphere! Your account is active and stored in the directory.',
+            '<div class="alert-meta">ID #' + escapeHtml(createdUser.id) + ' &bull; ROLE: ' + escapeHtml(createdUser.role) + ' &bull; DEPT: ' + escapeHtml(createdUser.department) + alumniNote + mailNote + '</div>' +
             '<div class="alert-links">' +
               '<a href="/">Open Alumni Directory &rarr;</a>' +
               '<a href="http://localhost:5001/users/' + encodeURIComponent(createdUser.id) + '" target="_blank" rel="noopener noreferrer">View User Profile &rarr;</a>' +

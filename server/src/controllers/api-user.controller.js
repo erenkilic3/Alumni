@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const UserModel = require('../models/user.model');
 const AlumniModel = require('../models/alumni.model');
 const AnnouncementModel = require('../models/announcement.model');
@@ -16,6 +17,7 @@ class ApiUserController {
   constructor(model = UserModel) {
     this.model = model;
     this.passwords = new Map();
+    this.resetTokens = new Map();
 
     // Bind methods to ensure correct 'this' context when used as route handlers
     this.getAll = this.getAll.bind(this);
@@ -24,6 +26,8 @@ class ApiUserController {
     this.register = this.register.bind(this);
     this.login = this.login.bind(this);
     this.logout = this.logout.bind(this);
+    this.forgotPassword = this.forgotPassword.bind(this);
+    this.resetPassword = this.resetPassword.bind(this);
     this.me = this.me.bind(this);
     this.assignAdminToMe = this.assignAdminToMe.bind(this);
     this.adminOverview = this.adminOverview.bind(this);
@@ -312,15 +316,16 @@ class ApiUserController {
         });
       }
 
-      // Dispatch non-blocking welcome email via Mailtrap outbound service
-      MailtrapService.sendWelcomeEmail(newUser).catch(() => {});
+      // Dispatch welcome email via Mailtrap outbound service (never blocks/fails registration)
+      const welcomeEmail = await MailtrapService.sendWelcomeEmail(newUser).catch(() => null);
 
       return res.status(201).json({
         success: true,
         message: 'Registration completed successfully.',
         token: issueToken(newUser),
         user: newUser,
-        alumniProfile
+        alumniProfile,
+        welcomeEmail
       });
     } catch (err) {
       return res.status(400).json({
@@ -390,6 +395,151 @@ class ApiUserController {
       message: 'Signed out successfully.',
       tokenRevoked: revoked
     });
+  }
+
+  /**
+   * POST /api/forgot-password or POST /forgot-password
+   * Generate a time-limited password reset token and dispatch it via Mailtrap
+   */
+  async forgotPassword(req, res) {
+    try {
+      const { email } = req.body || {};
+
+      if (!email || !String(email).trim()) {
+        return res.status(400).json({
+          success: false,
+          error: 'Email address is required.'
+        });
+      }
+
+      const normalizedEmail = String(email).trim();
+      const user = await this.model.findByEmail(normalizedEmail);
+      if (!user) {
+        return res.status(404).json({
+          success: false,
+          error: 'No account found with that email address.'
+        });
+      }
+
+      // Remove any previous active tokens for this user
+      for (const [existingToken, entry] of this.resetTokens.entries()) {
+        if (entry.email === user.email) {
+          this.resetTokens.delete(existingToken);
+        }
+      }
+
+      const expiresInMinutes = 15;
+      const token = crypto.randomBytes(24).toString('hex');
+      const expiresAt = Date.now() + expiresInMinutes * 60 * 1000;
+      this.resetTokens.set(token, {
+        email: user.email,
+        userId: user.id,
+        expiresAt
+      });
+
+      const clientUrl = (process.env.CLIENT_URL || 'http://localhost:3000').replace(/\/$/, '');
+      const resetUrl = `${clientUrl}/reset-password?token=${encodeURIComponent(token)}`;
+
+      const emailDelivery = await MailtrapService.sendPasswordResetEmail(user, {
+        token,
+        resetUrl,
+        expiresInMinutes
+      });
+
+      const responsePayload = {
+        success: true,
+        message: emailDelivery && emailDelivery.simulated
+          ? 'Password reset token generated (Mailtrap simulated locally).'
+          : 'Password reset instructions have been emailed to your address.',
+        expiresInMinutes,
+        emailDelivery
+      };
+
+      // Expose devResetToken only when simulated locally so developers can still test without credentials
+      if (emailDelivery && emailDelivery.simulated) {
+        responsePayload.devResetToken = token;
+      }
+
+      return res.status(200).json(responsePayload);
+    } catch (err) {
+      return res.status(500).json({
+        success: false,
+        error: 'Failed to process password reset request: ' + err.message
+      });
+    }
+  }
+
+  /**
+   * POST /api/reset-password or POST /reset-password
+   * Validate reset token, update password, and send confirmation email via Mailtrap
+   */
+  async resetPassword(req, res) {
+    try {
+      const { token, password, confirmPassword } = req.body || {};
+
+      if (!token || !String(token).trim()) {
+        return res.status(400).json({
+          success: false,
+          error: 'Password reset token is required.'
+        });
+      }
+
+      if (!password || String(password).length < 6) {
+        return res.status(400).json({
+          success: false,
+          error: 'New password must be at least 6 characters long.'
+        });
+      }
+
+      if (confirmPassword !== undefined && String(password) !== String(confirmPassword)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Passwords do not match.'
+        });
+      }
+
+      const trimmedToken = String(token).trim();
+      const entry = this.resetTokens.get(trimmedToken);
+      if (!entry) {
+        return res.status(400).json({
+          success: false,
+          error: 'Invalid or already used password reset token.'
+        });
+      }
+
+      if (Date.now() > entry.expiresAt) {
+        this.resetTokens.delete(trimmedToken);
+        return res.status(400).json({
+          success: false,
+          error: 'Password reset token has expired. Please request a new one.'
+        });
+      }
+
+      const user = await this.model.findByEmail(entry.email);
+      if (!user) {
+        this.resetTokens.delete(trimmedToken);
+        return res.status(404).json({
+          success: false,
+          error: 'Account associated with this reset token no longer exists.'
+        });
+      }
+
+      this.passwords.set(user.email, String(password));
+      this.resetTokens.delete(trimmedToken);
+
+      const confirmationEmail = await MailtrapService.sendPasswordChangedEmail(user).catch(() => null);
+
+      return res.status(200).json({
+        success: true,
+        message: 'Your password has been updated successfully. You can now sign in.',
+        confirmationEmail
+      });
+    } catch (err) {
+      return res.status(500).json({
+        success: false,
+        error: 'Failed to reset password: ' + err.message
+      });
+    }
   }
 
   /**
