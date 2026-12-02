@@ -2,7 +2,7 @@
 
 A modern, containerized platform designed for universities and educational institutions to maintain lifelong connections with their graduates. The system enables career tracking, mentorship opportunities, networking, job postings, and institutional analytics.
 
-> **Documentation**: [Design System (`DESIGN.md`)](./DESIGN.md) • [Brand Kit (`brand.md`)](./brand.md) • [Auth & RBAC](#authentication--authorization) • [Data Definition Document (`ddd.md`)](./ddd.md)
+> **Documentation**: [Design System (`DESIGN.md`)](./DESIGN.md) • [Brand Kit (`brand.md`)](./brand.md) • [Layers & Outbound Services](#layers--outbound-services) • [Auth & RBAC](#authentication--authorization) • [Data Definition Document (`ddd.md`)](./ddd.md)
 
 ---
 
@@ -70,16 +70,23 @@ graph TD
 
     subgraph Pipeline ["🛡️ Middleware Pipeline (:5001)"]
         Logger["Terminal Request Logger\nlogger.middleware.js\n&lt;time&gt; &lt;method&gt; &lt;route&gt; &lt;restype&gt; &lt;duration&gt;"]
+        AuthMW["Auth & RBAC Middleware\nauth.middleware.js\n(Token, Roles, Ownership)"]
         Routers["Express Routers & Controllers\n(Users, Alumni, Jobs, Applications, Nested)"]
         Guardian404["404 Guardian\nReason Reporting & /404 Redirect"]
         Guardian5xx["5xx Guardian\nIncident Tracking & Error Classifier"]
         ErrorLog[("Error Log File\nlogs/error.logs (Status >= 400)")]
     end
 
+    subgraph OutServices ["📤 Outbound Services"]
+        MailSvc["📧 Mailing Service\n(SMTP / Transactional Email)"]
+    end
+
     Backend --> Logger
-    Logger --> Routers
+    Logger --> AuthMW
+    AuthMW --> Routers
     Routers -->|404 Unmapped Route| Guardian404
     Routers -->|5xx Server Error| Guardian5xx
+    Routers -.->|Async Notifications| MailSvc
     Logger -.->|HTTP >= 400| ErrorLog
     Guardian5xx -.->|Persist Incident Trace| ErrorLog
     Guardian404 -->|Browser Redirect| NotFoundPage["Generic 404 View\n/404 & /not-found"]
@@ -87,6 +94,60 @@ graph TD
     Routers -->|Connection Pool via pg| DB[(PostgreSQL Database\n:5432)]
     Routers -.->|In-Memory Resilient Fallback| RAMStore[(RAM Store: Users, Alumni, Jobs, Applications)]
 ```
+
+---
+
+<a id="layers--outbound-services"></a>
+## 🧱 Application Layers & Outbound Services
+
+AlumniSphere is structured into clearly separated architectural layers so presentation, request security, business logic, data persistence, and external integrations evolve independently.
+
+```mermaid
+flowchart TD
+    L1["1. Presentation / View Layer\n(SPA Portals, SSR Views, Dynamic Role Nav)"] --> L2["2. Routing & Middleware Layer\n(Routes, Logger, Auth/RBAC, 404 & 5xx Guardians)"]
+    L2 --> L3["3. Controller Layer\n(API & Web Controllers, Validation, Content Negotiation)"]
+    L3 --> L4["4. Domain / Model & Persistence Layer\n(Models, PostgreSQL pg.Pool, Migrations, RAM Fallback)"]
+    L3 -.-> L5["5. Outbound Services Layer (Out Services)\n(Mailing Service: Transactional & Notification Emails)"]
+```
+
+### 📚 Architectural Layers Summary
+
+| Layer | Location | Responsibility |
+| :--- | :--- | :--- |
+| **1. Presentation / View Layer** | `client/public/`, `server/src/views/` | Delivers SPA dashboards, role-specific portals (`/profile`, `/student`, `/alumni-portal`, `/admin`), SSR views (`/homepage`, `/users`, `/announcements`, `/alumni`, `/404`), dynamic role navigation (`nav-role.js`), and Light/Dark themes (`DESIGN.md`). |
+| **2. Routing & Middleware Layer** | `server/src/routes/`, `server/src/middlewares/` | Maps direct and nested URLs; executes cross-cutting concerns: request timing & error file logging (`logger.middleware.js`), Bearer token/RBAC/ownership checks (`auth.middleware.js`), 404 reason diagnosis (`guardian404.middleware.js`), and 5xx incident handling (`guardian5xx.middleware.js`). |
+| **3. Controller Layer** | `server/src/controllers/` | Coordinates request parsing, input validation (e.g., job title max 120 chars, role validation), content negotiation (HTML vs JSON), model mutations, and triggers outbound services. |
+| **4. Model & Data Access Layer** | `server/src/models/`, `server/src/db.js`, `server/migrations/`, `factories/`, `seeders/` | Encapsulates entity CRUD and relational queries (`users`, `alumni`, `announcements`, `job_postings`, `applications`), PostgreSQL `pg.Pool` connectivity, transactional SQL migrations, and resilient in-memory fallback. |
+| **5. Outbound Services Layer (Out Services)** | External integrations (`Mailing`) | Decouples third-party and outbound side effects from core HTTP request/response flows so external delivery failures never block core API operations. |
+
+---
+
+### 📧 Outbound Service: Mailing
+
+The **Mailing** outbound service handles transactional and notification emails triggered by platform events across the alumni network.
+
+| Trigger Event | Source Endpoint | Recipient | Purpose |
+| :--- | :--- | :--- | :--- |
+| **Member Registration** | `POST /api/register` | New User (`users.email`) | Welcome email confirming account creation and assigned role (`STUDENT`, `ALUMNI`, `ADMIN`) |
+| **Application Submitted** | `POST /api/applications` | Applicant (`applicant_email`) & Job Contact (`job_postings.contact_email`) | Confirms application receipt to candidate and notifies job poster / recruiter |
+| **Application Status Update** | `PATCH /api/applications/:id` | Applicant (`applicant_email`) | Notifies candidate when status transitions (`REVIEWING`, `SHORTLISTED`, `ACCEPTED`, `REJECTED`) |
+| **Urgent / Pinned Bulletin** | `POST /api/announcements` | Network Members | Broadcasts `URGENT` or pinned campus & career announcements |
+| **Mentorship Request** | Directory / Student Portal | Alumni Mentor | Connects students with alumni who have `is_mentor = true` |
+
+#### Environment Configuration (SMTP / Provider Contract)
+Configure the outbound mailing transport via environment variables (compatible with SMTP servers, Nodemailer, Mailpit/MailHog for local testing, or transactional providers such as Resend / SendGrid / Postmark):
+
+```env
+MAIL_HOST=smtp.example.com
+MAIL_PORT=587
+MAIL_SECURE=false
+MAIL_USER=noreply@alumni.edu
+MAIL_PASS=your_smtp_password
+MAIL_FROM="AlumniSphere <noreply@alumni.edu>"
+```
+
+- **Non-Blocking Dispatch**: Outbound emails are dispatched asynchronously after database persistence succeeds, ensuring SMTP latency does not slow down API responses.
+- **Graceful Fallback**: When `MAIL_HOST` / credentials are not configured in local development, outbound email payloads can be logged safely without crashing the request pipeline.
 
 ---
 
