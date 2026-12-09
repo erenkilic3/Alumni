@@ -64,6 +64,12 @@ Object.entries(PAGES).forEach(([route, file]) => {
   });
 });
 
+// Public alumni profile: /people/<alumni id>
+app.get('/people/:id', (req, res) => {
+  res.set('Cache-Control', 'no-cache');
+  res.sendFile(path.join(PUBLIC_DIR, 'person.html'));
+});
+
 app.get('/favicon.ico', (req, res) => res.redirect(301, '/favicon.svg'));
 
 // Anything else is a real 404, not a silent copy of the home page.

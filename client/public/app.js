@@ -116,6 +116,11 @@ async function loadStats() {
     const res = await fetch(`${API_BASE_URL}/stats`);
     if (res.ok) {
       const stats = await res.json();
+      const grid = document.querySelector('.metrics-grid');
+      if (grid) grid.hidden = !stats.totalAlumni;
+      // A percentage over a handful of people is noise, not a statistic.
+      const rateCard = document.getElementById('metricEmploymentRate')?.closest('.metric-card');
+      if (rateCard) rateCard.hidden = stats.totalAlumni < 5;
       document.getElementById('metricTotalAlumni').textContent = stats.totalAlumni.toLocaleString();
       document.getElementById('metricEmploymentRate').textContent = stats.employmentRate;
       document.getElementById('metricMentors').textContent = stats.activeMentors;
@@ -126,6 +131,8 @@ async function loadStats() {
     console.warn('Backend API did not return network statistics.');
   }
   // Fall back to what we can count from the locally loaded directory.
+  const grid = document.querySelector('.metrics-grid');
+  if (grid) grid.hidden = alumniData.length === 0;
   document.getElementById('metricTotalAlumni').textContent = alumniData.length;
   document.getElementById('metricMentors').textContent = alumniData.filter(a => a.isMentor).length;
   ['metricEmploymentRate', 'metricPartners'].forEach(id => {
@@ -201,12 +208,16 @@ function renderJobs() {
   if (counter) counter.textContent = formatCount(filtered.length, jobsData.length, 'job', 'jobs');
 
   if (filtered.length === 0) {
-    jobsList.innerHTML = `
-      <div class="empty-state">
-        <h3>No jobs match your filters</h3>
-        <p>Try a different search or clear the filters.</p>
-      </div>
-    `;
+    const role = userRole();
+    if (jobsData.length > 0) {
+      jobsList.innerHTML = emptyState('No jobs match your filters', 'Try a different search or clear the filters.');
+    } else if (role === 'ALUMNI' || role === 'ADMIN') {
+      jobsList.innerHTML = emptyState('No openings yet', 'Know of a role at your company? Share it with students — it takes a minute.', { label: 'Post the first job', href: '/alumni-portal' });
+    } else if (!role) {
+      jobsList.innerHTML = emptyState('No openings yet', 'Graduates share jobs and internships here. Are you an alumnus? Sign up and post one.', { label: 'Join as alumni', href: '/register' });
+    } else {
+      jobsList.innerHTML = emptyState('No openings yet', 'Graduates share jobs and internships here. Check back soon — new posts appear right away.');
+    }
     return;
   }
 
@@ -315,12 +326,11 @@ function renderApplications() {
   if (counter) counter.textContent = formatCount(filtered.length, applicationsData.length, 'application', 'applications');
 
   if (filtered.length === 0) {
-    list.innerHTML = `
-      <div class="empty-state">
-        <h3>No applications</h3>
-        <p>Nothing matches the current filters.</p>
-      </div>
-    `;
+    list.innerHTML = applicationsData.length > 0
+      ? emptyState('No applications match', 'Nothing matches the current filters.')
+      : isAdminUser()
+        ? emptyState('No applications yet', 'Applications from students will appear here.')
+        : emptyState("You haven't applied anywhere yet", 'Find an opening that fits you and apply in a couple of clicks.', { label: 'Browse jobs', tab: 'jobs' });
     return;
   }
 
@@ -380,6 +390,37 @@ function getCurrentUser() {
   } catch (e) {
     return null;
   }
+}
+
+/**
+ * Empty-state block with an optional call to action.
+ * action: { label, href } for a link or { label, tab } to switch tabs.
+ */
+function emptyState(heading, text, action, tag = 'h3') {
+  let cta = '';
+  if (action && action.href) {
+    cta = `<a class="btn btn-primary btn-sm empty-cta" href="${escapeAttr(action.href)}">${h(action.label)}</a>`;
+  } else if (action && action.tab) {
+    cta = `<button type="button" class="btn btn-primary btn-sm empty-cta" data-goto-tab="${escapeAttr(action.tab)}">${h(action.label)}</button>`;
+  }
+  return `
+    <div class="empty-state" role="status">
+      <${tag}>${h(heading)}</${tag}>
+      <p>${h(text)}</p>
+      ${cta}
+    </div>`;
+}
+
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-goto-tab]');
+  if (!btn) return;
+  const tab = document.querySelector(`.tab-btn[data-tab="${CSS.escape(btn.dataset.gotoTab)}"]`);
+  if (tab) tab.click();
+});
+
+function userRole() {
+  const user = getCurrentUser();
+  return user ? String(user.role || '').toUpperCase() : null;
 }
 
 window.openApplyModal = function(jobId = null) {
@@ -549,17 +590,18 @@ function renderAlumni() {
   counter.textContent = formatCount(filtered.length, alumniData.length, 'person', 'people');
 
   if (filtered.length === 0) {
-    const [heading, text] = alumniLoadFailed
-      ? ["Couldn't load the directory", 'Please refresh the page in a moment.']
-      : alumniData.length === 0
-        ? ['No alumni yet', 'Profiles will appear here as graduates join.']
-        : ['No one matches your filters', 'Try a different search or clear the filters.'];
-    grid.innerHTML = `
-      <div class="empty-state" role="status">
-        <h3>${heading}</h3>
-        <p>${text}</p>
-      </div>
-    `;
+    const role = userRole();
+    if (alumniLoadFailed) {
+      grid.innerHTML = emptyState("Couldn't load the directory", 'Please refresh the page in a moment.');
+    } else if (alumniData.length > 0) {
+      grid.innerHTML = emptyState('No one matches your filters', 'Try a different search or clear the filters.');
+    } else if (!role) {
+      grid.innerHTML = emptyState('Be the first graduate here', 'The directory is just getting started. Create your profile so classmates and students can find you.', { label: 'Create your profile', href: '/register' });
+    } else if (role === 'ALUMNI') {
+      grid.innerHTML = emptyState('Your profile can be the first', 'Add your company, role and skills so students can find you.', { label: 'Complete your profile', href: '/alumni-portal' });
+    } else {
+      grid.innerHTML = emptyState('No alumni yet', 'Profiles will appear here as graduates join. Know a graduate? Send them the link to this site.');
+    }
     return;
   }
 
@@ -570,7 +612,7 @@ function renderAlumni() {
           ${realAvatar(item.avatar) ? `<img class="alumni-avatar" src="${escapeAttr(item.avatar)}" alt="" loading="lazy">` : ''}
         </div>
         <div class="card-info">
-          <h3 class="alumni-name">${h(item.name)}</h3>
+          <h3 class="alumni-name"><a class="alumni-name-link" href="/people/${encodeURIComponent(item.id)}">${h(item.name)}</a></h3>
           <div class="alumni-role">${h([item.role, item.company].filter(Boolean).join(' at '))}</div>
         </div>
       </div>
@@ -632,6 +674,25 @@ function renderMentorSpotlight() {
 
   const card = avatar.closest('.mentor-feature');
   if (card) card.hidden = !mentor;
+  const invite = document.getElementById('heroInviteCard');
+  if (invite) {
+    invite.hidden = Boolean(mentor) || alumniLoadFailed;
+    const role = userRole();
+    const cta = document.getElementById('heroInviteCta');
+    const text = document.getElementById('heroInviteText');
+    if (cta && text) {
+      if (role === 'ALUMNI') {
+        text.textContent = 'Turn on "Open to mentoring" in your dashboard and you will be featured here for students.';
+        cta.textContent = 'Become a mentor'; cta.href = '/alumni-portal';
+      } else if (role) {
+        text.textContent = 'Mentors will appear here as graduates join. You can already browse jobs shared by alumni.';
+        cta.textContent = 'Browse jobs'; cta.href = '/#jobs';
+      } else {
+        text.textContent = 'Graduates can create a profile in a minute and offer advice to students from their department.';
+        cta.textContent = 'Join as alumni'; cta.href = '/register';
+      }
+    }
+  }
 
   if (!mentor) {
     avatar.removeAttribute('src');

@@ -218,6 +218,16 @@ test('users cannot edit someone else\'s account or promote themselves', async ()
   assert.notEqual(String(me.json.user.role).toUpperCase(), 'ADMIN');
 });
 
+test('public endpoints never reveal another user\'s email', async () => {
+  const id = users.alumna.user.id;
+  for (const url of [`/api/users/${id}/jobs`, `/api/users/${id}/alumni`, `/api/users/${id}/announcements`, `/api/alumni/${users.alumna.alumni.id}`, '/api/alumni']) {
+    const guest = await api('GET', url);
+    assert.ok(!guest.text.includes(users.alumna.email), `${url} leaked an email to a guest`);
+    const other = await api('GET', url, { token: users.student.token });
+    assert.ok(!other.text.includes(users.alumna.email), `${url} leaked an email to another user`);
+  }
+});
+
 // ---------------------------------------------------------------- contact
 
 test('contacting an alumnus: validation, delivery, inbox and privacy', async () => {

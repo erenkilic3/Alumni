@@ -20,6 +20,13 @@ const ApplicationModel = require('../models/application.model');
  * 10. APPLICATIONS -> USER    (/api/applications/:applicationId/user)
  * 11. APPLICATIONS -> JOB     (/api/applications/:applicationId/job)
  */
+/** Emails are personal: only the user themselves and admins see them. */
+function publicUser(req, user, extra = {}) {
+  const viewer = req.user;
+  const canSeeEmail = viewer && (String(viewer.id) === String(user.id) || String(viewer.role).toUpperCase() === 'ADMIN');
+  return { id: user.id, name: user.name, ...(canSeeEmail ? { email: user.email } : {}), ...extra };
+}
+
 class NestedController {
   constructor({
     userModel = UserModel,
@@ -76,7 +83,7 @@ class NestedController {
       const announcements = await this.announcementModel.findByUserId(userId);
       return res.status(200).json({
         success: true,
-        user: { id: user.id, name: user.name, email: user.email, role: user.role },
+        user: publicUser(req, user, { role: user.role }),
         count: announcements.length,
         announcements
       });
@@ -166,7 +173,7 @@ class NestedController {
 
       return res.status(200).json({
         success: true,
-        user: { id: user.id, name: user.name, email: user.email },
+        user: publicUser(req, user),
         alumni
       });
     } catch (err) {
@@ -266,7 +273,7 @@ class NestedController {
       const jobs = await this.jobModel.findByUserId(userId);
       return res.status(200).json({
         success: true,
-        user: { id: user.id, name: user.name, email: user.email },
+        user: publicUser(req, user),
         count: jobs.length,
         jobs
       });
@@ -582,7 +589,7 @@ class NestedController {
       const applications = await this.applicationModel.findByUserId(userId);
       return res.status(200).json({
         success: true,
-        user: { id: user.id, name: user.name, email: user.email },
+        user: publicUser(req, user),
         count: applications.length,
         applications
       });

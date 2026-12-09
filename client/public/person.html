@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <title>Alumni profile — AlumniSphere</title>
+  <meta name="description" content="Alumni profile on AlumniSphere.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    .person-page { flex: 1 0 auto; padding: 32px 0 72px; }
+    .back-link { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; text-decoration: none; margin-bottom: 20px; }
+    .back-link:hover { color: var(--ink); }
+
+    .person-head { display: flex; gap: 24px; align-items: center; padding-bottom: 28px; border-bottom: 1px solid var(--line); }
+    .person-avatar {
+      width: 96px; height: 96px; flex: none; border-radius: 50%; overflow: hidden;
+      display: grid; place-items: center; background: var(--surface-tint, #f1f3f2);
+      font-size: 32px; font-weight: 600; color: var(--ink);
+    }
+    .person-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .person-head h1 { margin: 0; font-size: clamp(26px, 3.2vw, 34px); letter-spacing: -0.02em; }
+    .person-role { margin: 4px 0 10px; font-size: 16px; color: var(--ink-soft, var(--ink)); }
+    .person-facts { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--muted); font-size: 14px; }
+    .person-facts span { display: inline-flex; align-items: center; gap: 6px; }
+    .person-head-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; align-self: flex-start; }
+
+    .person-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 32px; margin-top: 28px; }
+    .person-section { margin-bottom: 32px; }
+    .person-section h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
+    .person-bio { margin: 0; font-size: 15px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .muted-note { color: var(--muted); font-size: 14px; margin: 0; }
+    .skill-list { display: flex; flex-wrap: wrap; gap: 8px; }
+    .detail-list { display: grid; grid-template-columns: 140px 1fr; gap: 10px 16px; margin: 0; font-size: 14px; }
+    .detail-list dt { color: var(--muted); }
+    .detail-list dd { margin: 0; }
+
+    .side-card { border: 1px solid var(--line); border-radius: var(--radius, 12px); padding: 20px; background: var(--surface, #fff); margin-bottom: 20px; }
+    .side-card h2 { margin: 0 0 6px; font-size: 16px; }
+    .side-card p { margin: 0 0 14px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+    .side-card textarea { width: 100%; min-height: 120px; resize: vertical; font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid var(--line-strong, var(--line)); border-radius: 8px; background: var(--surface-raised, #fff); color: var(--ink); }
+    .side-card .form-row { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; gap: 12px; }
+    .char-count { font-size: 12px; color: var(--muted); }
+    .form-msg { margin-top: 10px; font-size: 14px; }
+    .form-msg.error { color: var(--danger, #b42318); }
+    .form-msg.success { color: var(--success, #2f6f4e); }
+
+    .mini-job { display: block; padding: 12px 0; border-top: 1px solid var(--line); text-decoration: none; color: inherit; }
+    .mini-job:first-of-type { border-top: 0; padding-top: 0; }
+    .mini-job strong { display: block; font-size: 14px; }
+    .mini-job span { font-size: 13px; color: var(--muted); }
+    .mini-person { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); text-decoration: none; color: inherit; }
+    .mini-person:first-of-type { border-top: 0; padding-top: 0; }
+    .mini-person .person-avatar { width: 36px; height: 36px; font-size: 13px; }
+    .mini-person strong { display: block; font-size: 14px; }
+    .mini-person span { font-size: 13px; color: var(--muted); }
+
+    .skeleton { background: linear-gradient(90deg, var(--surface-tint, #eee) 25%, var(--line, #e5e5e5) 50%, var(--surface-tint, #eee) 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite; border-radius: 6px; }
+    @keyframes shimmer { to { background-position: -200% 0; } }
+    @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+
+    @media (max-width: 860px) {
+      .person-layout { grid-template-columns: 1fr; }
+      .person-head { flex-wrap: wrap; }
+      .person-head-actions { margin-left: 0; width: 100%; }
+    }
+    @media (max-width: 520px) {
+      .person-avatar { width: 72px; height: 72px; font-size: 24px; }
+      .detail-list { grid-template-columns: 1fr; gap: 2px; }
+      .detail-list dd { margin-bottom: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="person-page">
+    <div class="container" id="personRoot" aria-live="polite">
+      <a class="back-link" href="/">&larr; Back to directory</a>
+      <div class="person-head" aria-hidden="true">
+        <div class="person-avatar skeleton"></div>
+        <div style="flex:1">
+          <div class="skeleton" style="height:30px;width:260px;max-width:80%"></div>
+          <div class="skeleton" style="height:16px;width:200px;margin-top:12px"></div>
+          <div class="skeleton" style="height:14px;width:320px;max-width:90%;margin-top:12px"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const root = document.getElementById('personRoot');
+      const id = decodeURIComponent(location.pathname.split('/').filter(Boolean)[1] || '');
+
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const initials = (name) => String(name || '?').trim().split(/\s+/).slice(0, 2).map((p) => p[0] || '').join('').toUpperCase() || '?';
+      const realAvatar = (url) => /^https?:\/\//i.test(String(url || ''));
+      const avatarHtml = (p) => realAvatar(p.avatar)
+        ? `<div class="person-avatar"><img src="${esc(p.avatar)}" alt="" onerror="this.remove()"></div>`
+        : `<div class="person-avatar" aria-hidden="true">${esc(initials(p.name))}</div>`;
+      const currentUser = () => { try { return JSON.parse(localStorage.getItem('alumni_auth_user') || 'null'); } catch (_) { return null; } };
+      const pin = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
+      const cap = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>';
+
+      function notFound() {
+        document.title = 'Profile not found — AlumniSphere';
+        root.innerHTML = `
+          <a class="back-link" href="/">&larr; Back to directory</a>
+          <div class="empty-state" role="status">
+            <h3>This profile isn't available</h3>
+            <p>It may have been removed, or the link is incomplete.</p>
+            <a class="btn btn-primary btn-sm empty-cta" href="/">Browse the directory</a>
+          </div>`;
+      }
+
+      function contactCard(p, user) {
+        const verb = p.isMentor ? 'Ask for advice' : 'Send a message';
+        if (!user) {
+          return `
+            <section class="side-card">
+              <h2>${verb}</h2>
+              <p>Sign in to message ${esc(p.name.split(' ')[0])}. Your name and email are shared so they can reply.</p>
+              <a class="btn btn-primary btn-sm" href="/login?next=${encodeURIComponent(location.pathname)}">Log in to message</a>
+            </section>`;
+        }
+        if (String(user.id) === String(p.userId)) {
+          return `
+            <section class="side-card">
+              <h2>This is your profile</h2>
+              <p>Keep it current so students know what you work on and how you can help.</p>
+              <a class="btn btn-primary btn-sm" href="/alumni-portal">Edit profile</a>
+            </section>`;
+        }
+        return `
+          <section class="side-card">
+            <h2>${verb}</h2>
+            <p>${p.isMentor ? `${esc(p.name.split(' ')[0])} is open to mentoring.` : 'Introduce yourself and say why you are reaching out.'} They'll get your name and email to reply.</p>
+            <form id="contactForm" novalidate>
+              <label class="visually-hidden" for="contactText">Message</label>
+              <textarea id="contactText" maxlength="2000" placeholder="Hi ${esc(p.name.split(' ')[0])}, I'm a ${esc(user.department || 'student')} student and…"></textarea>
+              <div class="form-row">
+                <span class="char-count"><span id="charCount">0</span> / 2000</span>
+                <button class="btn btn-primary btn-sm" type="submit" id="sendBtn">Send</button>
+              </div>
+              <div class="form-msg" id="formMsg" role="status"></div>
+            </form>
+          </section>`;
+      }
+
+      function render(p, jobs, similar) {
+        const user = currentUser();
+        const first = p.name.split(' ')[0];
+        document.title = `${p.name} — AlumniSphere`;
+        const roleLine = [p.role, p.company].filter(Boolean).join(' at ');
+        const skills = Array.isArray(p.skills) ? p.skills.filter(Boolean) : [];
+        const details = [
+          ['Department', p.department],
+          ['Graduated', p.graduationYear],
+          ['Company', p.company],
+          ['Role', p.role],
+          ['Industry', p.industry],
+          ['Location', p.location]
+        ].filter(([, v]) => v);
+
+        root.innerHTML = `
+          <a class="back-link" href="/">&larr; Back to directory</a>
+          <div class="person-head">
+            ${avatarHtml(p)}
+            <div>
+              <h1>${esc(p.name)}</h1>
+              ${roleLine ? `<p class="person-role">${esc(roleLine)}</p>` : ''}
+              <div class="person-facts">
+                <span>${cap}${esc(p.department)} · Class of ${esc(p.graduationYear)}</span>
+                ${p.location ? `<span>${pin}${esc(p.location)}</span>` : ''}
+                ${p.isMentor ? '<span class="mentor-status">Open to mentoring</span>' : ''}
+              </div>
+            </div>
+            <div class="person-head-actions">
+              <button class="btn btn-secondary btn-sm" type="button" id="shareBtn">Copy profile link</button>
+            </div>
+          </div>
+
+          <div class="person-layout">
+            <div>
+              <section class="person-section">
+                <h2>About</h2>
+                ${p.bio ? `<p class="person-bio">${esc(p.bio)}</p>` : `<p class="muted-note">${esc(first)} hasn't written a bio yet.</p>`}
+              </section>
+              <section class="person-section">
+                <h2>Skills</h2>
+                ${skills.length ? `<div class="skill-list">${skills.map((s) => `<span class="skill-tag">${esc(s)}</span>`).join('')}</div>` : '<p class="muted-note">No skills listed yet.</p>'}
+              </section>
+              <section class="person-section">
+                <h2>Details</h2>
+                <dl class="detail-list">${details.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+              </section>
+            </div>
+            <aside>
+              ${contactCard(p, user)}
+              ${jobs.length ? `
+                <section class="side-card">
+                  <h2>Open roles shared by ${esc(first)}</h2>
+                  ${jobs.map((j) => `<a class="mini-job" href="/#jobs"><strong>${esc(j.title)}</strong><span>${esc([j.company, j.location, j.type].filter(Boolean).join(' · '))}</span></a>`).join('')}
+                </section>` : ''}
+              ${similar.length ? `
+                <section class="side-card">
+                  <h2>More from ${esc(p.department)}</h2>
+                  ${similar.map((s) => `<a class="mini-person" href="/people/${encodeURIComponent(s.id)}">${avatarHtml(s)}<div><strong>${esc(s.name)}</strong><span>${esc([s.role, s.company].filter(Boolean).join(' at ') || 'Class of ' + s.graduationYear)}</span></div></a>`).join('')}
+                </section>` : ''}
+            </aside>
+          </div>`;
+
+        document.getElementById('shareBtn').addEventListener('click', async (e) => {
+          try { await navigator.clipboard.writeText(location.href); e.target.textContent = 'Link copied'; }
+          catch (_) { e.target.textContent = location.href; }
+          setTimeout(() => { e.target.textContent = 'Copy profile link'; }, 2000);
+        });
+
+        const form = document.getElementById('contactForm');
+        if (form) {
+          const text = document.getElementById('contactText');
+          const count = document.getElementById('charCount');
+          const msg = document.getElementById('formMsg');
+          const btn = document.getElementById('sendBtn');
+          text.addEventListener('input', () => { count.textContent = text.value.length; });
+          form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const message = text.value.trim();
+            msg.className = 'form-msg';
+            if (message.length < 10) { msg.classList.add('error'); msg.textContent = 'Please write at least 10 characters.'; return; }
+            btn.disabled = true; btn.textContent = 'Sending…';
+            try {
+              const res = await fetch(`${API_BASE}/api/alumni/${encodeURIComponent(p.id)}/contact`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message })
+              });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok || !data.success) throw new Error(data.error || 'The message could not be sent.');
+              form.innerHTML = `<p class="form-msg success">Sent. ${esc(first)} will reply to your email.</p>`;
+            } catch (err) {
+              msg.classList.add('error'); msg.textContent = err.message;
+              btn.disabled = false; btn.textContent = 'Send';
+            }
+          });
+        }
+      }
+
+      async function load() {
+        if (!id) return notFound();
+        try {
+          const res = await fetch(`${API_BASE}/api/alumni/${encodeURIComponent(id)}`);
+          if (!res.ok) return notFound();
+          const p = (await res.json()).alumni;
+          if (!p) return notFound();
+
+          const [jobs, all] = await Promise.all([
+            p.userId ? fetch(`${API_BASE}/api/users/${encodeURIComponent(p.userId)}/jobs`).then((r) => r.ok ? r.json() : {}).then((d) => (d.jobs || []).filter((j) => String(j.status || 'ACTIVE').toUpperCase() === 'ACTIVE')).catch(() => []) : [],
+            fetch(`${API_BASE}/api/alumni`).then((r) => r.json()).then((d) => d.alumni || []).catch(() => [])
+          ]);
+          const similar = all.filter((a) => a.id !== p.id && a.department === p.department).slice(0, 3);
+          render(p, jobs.slice(0, 4), similar);
+        } catch (_) {
+          root.innerHTML = `<a class="back-link" href="/">&larr; Back to directory</a>
+            <div class="empty-state" role="status"><h3>Couldn't load this profile</h3><p>Please refresh the page in a moment.</p></div>`;
+        }
+      }
+      load();
+    })();
+  </script>
+</body>
+</html>
