@@ -1,0 +1,347 @@
+/* ==========================================================================
+   AlumniSphere — shared theme layer for standalone pages
+   (login, register, reset-password, profile, student, alumni-portal,
+   admin, admin-mail, integrations).
+
+   Each of those pages ships its own inline <style>. This file is linked
+   AFTER that block so it can align tokens, type and components with the
+   main stylesheet (styles.css) without rewriting every page.
+   ========================================================================== */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --paper: #ffffff;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-tint: #f6f7f8;
+  --ink: #111418;
+  --ink-soft: #3b4148;
+  --muted: #646b73;
+  --line: #e4e6e9;
+  --line-strong: #d0d4d9;
+  --green: #0b7a5f;
+  --green-hover: #08664f;
+  --green-wash: #e8f5f0;
+  --button-primary: #111418;
+  --button-primary-text: #ffffff;
+  --button-primary-hover: #2a2f35;
+  --clay: #b8452c;
+  --clay-wash: #fbece8;
+  --gold: #8a5a0b;
+  --danger: #b42318;
+  --success: #0b7a5f;
+  --warning: #8a5a0b;
+  --font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ease: 150ms ease;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0e1013;
+  --surface: #16191d;
+  --surface-raised: #1c2025;
+  --surface-tint: #1a1d21;
+  --ink: #f2f4f6;
+  --ink-soft: #c9ced4;
+  --muted: #9aa1a9;
+  --line: #262a30;
+  --line-strong: #353a41;
+  --green: #4fd1aa;
+  --green-hover: #7ddfc0;
+  --green-wash: rgb(79 209 170 / 12%);
+  --button-primary: #f2f4f6;
+  --button-primary-text: #111418;
+  --button-primary-hover: #d9dde2;
+  --clay: #f08a72;
+  --clay-wash: rgb(240 138 114 / 14%);
+  --gold: #e0b45e;
+  --danger: #f97066;
+  --success: #4fd1aa;
+  --warning: #e0b45e;
+}
+
+body {
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-body) !important;
+  font-style: normal;
+}
+
+h1 em, h2 em, h3 em { color: inherit !important; font-style: normal !important; }
+
+/* --------------------------------------------------------------------------
+   Navbar
+   -------------------------------------------------------------------------- */
+.navbar { background: var(--paper); }
+
+.nav-container { min-height: 64px; }
+
+.brand-logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #00c896;
+  color: #0a0a0a;
+}
+
+.brand-logo svg { width: 19px; height: 19px; }
+
+.brand-title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.brand-title .highlight { color: inherit; }
+.brand-subtitle { display: none !important; }
+
+.nav-link {
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.nav-link:hover,
+.nav-link.active { color: var(--ink); }
+.nav-link.active::after { background: var(--ink); border-radius: 2px; }
+
+.theme-toggle-btn {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: var(--muted);
+}
+
+.theme-toggle-btn:hover {
+  background: var(--surface-tint);
+  color: var(--ink);
+}
+
+.theme-toggle-btn svg { width: 18px; height: 18px; }
+#themeLabel { display: none; }
+
+/* --------------------------------------------------------------------------
+   Buttons
+   -------------------------------------------------------------------------- */
+.btn {
+  min-height: 40px;
+  border-radius: 8px;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.btn:hover:not(:disabled) { transform: none; }
+
+.btn-primary {
+  border-color: var(--button-primary);
+  background: var(--button-primary);
+  color: var(--button-primary-text);
+}
+
+.btn-primary:hover:not(:disabled) {
+  border-color: var(--button-primary-hover);
+  background: var(--button-primary-hover);
+}
+
+.btn-outline,
+.btn-secondary {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.btn-outline:hover:not(:disabled),
+.btn-secondary:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--surface-tint);
+  color: var(--ink);
+}
+
+.btn-sm {
+  min-height: 34px;
+  font-size: 13px;
+}
+
+/* --------------------------------------------------------------------------
+   Page header — plain title, no eyebrow labels
+   -------------------------------------------------------------------------- */
+.kicker,
+.kicker-dot { display: none !important; }
+
+.page-header {
+  padding: 40px 0 28px;
+  background: var(--surface-tint);
+}
+
+.page-header h1 {
+  max-width: 760px;
+  font-size: clamp(28px, 3.2vw, 36px) !important;
+  font-weight: 600 !important;
+  line-height: 1.2 !important;
+  letter-spacing: -0.02em !important;
+}
+
+.page-header p {
+  max-width: 620px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+/* Section and card headings that used the serif display face */
+.form-section-title,
+.sidebar-panel h2,
+.section-head h2,
+.section-head h3,
+.panel h2,
+.panel h3,
+.subcard h3,
+.hub-section h2,
+.hub-section h3 {
+  font-weight: 600 !important;
+  letter-spacing: -0.01em !important;
+}
+
+.form-section-title,
+.sidebar-panel h2 { font-size: 20px !important; line-height: 1.3 !important; }
+
+.form-section-sub,
+.subdesc { color: var(--muted); font-size: 14px; }
+
+/* --------------------------------------------------------------------------
+   Surfaces
+   -------------------------------------------------------------------------- */
+.form-surface,
+.panel,
+.session-card,
+.subcard,
+.create-box,
+.output-box {
+  border-color: var(--line);
+  border-radius: 10px;
+}
+
+.form-surface,
+.panel { background: var(--surface); }
+
+.sidebar-panel { border-top-color: var(--line); }
+
+/* Forms */
+.form-group label,
+.field label {
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.form-group input,
+.form-group select,
+.form-group textarea,
+.field input,
+.field select,
+.field textarea,
+.inline-select {
+  border-color: var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 14px;
+}
+
+.form-group input:focus,
+.form-group select:focus,
+.form-group textarea:focus,
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px var(--green-wash);
+}
+
+.inline-link {
+  color: var(--green);
+  font-weight: 500;
+  text-underline-offset: 3px;
+}
+
+/* Alerts */
+.alert-box,
+.alert,
+.alert-banner {
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.alert-title { font-weight: 600; }
+
+/* Badges */
+.role-badge,
+.role-tag,
+.badge,
+.status-pill {
+  border-radius: 999px;
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Metrics */
+.metric-label {
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Footer */
+.footer {
+  background: var(--surface-tint);
+  font-size: 14px;
+}
+
+.footer-links {
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+
+@media (max-width: 680px) {
+  .page-header { padding: 28px 0 20px; }
+}
+
+/* Small labels: sentence case, body font (no tracked uppercase / mono) */
+.admin-badge,
+.alert-meta,
+.audit-time,
+.badge,
+.mono-id,
+.role-badge,
+.role-tag,
+.rule-item strong,
+.session-meta,
+.tag,
+th {
+  font-family: var(--font-body) !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+
+th {
+  color: var(--muted);
+  font-size: 13px !important;
+  font-weight: 500 !important;
+}
+
+[data-theme="light"] .moon-icon,
+[data-theme="dark"] .sun-icon { display: none; }

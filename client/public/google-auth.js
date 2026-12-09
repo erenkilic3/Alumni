@@ -53,10 +53,11 @@
               '<path fill="#FBBC05" d="M5.3 14.2c-.2-.7-.4-1.5-.4-2.2s.1-1.5.4-2.2V6.7H1.3C.5 8.3 0 10.1 0 12s.5 3.7 1.3 5.3l4-3.1z"/>' +
               '<path fill="#EA4335" d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.5-3.5C18 1.1 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.7l4 3.1c.9-2.9 3.6-5 6.7-5z"/>' +
             '</svg>' +
-            '<span>Continue with Google (Configure GOOGLE_CLIENT_ID in .env)</span>' +
+            '<span>Continue with Google</span>' +
           '</button>';
         if (statusEl) {
-          statusEl.textContent = 'Add GOOGLE_CLIENT_ID to .env and restart the backend to enable one-click Google sign-up.';
+          statusEl.textContent = 'Google sign-in is not available yet.';
+          console.info('[google-auth] Set GOOGLE_CLIENT_ID in .env and restart the backend to enable Google sign-in.');
         }
         return;
       }
@@ -113,12 +114,13 @@
       });
 
       if (statusEl) {
-        statusEl.textContent = 'Uses your verified Google email. New users receive a Mailtrap welcome email automatically.';
+        statusEl.textContent = '';
       }
     } catch (err) {
       if (statusEl) {
-        statusEl.textContent = 'Google Sign-In unavailable: ' + (err.message || 'Check network or backend.');
+        statusEl.textContent = 'Google sign-in is not available right now.';
       }
+      console.warn('[google-auth]', err);
     }
   }
 

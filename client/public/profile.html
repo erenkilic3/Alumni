@@ -6,7 +6,7 @@
   <title>My Profile — AlumniSphere</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
     :root {
       color-scheme: light;
@@ -104,6 +104,7 @@
     .guest-box { padding: 40px; background: var(--surface); border: 1px solid var(--line); margin: 48px 0; max-width: 640px; }
     @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } .container, .nav-container { width: calc(100% - 36px); } .primary-nav { display: none; } }
   </style>
+  <link rel="stylesheet" href="/theme.css">
 </head>
 <body>
   <header class="navbar">
@@ -113,8 +114,7 @@
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
         </div>
         <div>
-          <span class="brand-title">Alumni<span class="highlight">Sphere</span></span>
-          <span class="brand-subtitle">PERSONAL PROFILE</span>
+          <span class="brand-title">AlumniSphere</span>
         </div>
       </a>
       <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
@@ -131,8 +131,7 @@
 
   <section class="page-header">
     <div class="container">
-      <div class="kicker"><span class="kicker-dot"></span><span>PERSONAL WORKSPACE</span></div>
-      <h1 id="profileHeading">Your account &amp; <em>network identity.</em></h1>
+      <h1 id="profileHeading">Your profile</h1>
     </div>
   </section>
 
@@ -207,7 +206,7 @@
 
       document.getElementById('profileWorkspace').style.display = 'grid';
       document.getElementById('profileLogoutBtn').style.display = 'inline-flex';
-      document.getElementById('profileHeading').innerHTML = 'Welcome back, <em>' + user.name.replace(/</g, '&lt;') + '.</em>';
+      document.getElementById('profileHeading').textContent = user.name;
       document.getElementById('pfName').value = user.name || '';
       document.getElementById('pfEmail').value = user.email || '';
       document.getElementById('pfRole').value = user.role || 'STUDENT';

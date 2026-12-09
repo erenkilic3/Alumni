@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AlumniSphere — Alumni Network</title>
-  <meta name="description" content="A lasting connection between graduates, students, and the opportunities that move them forward.">
+  <title>AlumniSphere</title>
+  <meta name="description" content="Alumni directory, mentoring and job board for graduates and students.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -20,10 +20,7 @@
             <path d="M6 12v5c3 3 9 3 12 0v-5"/>
           </svg>
         </div>
-        <div class="brand-text">
-          <span class="brand-title">Alumni<span class="highlight">Sphere</span></span>
-          <span class="brand-subtitle">ALUMNI NETWORK</span>
-        </div>
+        <span class="brand-title">AlumniSphere</span>
       </a>
 
       <nav class="primary-nav" aria-label="Main navigation">
@@ -46,18 +43,7 @@
       </nav>
 
       <div class="nav-right">
-        <div class="sys-status-container" role="group" aria-label="Platform connection status">
-          <div class="status-pill" id="backendStatusPill" title="Node.js API Server" role="status">
-            <span class="status-dot pulsing"></span>
-            <span class="status-text">API connecting</span>
-          </div>
-          <div class="status-pill" id="dbStatusPill" title="PostgreSQL Container" role="status">
-            <span class="status-dot"></span>
-            <span class="status-text">Database ready</span>
-          </div>
-        </div>
-
-        <button id="themeToggleBtn" class="theme-toggle-btn" aria-label="Toggle Dark / Light Mode" title="Toggle Theme">
+        <button id="themeToggleBtn" class="theme-toggle-btn" aria-label="Switch between light and dark theme" title="Switch theme">
           <svg class="sun-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="5"></circle>
             <line x1="12" y1="1" x2="12" y2="3"></line>
@@ -74,27 +60,27 @@
           </svg>
           <span class="theme-label" id="themeLabel">Dark</span>
         </button>
-        <a href="/student" id="navStudentLink" data-roles="STUDENT" class="btn btn-secondary" title="Open Student Portal">
-          <span>Student Portal</span>
+        <a href="/student" id="navStudentLink" data-roles="STUDENT" class="btn btn-secondary">
+          <span>Student portal</span>
         </a>
-        <a href="/alumni-portal" id="navAlumniPortalLink" data-roles="ALUMNI" class="btn btn-secondary" title="Open Alumni Portal">
-          <span>Alumni Portal</span>
+        <a href="/alumni-portal" id="navAlumniPortalLink" data-roles="ALUMNI" class="btn btn-secondary">
+          <span>Alumni portal</span>
         </a>
-        <a href="/admin" id="navAdminLink" data-roles="ADMIN" class="btn btn-secondary" title="Open AlumniSphere Admin Panel">
+        <a href="/admin" id="navAdminLink" data-roles="ADMIN" class="btn btn-secondary">
           <span>Admin</span>
         </a>
-        <a href="/profile" id="navProfileLink" data-roles="STUDENT,ALUMNI,ADMIN" class="btn btn-secondary" title="View My Profile">
-          <span>My Profile</span>
+        <a href="/profile" id="navProfileLink" data-roles="STUDENT,ALUMNI,ADMIN" class="btn btn-secondary">
+          <span>Profile</span>
         </a>
-        <a href="/login" id="navLoginLink" data-roles="GUEST" class="btn btn-secondary" title="Sign in to your AlumniSphere account">
-          <span>Login</span>
+        <a href="/login" id="navLoginLink" data-roles="GUEST" class="btn btn-secondary">
+          <span>Log in</span>
         </a>
-        <a href="/register" id="navRegisterLink" data-roles="GUEST" class="btn btn-secondary" title="Create a new AlumniSphere account">
-          <span>Register</span>
+        <a href="/register" id="navRegisterLink" data-roles="GUEST" class="btn btn-primary">
+          <span>Sign up</span>
         </a>
         <div id="navAuthGroup" data-roles="STUDENT,ALUMNI,ADMIN" data-display="inline-flex" style="display: none; align-items: center; gap: 8px;">
-          <span id="navUserBadge" class="status-pill" style="font-weight: 600;"></span>
-          <button id="navLogoutBtn" type="button" class="btn btn-secondary">Logout</button>
+          <span id="navUserBadge"></span>
+          <button id="navLogoutBtn" type="button" class="btn btn-secondary">Log out</button>
         </div>
         <button id="openModalBtn" data-roles="ALUMNI,ADMIN" class="btn btn-primary" aria-label="Add alumni profile" title="Add alumni profile">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -110,51 +96,48 @@
   <section class="hero-section">
     <div class="container hero-layout">
       <div class="hero-content">
-        <div class="hero-badge">
-          <span class="hero-badge-mark"></span>
-          <span>THE ALUMNI NETWORK</span>
-          <span class="hero-badge-year">BEYOND CAMPUS</span>
-        </div>
-        <h1 class="hero-title">Beyond commencement,<br><em>the story carries on.</em></h1>
+        <h1 class="hero-title">Stay in touch with the people you studied with.</h1>
         <p class="hero-subtitle">
-          A place for the people, perspective, and opportunities that stay with you long after campus.
+          Find classmates, ask alumni for career advice, and see jobs and internships shared by graduates.
         </p>
-        <button class="hero-link" id="exploreMentorsBtn">
-          Find your people
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-        </button>
+        <div class="hero-actions">
+          <button class="btn btn-primary" id="exploreMentorsBtn">Find a mentor</button>
+          <button class="btn btn-secondary" id="heroJobsBtn" type="button">Browse jobs</button>
+        </div>
       </div>
 
       <aside class="mentor-feature" aria-labelledby="spotlightName">
-        <div class="mentor-feature-image">
-          <img id="spotlightAvatar" alt="" loading="lazy">
+        <span class="mentor-feature-label">Featured mentor</span>
+        <div class="mentor-feature-head">
+          <div class="mentor-feature-image">
+            <img id="spotlightAvatar" alt="" loading="lazy">
+          </div>
+          <div>
+            <h2 id="spotlightName">Alumni mentors</h2>
+            <p id="spotlightRole">Graduates who volunteer to help students.</p>
+          </div>
         </div>
-        <div class="mentor-feature-content">
-          <span class="section-kicker">A NOTE FROM THE NETWORK</span>
-          <h2 id="spotlightName">Good things travel both ways.</h2>
-          <p id="spotlightRole">Meet alumni ready to share what they have learned.</p>
-          <div class="mentor-feature-meta" id="spotlightMeta">Peer mentorship · Alumni community</div>
-          <button class="text-link" id="spotlightExploreBtn">Meet a mentor <span aria-hidden="true">↗</span></button>
-        </div>
+        <div class="mentor-feature-meta" id="spotlightMeta">Mentorship</div>
+        <button class="btn btn-secondary btn-sm" id="spotlightExploreBtn">See all mentors</button>
       </aside>
     </div>
 
     <div class="container metrics-grid" aria-label="Network at a glance">
       <div class="metric-card">
-        <span class="metric-label">In the network</span>
-        <strong class="metric-number" id="metricTotalAlumni">5</strong>
+        <span class="metric-label">Alumni in the directory</span>
+        <strong class="metric-number" id="metricTotalAlumni">–</strong>
       </div>
       <div class="metric-card">
         <span class="metric-label">Employment rate</span>
-        <strong class="metric-number" id="metricEmploymentRate">94%</strong>
+        <strong class="metric-number" id="metricEmploymentRate">–</strong>
       </div>
       <div class="metric-card">
         <span class="metric-label">Open to mentoring</span>
-        <strong class="metric-number" id="metricMentors">3</strong>
+        <strong class="metric-number" id="metricMentors">–</strong>
       </div>
       <div class="metric-card">
         <span class="metric-label">Partner organizations</span>
-        <strong class="metric-number" id="metricPartners">12</strong>
+        <strong class="metric-number" id="metricPartners">–</strong>
       </div>
     </div>
   </section>
@@ -163,9 +146,8 @@
     <section id="tab-directory" class="tab-content active" role="tabpanel" aria-labelledby="nav-directory" aria-hidden="false">
       <div class="section-header-row directory-header">
         <div class="section-intro">
-          <span class="section-kicker">THE PEOPLE INDEX</span>
-          <h2>Find your next connection.</h2>
-          <p>Look up classmates, explore new fields, or ask someone how they got there.</p>
+          <h2>Alumni directory</h2>
+          <p>Search by name, company, role or skill, and filter by department or graduation year.</p>
         </div>
       </div>
 
@@ -174,7 +156,7 @@
           <svg class="search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
-          <input type="text" id="searchInput" placeholder="Name, company, role, or skill">
+          <input type="search" id="searchInput" placeholder="Search alumni" aria-label="Search alumni">
           <button id="clearSearchBtn" class="clear-btn" aria-label="Clear search" style="display: none;">&times;</button>
         </div>
 
@@ -182,7 +164,7 @@
           <div class="select-group">
             <label for="deptFilter">Department</label>
             <select id="deptFilter">
-              <option value="All">All Departments</option>
+              <option value="All">All departments</option>
               <optgroup label="Engineering &amp; Technology">
                 <option value="Computer Engineering">Computer Engineering</option>
                 <option value="Software Engineering">Software Engineering</option>
@@ -257,9 +239,9 @@
           </div>
 
           <div class="select-group">
-            <label for="yearFilter">Class</label>
+            <label for="yearFilter">Graduation year</label>
             <select id="yearFilter">
-              <option value="All">All Years</option>
+              <option value="All">All years</option>
               <option value="2024">2024</option>
               <option value="2023">2023</option>
               <option value="2022">2022</option>
@@ -270,7 +252,7 @@
             </select>
           </div>
 
-          <label class="toggle-switch-label" title="Show only mentors available for students">
+          <label class="toggle-switch-label">
             <input type="checkbox" id="mentorFilter">
             <span class="custom-toggle"></span>
             <span class="toggle-text">Open to mentoring</span>
@@ -280,7 +262,7 @@
 
       <!-- Result Counter & Loading -->
       <div class="results-header" aria-live="polite">
-        <span id="resultsCount">Showing alumni profiles...</span>
+        <span id="resultsCount">Loading…</span>
       </div>
 
       <!-- Alumni Cards Grid -->
@@ -292,13 +274,12 @@
     <section id="tab-jobs" class="tab-content" role="tabpanel" aria-labelledby="nav-jobs" aria-hidden="true">
       <div class="section-header-row">
         <div class="section-intro">
-          <span class="section-kicker">OPPORTUNITIES, SHARED</span>
-          <h2>Work worth passing along.</h2>
-          <p>Roles and internships brought to the network by people who know the work.</p>
+          <h2>Jobs and internships</h2>
+          <p>Openings posted by alumni and partner companies.</p>
         </div>
         <button class="btn btn-primary" id="openAddJobModalBtn" data-roles="ALUMNI,ADMIN">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-          <span>Post New Job</span>
+          <span>Post a job</span>
         </button>
       </div>
 
@@ -306,15 +287,15 @@
       <div class="filter-card">
         <div class="search-input-wrapper">
           <svg class="search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-          <input type="text" id="jobSearchInput" placeholder="Search by job title, company, skills, or keywords...">
-          <button id="clearJobSearchBtn" class="clear-btn" style="display: none;">&times;</button>
+          <input type="search" id="jobSearchInput" placeholder="Search jobs" aria-label="Search jobs">
+          <button id="clearJobSearchBtn" class="clear-btn" aria-label="Clear search" style="display: none;">&times;</button>
         </div>
 
         <div class="filter-controls">
           <div class="select-group">
-            <label for="jobTypeFilter">Employment Type</label>
+            <label for="jobTypeFilter">Type</label>
             <select id="jobTypeFilter">
-              <option value="All">All Types</option>
+              <option value="All">All types</option>
               <option value="Full-Time">Full-Time</option>
               <option value="Internship">Internship</option>
               <option value="Part-Time">Part-Time</option>
@@ -325,9 +306,9 @@
           <div class="select-group">
             <label for="jobStatusFilter">Status</label>
             <select id="jobStatusFilter">
-              <option value="All">All Statuses</option>
-              <option value="ACTIVE">Active Only</option>
-              <option value="CLOSED">Closed Only</option>
+              <option value="All">All</option>
+              <option value="ACTIVE">Open</option>
+              <option value="CLOSED">Closed</option>
             </select>
           </div>
         </div>
@@ -335,7 +316,7 @@
 
       <!-- Results Header -->
       <div class="results-header" aria-live="polite">
-        <span id="jobsCount">Loading career opportunities...</span>
+        <span id="jobsCount">Loading…</span>
       </div>
 
       <div class="jobs-list" id="jobsList" aria-live="polite">
@@ -346,13 +327,12 @@
     <section id="tab-applications" class="tab-content" role="tabpanel" aria-labelledby="nav-applications" aria-hidden="true">
       <div class="section-header-row">
         <div class="section-intro">
-          <span class="section-kicker">HIRING, WITH CONTEXT</span>
-          <h2>Meet the person behind the application.</h2>
-          <p>Review candidate submissions and keep every next step in one place.</p>
+          <h2>Applications</h2>
+          <p>Review submitted applications and update their status.</p>
         </div>
         <button class="btn btn-primary" id="openDirectApplyModalBtn" data-roles="STUDENT,ALUMNI,ADMIN">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-          <span>Submit Application</span>
+          <span>New application</span>
         </button>
       </div>
 
@@ -360,16 +340,16 @@
       <div class="filter-card">
         <div class="search-input-wrapper">
           <svg class="search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-          <input type="text" id="appSearchInput" placeholder="Search by candidate name, email, or cover note...">
-          <button id="clearAppSearchBtn" class="clear-btn" style="display: none;">&times;</button>
+          <input type="search" id="appSearchInput" placeholder="Search applications" aria-label="Search applications">
+          <button id="clearAppSearchBtn" class="clear-btn" aria-label="Clear search" style="display: none;">&times;</button>
         </div>
 
         <div class="filter-controls">
           <div class="select-group">
-            <label for="appStatusFilter">Application Status</label>
+            <label for="appStatusFilter">Status</label>
             <select id="appStatusFilter">
-              <option value="All">All Statuses</option>
-              <option value="PENDING">Pending Review</option>
+              <option value="All">All statuses</option>
+              <option value="PENDING">Pending</option>
               <option value="REVIEWING">Reviewing</option>
               <option value="SHORTLISTED">Shortlisted</option>
               <option value="ACCEPTED">Accepted</option>
@@ -378,9 +358,9 @@
           </div>
 
           <div class="select-group">
-            <label for="appJobSelectFilter">Target Job</label>
+            <label for="appJobSelectFilter">Job</label>
             <select id="appJobSelectFilter">
-              <option value="All">All Jobs</option>
+              <option value="All">All jobs</option>
             </select>
           </div>
         </div>
@@ -388,7 +368,7 @@
 
       <!-- Results Header -->
       <div class="results-header" aria-live="polite">
-        <span id="applicationsCount">Loading applications...</span>
+        <span id="applicationsCount">Loading…</span>
       </div>
 
       <div class="applications-container" id="applicationsList" aria-live="polite">
@@ -397,42 +377,55 @@
     </section>
 
     <section id="tab-architecture" class="tab-content" role="tabpanel" aria-labelledby="nav-architecture" aria-hidden="true">
+      <div class="section-header-row">
+        <div class="section-intro">
+          <h2>Platform</h2>
+          <p>Service status and developer notes. Visible to admins only.</p>
+        </div>
+      </div>
       <div class="arch-container">
         <div class="arch-card">
-          <span class="section-kicker">INFRASTRUCTURE</span>
-          <h3>Platform services</h3>
-          <p>The system is isolated into distinct lightweight containers orchestrated via Docker Compose:</p>
+          <h3>Services</h3>
+          <div class="sys-status-container" role="group" aria-label="Service status">
+            <div class="status-pill" id="backendStatusPill" role="status">
+              <span class="status-dot"></span>
+              <span class="status-text">API: checking…</span>
+            </div>
+            <div class="status-pill" id="dbStatusPill" role="status">
+              <span class="status-dot"></span>
+              <span class="status-text">Database: checking…</span>
+            </div>
+          </div>
           <div class="docker-services-list">
             <div class="service-box">
-              <div class="service-tag tag-db">Database</div>
-              <h4>db (PostgreSQL 16)</h4>
-              <p>Persistent storage via Docker volume <code>pgdata</code>. Relational tables for users, profiles, career timelines.</p>
+              <div class="service-tag">Database</div>
+              <h4>db — PostgreSQL 16</h4>
+              <p>Data is stored in the <code>pgdata</code> Docker volume.</p>
               <code>Port: 5432:5432</code>
             </div>
             <div class="service-box">
-              <div class="service-tag tag-api">Backend</div>
-              <h4>server (Node.js & Express)</h4>
-              <p>REST API with JSON validation, CORS guards, and PostgreSQL connection pool.</p>
+              <div class="service-tag">Backend</div>
+              <h4>server — Node.js / Express</h4>
+              <p>REST API.</p>
               <code>Port: 5000:5000</code>
             </div>
             <div class="service-box">
-              <div class="service-tag tag-client">Frontend</div>
-              <h4>client (Web UI + Dark Mode)</h4>
-              <p>Interactive client interface with theme synchronization and real-time query engine.</p>
+              <div class="service-tag">Frontend</div>
+              <h4>client — static web UI</h4>
+              <p>Served by Express.</p>
               <code>Port: 3000:3000</code>
             </div>
           </div>
         </div>
 
         <div class="arch-card">
-          <span class="section-kicker">DEVELOPMENT</span>
-          <h3>Quick commands</h3>
+          <h3>Commands</h3>
           <div class="command-block">
-            <div class="cmd-title">Start all containers:</div>
+            <div class="cmd-title">Run with Docker</div>
             <pre><code>docker compose up --build</code></pre>
           </div>
           <div class="command-block">
-            <div class="cmd-title">Local Development without Docker:</div>
+            <div class="cmd-title">Run locally without Docker</div>
             <pre><code>npm run install:all
 # In terminal 1:
 npm run server
@@ -441,12 +434,11 @@ npm run client</code></pre>
           </div>
         </div>
         <div class="arch-card admin-routes">
-          <span class="section-kicker">ADMINISTRATION</span>
-          <h3>Management routes</h3>
+          <h3>Backend pages</h3>
           <div class="admin-route-links">
-            <a href="/users" data-backend-path="/users" target="_blank" rel="noopener noreferrer">Users <span aria-hidden="true">↗</span></a>
-            <a href="/announcements" data-backend-path="/announcements" target="_blank" rel="noopener noreferrer">Announcements <span aria-hidden="true">↗</span></a>
-            <a href="/alumni" data-backend-path="/alumni" target="_blank" rel="noopener noreferrer">Alumni records <span aria-hidden="true">↗</span></a>
+            <a href="/users" data-backend-path="/users" target="_blank" rel="noopener noreferrer">Users</a>
+            <a href="/announcements" data-backend-path="/announcements" target="_blank" rel="noopener noreferrer">Announcements</a>
+            <a href="/alumni" data-backend-path="/alumni" target="_blank" rel="noopener noreferrer">Alumni records</a>
           </div>
         </div>
       </div>
@@ -458,26 +450,26 @@ npm run client</code></pre>
     <div class="modal-card">
       <div class="modal-header">
         <div class="modal-title-group">
-          <h3>Register New Alumni</h3>
-          <p>Add a verified graduate profile to the directory</p>
+          <h3>Add alumni profile</h3>
+          <p>The profile will appear in the directory.</p>
         </div>
-        <button class="modal-close" id="closeModalBtn">&times;</button>
+        <button class="modal-close" id="closeModalBtn" aria-label="Close">&times;</button>
       </div>
       <form id="alumniForm" class="modal-form">
         <div class="form-row">
           <div class="form-group">
-            <label for="formName">Full Name *</label>
+            <label for="formName">Full name</label>
             <input type="text" id="formName" required placeholder="e.g. Ahmet Yılmaz">
           </div>
           <div class="form-group">
-            <label for="formYear">Graduation Year *</label>
+            <label for="formYear">Graduation year</label>
             <input type="number" id="formYear" min="1980" max="2026" required value="2023">
           </div>
         </div>
 
         <div class="form-row">
           <div class="form-group">
-            <label for="formDept">Department *</label>
+            <label for="formDept">Department</label>
             <select id="formDept" required>
               <optgroup label="Engineering &amp; Technology">
                 <option value="Computer Engineering">Computer Engineering</option>
@@ -552,42 +544,42 @@ npm run client</code></pre>
             </select>
           </div>
           <div class="form-group">
-            <label for="formCompany">Current Company</label>
-            <input type="text" id="formCompany" placeholder="e.g. Microsoft / Freelance">
+            <label for="formCompany">Company</label>
+            <input type="text" id="formCompany" placeholder="Company name">
           </div>
         </div>
 
         <div class="form-row">
           <div class="form-group">
-            <label for="formRole">Position / Role</label>
-            <input type="text" id="formRole" placeholder="e.g. Software Architect">
+            <label for="formRole">Job title</label>
+            <input type="text" id="formRole" placeholder="">
           </div>
           <div class="form-group">
             <label for="formLocation">Location</label>
-            <input type="text" id="formLocation" placeholder="e.g. Istanbul / Remote">
+            <input type="text" id="formLocation" placeholder="City or Remote">
           </div>
         </div>
 
         <div class="form-group">
-          <label for="formSkills">Skills (comma-separated)</label>
-          <input type="text" id="formSkills" placeholder="Node.js, PostgreSQL, Docker, React, AWS">
+          <label for="formSkills">Skills <span style="color:var(--muted);font-weight:400">(comma-separated)</span></label>
+          <input type="text" id="formSkills" placeholder="">
         </div>
 
         <div class="form-group">
-          <label for="formBio">Short Bio & Mentorship Focus</label>
-          <textarea id="formBio" rows="3" placeholder="Tell current students about your experience and career tips..."></textarea>
+          <label for="formBio">Short bio</label>
+          <textarea id="formBio" rows="3" placeholder=""></textarea>
         </div>
 
         <div class="form-checkbox">
           <label>
             <input type="checkbox" id="formIsMentor" checked>
-            <span>Available to mentor university students</span>
+            <span>Open to mentoring students</span>
           </label>
         </div>
 
         <div class="modal-actions">
           <button type="button" class="btn btn-secondary" id="cancelModalBtn">Cancel</button>
-          <button type="submit" class="btn btn-primary" id="saveProfileBtn">Save & Publish Profile</button>
+          <button type="submit" class="btn btn-primary" id="saveProfileBtn">Save profile</button>
         </div>
       </form>
     </div>
@@ -598,30 +590,30 @@ npm run client</code></pre>
     <div class="modal-card">
       <div class="modal-header">
         <div class="modal-title-group">
-          <h3>Post Career Opportunity</h3>
-          <p>Publish a job opening or internship for the alumni network</p>
+          <h3>Post a job</h3>
+          <p>Share a job or internship with the network.</p>
         </div>
-        <button class="modal-close" id="closeJobModalBtn">&times;</button>
+        <button class="modal-close" id="closeJobModalBtn" aria-label="Close">&times;</button>
       </div>
       <form id="jobForm" class="modal-form">
         <div class="form-row">
           <div class="form-group">
-            <label for="jobFormTitle">Job Title *</label>
-            <input type="text" id="jobFormTitle" required placeholder="e.g. Senior Frontend Engineer">
+            <label for="jobFormTitle">Job title</label>
+            <input type="text" id="jobFormTitle" required placeholder="">
           </div>
           <div class="form-group">
-            <label for="jobFormCompany">Company Name *</label>
-            <input type="text" id="jobFormCompany" required placeholder="e.g. Stripe / Trendyol">
+            <label for="jobFormCompany">Company</label>
+            <input type="text" id="jobFormCompany" required placeholder="">
           </div>
         </div>
 
         <div class="form-row">
           <div class="form-group">
             <label for="jobFormLocation">Location</label>
-            <input type="text" id="jobFormLocation" placeholder="e.g. Remote / Istanbul" value="Remote">
+            <input type="text" id="jobFormLocation" placeholder="City or Remote" value="Remote">
           </div>
           <div class="form-group">
-            <label for="jobFormType">Employment Type *</label>
+            <label for="jobFormType">Type</label>
             <select id="jobFormType" required>
               <option value="Full-Time">Full-Time</option>
               <option value="Internship">Internship</option>
@@ -633,39 +625,39 @@ npm run client</code></pre>
 
         <div class="form-row">
           <div class="form-group">
-            <label for="jobFormSalary">Salary / Compensation</label>
-            <input type="text" id="jobFormSalary" placeholder="e.g. $60,000 - $80,000 / Paid">
+            <label for="jobFormSalary">Salary <span style="color:var(--muted);font-weight:400">(optional)</span></label>
+            <input type="text" id="jobFormSalary" placeholder="">
           </div>
           <div class="form-group">
-            <label for="jobFormEmail">Contact Email</label>
-            <input type="email" id="jobFormEmail" placeholder="e.g. careers@company.com">
+            <label for="jobFormEmail">Contact email</label>
+            <input type="email" id="jobFormEmail" placeholder="">
           </div>
         </div>
 
         <div class="form-row">
           <div class="form-group">
-            <label for="jobFormPostedBy">Posted By (Alumnus / Recruiter)</label>
-            <input type="text" id="jobFormPostedBy" placeholder="e.g. Burak Demir" value="Alumni Career Network">
+            <label for="jobFormPostedBy">Posted by</label>
+            <input type="text" id="jobFormPostedBy" placeholder="Your name" value="">
           </div>
           <div class="form-group">
-            <label for="jobFormDeadline">Application Deadline</label>
+            <label for="jobFormDeadline">Application deadline</label>
             <input type="date" id="jobFormDeadline">
           </div>
         </div>
 
         <div class="form-group">
-          <label for="jobFormRequirements">Requirements / Tech Stack (comma-separated)</label>
-          <input type="text" id="jobFormRequirements" placeholder="React, Node.js, PostgreSQL, Docker">
+          <label for="jobFormRequirements">Requirements <span style="color:var(--muted);font-weight:400">(comma-separated)</span></label>
+          <input type="text" id="jobFormRequirements" placeholder="">
         </div>
 
         <div class="form-group">
-          <label for="jobFormDescription">Job Description & Responsibilities *</label>
-          <textarea id="jobFormDescription" rows="3" required placeholder="Outline key duties, scope, and technical stack..."></textarea>
+          <label for="jobFormDescription">Description</label>
+          <textarea id="jobFormDescription" rows="3" required placeholder=""></textarea>
         </div>
 
         <div class="modal-actions">
           <button type="button" class="btn btn-secondary" id="cancelJobModalBtn">Cancel</button>
-          <button type="submit" class="btn btn-primary" id="saveJobBtn">Publish Job Opportunity</button>
+          <button type="submit" class="btn btn-primary" id="saveJobBtn">Post job</button>
         </div>
       </form>
     </div>
@@ -676,16 +668,16 @@ npm run client</code></pre>
     <div class="modal-card">
       <div class="modal-header">
         <div class="modal-title-group">
-          <h3 id="applyModalTitle">Submit Job Application</h3>
-          <p id="applyModalSubtitle">Submit your resume and details to the hiring team</p>
+          <h3 id="applyModalTitle">Apply for a job</h3>
+          <p id="applyModalSubtitle">Your details will be sent to the person who posted the job.</p>
         </div>
-        <button class="modal-close" id="closeApplyModalBtn">&times;</button>
+        <button class="modal-close" id="closeApplyModalBtn" aria-label="Close">&times;</button>
       </div>
       <form id="applicationForm" class="modal-form">
         <input type="hidden" id="appTargetJobId" value="">
 
         <div class="form-group" id="appJobSelectGroup">
-          <label for="appFormJobSelect">Target Opportunity *</label>
+          <label for="appFormJobSelect">Job</label>
           <select id="appFormJobSelect" required>
             <!-- Populated dynamically -->
           </select>
@@ -693,18 +685,18 @@ npm run client</code></pre>
 
         <div class="form-row">
           <div class="form-group">
-            <label for="appFormName">Full Name *</label>
-            <input type="text" id="appFormName" required placeholder="e.g. Fatma Kaya">
+            <label for="appFormName">Full name</label>
+            <input type="text" id="appFormName" required placeholder="">
           </div>
           <div class="form-group">
-            <label for="appFormEmail">Email Address *</label>
-            <input type="email" id="appFormEmail" required placeholder="e.g. fatma@alumni.edu">
+            <label for="appFormEmail">Email</label>
+            <input type="email" id="appFormEmail" required placeholder="">
           </div>
         </div>
 
         <div class="form-row">
           <div class="form-group">
-            <label for="appFormUserId">Applicant User Account *</label>
+            <label for="appFormUserId">Account</label>
             <select id="appFormUserId" required>
               <option value="3">Burak Demir (Student / Eng)</option>
               <option value="5">Fatma Kaya (Student / Architecture)</option>
@@ -715,19 +707,19 @@ npm run client</code></pre>
             </select>
           </div>
           <div class="form-group">
-            <label for="appFormResume">Resume / Portfolio Link</label>
-            <input type="url" id="appFormResume" placeholder="https://storage.alumni.edu/resumes/my_cv.pdf">
+            <label for="appFormResume">Resume or portfolio link</label>
+            <input type="url" id="appFormResume" placeholder="https://">
           </div>
         </div>
 
         <div class="form-group">
-          <label for="appFormCoverLetter">Cover Letter / Introduction Note</label>
-          <textarea id="appFormCoverLetter" rows="3" placeholder="Briefly introduce your qualifications and motivation for this role..."></textarea>
+          <label for="appFormCoverLetter">Cover letter <span style="color:var(--muted);font-weight:400">(optional)</span></label>
+          <textarea id="appFormCoverLetter" rows="3" placeholder=""></textarea>
         </div>
 
         <div class="modal-actions">
           <button type="button" class="btn btn-secondary" id="cancelApplyModalBtn">Cancel</button>
-          <button type="submit" class="btn btn-primary" id="saveApplicationBtn">Send Application</button>
+          <button type="submit" class="btn btn-primary" id="saveApplicationBtn">Submit application</button>
         </div>
       </form>
     </div>
@@ -738,10 +730,10 @@ npm run client</code></pre>
     <div class="modal-card modal-card-large">
       <div class="modal-header">
         <div class="modal-title-group">
-          <h3 id="jobAppsModalJobTitle">Job Applications</h3>
-          <p id="jobAppsModalJobSub">Review all applicants for this career opening</p>
+          <h3 id="jobAppsModalJobTitle">Applicants</h3>
+          <p id="jobAppsModalJobSub"></p>
         </div>
-        <button class="modal-close" id="closeJobAppsModalBtn">&times;</button>
+        <button class="modal-close" id="closeJobAppsModalBtn" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body-scrollable">
         <div id="jobSpecificAppsList">
@@ -757,10 +749,10 @@ npm run client</code></pre>
   <footer class="footer">
     <div class="container footer-content">
       <div class="footer-left">
-        <strong>AlumniSphere</strong><span>Connections that outlast graduation.</span>
+        <strong>AlumniSphere</strong><span>Alumni network</span>
       </div>
       <div class="footer-right">
-        <span><span class="theme-indicator">Dark Mode</span></span>
+        <span>© <span id="footerYear">2026</span> AlumniSphere</span>
       </div>
     </div>
   </footer>

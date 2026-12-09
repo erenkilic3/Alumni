@@ -162,10 +162,7 @@ function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme);
   localStorage.setItem('alumni_theme', theme);
   const themeLabel = document.getElementById('themeLabel');
-  const footerIndicator = document.querySelector('.theme-indicator');
-  
   if (themeLabel) themeLabel.textContent = theme === 'dark' ? 'Dark' : 'Light';
-  if (footerIndicator) footerIndicator.textContent = theme === 'dark' ? 'Dark Mode' : 'Light Mode';
 }
 
 // ==========================================================================
@@ -174,6 +171,7 @@ function applyTheme(theme) {
 async function checkBackendHealth() {
   const backendPill = document.getElementById('backendStatusPill');
   const dbPill = document.getElementById('dbStatusPill');
+  if (!backendPill || !dbPill) return false;
 
   try {
     const res = await fetch(`${API_BASE_URL}/health`);
@@ -181,17 +179,17 @@ async function checkBackendHealth() {
       const data = await res.json();
       backendPill.innerHTML = `
         <span class="status-dot active"></span>
-        <span class="status-text">Node.js API: Connected</span>
+        <span class="status-text">API: online</span>
       `;
       if (data.postgresConnected) {
         dbPill.innerHTML = `
           <span class="status-dot active"></span>
-          <span class="status-text">PostgreSQL: Connected</span>
+          <span class="status-text">Database: connected</span>
         `;
       } else {
         dbPill.innerHTML = `
           <span class="status-dot"></span>
-          <span class="status-text">PostgreSQL: Container Ready</span>
+          <span class="status-text">Database: not connected</span>
         `;
       }
       return true;
@@ -199,7 +197,7 @@ async function checkBackendHealth() {
   } catch (err) {
     backendPill.innerHTML = `
       <span class="status-dot"></span>
-      <span class="status-text">Node.js API: Local Offline</span>
+      <span class="status-text">API: offline</span>
     `;
   }
   return false;
@@ -232,10 +230,18 @@ async function loadStats() {
       document.getElementById('metricEmploymentRate').textContent = stats.employmentRate;
       document.getElementById('metricMentors').textContent = stats.activeMentors;
       document.getElementById('metricPartners').textContent = stats.partnerCompanies;
+      return;
     }
   } catch (e) {
     console.warn('Backend API did not return network statistics.');
   }
+  // Fall back to what we can count from the locally loaded directory.
+  document.getElementById('metricTotalAlumni').textContent = alumniData.length;
+  document.getElementById('metricMentors').textContent = alumniData.filter(a => a.isMentor).length;
+  ['metricEmploymentRate', 'metricPartners'].forEach(id => {
+    const card = document.getElementById(id)?.closest('.metric-card');
+    if (card) card.hidden = true;
+  });
 }
 
 // ==========================================================================
@@ -302,13 +308,13 @@ function renderJobs() {
   if (!jobsList) return;
 
   const filtered = getFilteredJobs();
-  if (counter) counter.textContent = `Showing ${filtered.length} of ${jobsData.length} career opportunities`;
+  if (counter) counter.textContent = formatCount(filtered.length, jobsData.length, 'job', 'jobs');
 
   if (filtered.length === 0) {
     jobsList.innerHTML = `
       <div class="empty-state">
-        <h3>No opportunities found</h3>
-        <p>Try adjusting your search or filters.</p>
+        <h3>No jobs match your filters</h3>
+        <p>Try a different search or clear the filters.</p>
       </div>
     `;
     return;
@@ -323,24 +329,22 @@ function renderJobs() {
         <div class="job-card-header">
           <div class="job-title-group">
             <h3>${job.title}</h3>
-            <div class="job-company-badge">
-              ${job.company}
-            </div>
+            <div class="job-company-badge">${job.company} · ${job.location || 'Remote'}</div>
           </div>
           <div class="job-badges">
             <span class="type-pill">${job.type || 'Full-Time'}</span>
-            <span class="status-pill-badge ${statusClass}">${job.status || 'ACTIVE'}</span>
+            <span class="status-pill-badge ${statusClass}">${statusClass === 'status-active' ? 'Open' : 'Closed'}</span>
           </div>
         </div>
 
+        ${(job.salaryRange || job.deadline || job.contactEmail) ? `
         <div class="job-meta-grid">
-          <span class="job-meta-item"><b>LOCATION</b> ${job.location || 'Remote'}</span>
-          ${job.salaryRange ? `<span class="job-meta-item"><b>COMPENSATION</b> ${job.salaryRange}</span>` : ''}
-          ${job.deadline ? `<span class="job-meta-item"><b>APPLY BY</b> ${job.deadline}</span>` : ''}
-          ${job.contactEmail ? `<span class="job-meta-item"><b>CONTACT</b> ${job.contactEmail}</span>` : ''}
-        </div>
+          ${job.salaryRange ? `<span class="job-meta-item">${job.salaryRange}</span>` : ''}
+          ${job.deadline ? `<span class="job-meta-item">Apply by ${job.deadline}</span>` : ''}
+          ${job.contactEmail ? `<span class="job-meta-item">${job.contactEmail}</span>` : ''}
+        </div>` : '<div style="height:12px"></div>'}
 
-        <p class="job-description">${job.description || 'Join our engineering network team.'}</p>
+        ${job.description ? `<p class="job-description">${job.description}</p>` : ''}
 
         ${reqs.length ? `
           <div class="job-requirements-list">
@@ -350,11 +354,11 @@ function renderJobs() {
 
         <div class="job-card-footer">
           <div class="job-poster-info">
-            Shared by <strong>${job.postedBy || 'Alumni Career Network'}</strong>
+            Posted by <strong>${job.postedBy || 'AlumniSphere'}</strong>
           </div>
           <div class="job-card-actions">
-            <button class="btn btn-outline btn-sm" onclick="window.openJobAppsModal('${job.id}')">View applicants</button>
-            <button class="btn btn-primary btn-sm" onclick="window.openApplyModal('${job.id}')">Apply for role</button>
+            <button class="btn btn-outline btn-sm" onclick="window.openJobAppsModal('${job.id}')">Applicants</button>
+            <button class="btn btn-primary btn-sm" onclick="window.openApplyModal('${job.id}')">Apply</button>
           </div>
         </div>
       </article>
@@ -406,13 +410,13 @@ function renderApplications() {
   if (!list) return;
 
   const filtered = getFilteredApplications();
-  if (counter) counter.textContent = `Showing ${filtered.length} of ${applicationsData.length} candidate applications`;
+  if (counter) counter.textContent = formatCount(filtered.length, applicationsData.length, 'application', 'applications');
 
   if (filtered.length === 0) {
     list.innerHTML = `
       <div class="empty-state">
-        <h3>No applications found</h3>
-        <p>No candidate submissions match your current filters.</p>
+        <h3>No applications</h3>
+        <p>Nothing matches the current filters.</p>
       </div>
     `;
     return;
@@ -429,40 +433,33 @@ function renderApplications() {
           <div class="applicant-info">
             <h4>${app.applicantName}</h4>
             <div class="applicant-email">
-              ${app.applicantEmail} <span class="candidate-id">· Candidate #${app.userId}</span>
+              ${app.applicantEmail}
             </div>
           </div>
           <div class="application-meta">
             <span class="app-target-job">${jobTitle}</span>
-            <span class="app-status-badge status-badge-${statusKey}">
-              ● ${app.status}
-            </span>
+            <span class="app-status-badge status-badge-${statusKey}">${formatStatus(app.status)}</span>
           </div>
         </div>
 
         ${app.coverLetter ? `
-          <div class="app-cover-letter">
-            "${app.coverLetter}"
-          </div>
+          <div class="app-cover-letter">${app.coverLetter}</div>
         ` : ''}
 
         <div class="app-card-footer">
           <div class="app-links">
             ${app.resumeUrl ? `
-              <a href="${app.resumeUrl}" target="_blank" rel="noopener noreferrer" class="resume-btn-link">
-                View candidate resume ↗
-              </a>
-            ` : '<span class="no-resume">No resume link attached</span>'}
+              <a href="${app.resumeUrl}" target="_blank" rel="noopener noreferrer" class="resume-btn-link">Resume</a>
+            ` : '<span class="no-resume">No resume</span>'}
             <span class="app-submitted">Submitted ${new Date(app.createdAt).toLocaleDateString()}</span>
           </div>
 
           <div class="app-action-buttons">
-            <span class="set-status-label">Update status</span>
-            <button class="btn-tag" onclick="window.updateAppStatus('${app.id}', 'REVIEWING')" title="Mark as Reviewing">Reviewing</button>
-            <button class="btn-tag" onclick="window.updateAppStatus('${app.id}', 'SHORTLISTED')" title="Shortlist Candidate">Shortlist</button>
-            <button class="btn-tag btn-tag-accept" onclick="window.updateAppStatus('${app.id}', 'ACCEPTED')" title="Accept Candidate">Accept</button>
-            <button class="btn-tag btn-tag-reject" onclick="window.updateAppStatus('${app.id}', 'REJECTED')" title="Reject Candidate">Reject</button>
-            <button class="btn-tag btn-tag-danger" onclick="window.deleteApp('${app.id}')" title="Delete application">Delete</button>
+            <button class="btn-tag" onclick="window.updateAppStatus('${app.id}', 'REVIEWING')">Reviewing</button>
+            <button class="btn-tag" onclick="window.updateAppStatus('${app.id}', 'SHORTLISTED')">Shortlist</button>
+            <button class="btn-tag btn-tag-accept" onclick="window.updateAppStatus('${app.id}', 'ACCEPTED')">Accept</button>
+            <button class="btn-tag btn-tag-reject" onclick="window.updateAppStatus('${app.id}', 'REJECTED')">Reject</button>
+            <button class="btn-tag btn-tag-danger" onclick="window.deleteApp('${app.id}')">Delete</button>
           </div>
         </div>
       </article>
@@ -508,9 +505,9 @@ window.openJobAppsModal = async function(jobId) {
 
   const job = jobsData.find(j => String(j.id) === String(jobId));
   const jobName = job ? `${job.title} (${job.company})` : `Job #${jobId}`;
-  title.textContent = `Applicants for: ${jobName}`;
+  title.textContent = `Applicants — ${jobName}`;
 
-  container.innerHTML = '<div class="loading-state" role="status">Loading candidate applications…</div>';
+  container.innerHTML = '<div class="loading-state" role="status">Loading…</div>';
   modal.classList.add('open');
 
   try {
@@ -523,13 +520,13 @@ window.openJobAppsModal = async function(jobId) {
       jobApps = applicationsData.filter(a => String(a.jobId) === String(jobId));
     }
 
-    sub.textContent = `${jobApps.length} candidate application(s) received for this role`;
+    sub.textContent = jobApps.length === 1 ? '1 application' : `${jobApps.length} applications`;
 
     if (jobApps.length === 0) {
       container.innerHTML = `
         <div class="empty-state" role="status">
-          <h4>No applications received yet</h4>
-          <p>There are no submissions for this opportunity yet.</p>
+          <h4>No applications yet</h4>
+          <p>Applications for this job will show up here.</p>
         </div>
       `;
       return;
@@ -540,21 +537,17 @@ window.openJobAppsModal = async function(jobId) {
         <div class="candidate-header">
           <div>
             <h4>${app.applicantName}</h4>
-            <div class="candidate-email">${app.applicantEmail} · User #${app.userId}</div>
+            <div class="candidate-email">${app.applicantEmail}</div>
           </div>
-          <span class="app-status-badge status-badge-${(app.status || 'PENDING').toLowerCase()}">
-            ● ${app.status}
-          </span>
+          <span class="app-status-badge status-badge-${(app.status || 'PENDING').toLowerCase()}">${formatStatus(app.status)}</span>
         </div>
 
         ${app.coverLetter ? `
-          <div class="app-cover-letter">
-            "${app.coverLetter}"
-          </div>
+          <div class="app-cover-letter">${app.coverLetter}</div>
         ` : ''}
 
         <div class="candidate-footer">
-          ${app.resumeUrl ? `<a href="${app.resumeUrl}" target="_blank" rel="noopener noreferrer" class="resume-btn-link">View resume ↗</a>` : '<span class="no-resume">No CV link</span>'}
+          ${app.resumeUrl ? `<a href="${app.resumeUrl}" target="_blank" rel="noopener noreferrer" class="resume-btn-link">Resume</a>` : '<span class="no-resume">No resume</span>'}
           <div class="app-action-buttons">
             <button class="btn-tag" onclick="window.updateAppStatus('${app.id}', 'REVIEWING')">Review</button>
             <button class="btn-tag" onclick="window.updateAppStatus('${app.id}', 'SHORTLISTED')">Shortlist</button>
@@ -565,7 +558,7 @@ window.openJobAppsModal = async function(jobId) {
       </div>
     `).join('');
   } catch (err) {
-    container.innerHTML = `<div class="request-error" role="alert">Failed to load job applications: ${err.message}</div>`;
+    container.innerHTML = `<div class="request-error" role="alert">Couldn't load applications. ${err.message}</div>`;
   }
 };
 
@@ -633,13 +626,13 @@ function renderAlumni() {
   const filtered = getFilteredAlumni();
 
   renderMentorSpotlight();
-  counter.textContent = `Showing ${filtered.length} of ${alumniData.length} alumni profiles`;
+  counter.textContent = formatCount(filtered.length, alumniData.length, 'person', 'people');
 
   if (filtered.length === 0) {
     grid.innerHTML = `
       <div class="empty-state" role="status">
-        <h3>No alumni found</h3>
-        <p>Try adjusting your search or filters.</p>
+        <h3>No one matches your filters</h3>
+        <p>Try a different search or clear the filters.</p>
       </div>
     `;
     return;
@@ -649,38 +642,33 @@ function renderAlumni() {
     <article class="alumni-card" role="listitem">
       <div class="card-top">
         <div class="avatar-wrapper" data-initials="${getInitials(item.name)}">
-          <img class="alumni-avatar" src="${item.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80'}" alt="${item.name}" loading="lazy">
+          ${item.avatar ? `<img class="alumni-avatar" src="${item.avatar}" alt="" loading="lazy">` : ''}
         </div>
         <div class="card-info">
-          <div class="name-row">
-            <h3 class="alumni-name">${item.name}</h3>
-          </div>
-          <span class="grad-pill">Class of ${item.graduationYear}</span>
+          <h3 class="alumni-name">${item.name}</h3>
+          <div class="alumni-role">${[item.role, item.company].filter(Boolean).join(' at ')}</div>
         </div>
       </div>
 
-      <div class="alumni-career">
-          <div class="alumni-role">${item.role}</div>
-          <div class="alumni-company">
-            ${item.company} <span class="alumni-department">· ${item.department}</span>
-          </div>
+      <div class="alumni-meta">
+        <span>${item.department} · ${item.graduationYear}</span>
+        <span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+          ${item.location || 'Remote'}
+        </span>
       </div>
 
-      <div class="alumni-details">
-        <div class="location-tag">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
-          <span>${item.location || 'Remote'}</span>
-        </div>
-        <p class="alumni-bio">${item.bio || 'Alumni network member.'}</p>
-      </div>
+      ${item.bio ? `<p class="alumni-bio">${item.bio}</p>` : ''}
 
+      ${(item.skills || []).length ? `
       <div class="skills-list">
-        ${(item.skills || []).map(skill => `<span class="skill-tag">${skill}</span>`).join('')}
-      </div>
+        ${item.skills.slice(0, 4).map(skill => `<span class="skill-tag">${skill}</span>`).join('')}
+        ${item.skills.length > 4 ? `<span class="skill-tag">+${item.skills.length - 4}</span>` : ''}
+      </div>` : ''}
 
       <div class="card-footer">
         ${item.isMentor ? '<span class="mentor-status">Open to mentoring</span>' : '<span class="mentor-status mentor-status-muted">Alumni</span>'}
-        <button class="btn-connect" onclick="connectWithAlumni('${item.name}')">${item.isMentor ? 'Ask for guidance' : 'Connect'} <span aria-hidden="true">↗</span></button>
+        <button class="btn btn-secondary btn-sm" onclick="connectWithAlumni('${item.name}')">${item.isMentor ? 'Ask for advice' : 'Connect'}</button>
       </div>
     </article>
   `).join('');
@@ -688,6 +676,16 @@ function renderAlumni() {
   grid.querySelectorAll('.alumni-avatar').forEach(image => {
     image.addEventListener('error', () => image.remove(), { once: true });
   });
+}
+
+function formatCount(shown, total, singular, plural) {
+  const word = total === 1 ? singular : plural;
+  return shown === total ? `${total} ${word}` : `${shown} of ${total} ${word}`;
+}
+
+function formatStatus(status = 'PENDING') {
+  const s = String(status).toLowerCase();
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 function getInitials(name = '') {
@@ -712,20 +710,20 @@ function renderMentorSpotlight() {
     avatar.alt = '';
     avatar.classList.add('image-unavailable');
     avatar.parentElement.dataset.initials = 'AS';
-    name.textContent = 'Good things travel both ways.';
-    role.textContent = 'Meet alumni ready to share what they have learned.';
-    meta.textContent = 'Peer mentorship · Alumni community';
+    name.textContent = 'Alumni mentors';
+    role.textContent = 'Graduates who volunteer to help students.';
+    meta.textContent = 'Mentorship';
     return;
   }
 
   avatar.classList.remove('image-unavailable');
   avatar.parentElement.dataset.initials = getInitials(mentor.name);
   avatar.onerror = () => avatar.classList.add('image-unavailable');
-  avatar.src = mentor.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=320&auto=format&fit=crop&q=85';
-  avatar.alt = `${mentor.name}, ${mentor.role}`;
+  if (mentor.avatar) avatar.src = mentor.avatar; else { avatar.removeAttribute('src'); avatar.classList.add('image-unavailable'); }
+  avatar.alt = '';
   name.textContent = mentor.name;
   role.textContent = `${mentor.role} at ${mentor.company}`;
-  meta.textContent = `Class of ${mentor.graduationYear} · ${mentor.department}`;
+  meta.textContent = `${mentor.department} · Class of ${mentor.graduationYear}`;
 }
 
 function exploreMentors() {
@@ -740,7 +738,7 @@ function exploreMentors() {
 }
 
 window.connectWithAlumni = function(name) {
-  alert(`Connection request sent to ${name}! They will receive an email and notification.`);
+  alert(`Request sent to ${name}.`);
 };
 
 // ==========================================================================
@@ -749,6 +747,10 @@ window.connectWithAlumni = function(name) {
 function setupEventListeners() {
   document.getElementById('exploreMentorsBtn')?.addEventListener('click', exploreMentors);
   document.getElementById('spotlightExploreBtn')?.addEventListener('click', exploreMentors);
+  document.getElementById('heroJobsBtn')?.addEventListener('click', () => {
+    document.getElementById('nav-jobs')?.click();
+    document.getElementById('tab-jobs')?.scrollIntoView({ block: 'start' });
+  });
 
   // Search input & clear
   const searchInput = document.getElementById('searchInput');
@@ -1064,6 +1066,8 @@ function initAuthSession() {
 
 // Initialize on DOM load
 document.addEventListener('DOMContentLoaded', () => {
+  const footerYear = document.getElementById('footerYear');
+  if (footerYear) footerYear.textContent = new Date().getFullYear();
   initTheme();
   initAuthSession();
   setupEventListeners();

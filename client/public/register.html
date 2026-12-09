@@ -7,7 +7,7 @@
   <meta name="description" content="Create an AlumniSphere account as a student, alumni mentor, or university administrator.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
     :root {
       color-scheme: light;
@@ -634,6 +634,7 @@
       * { transition: none !important; scroll-behavior: auto !important; }
     }
   </style>
+  <link rel="stylesheet" href="/theme.css">
 </head>
 <body>
   <header class="navbar">
@@ -646,8 +647,7 @@
           </svg>
         </div>
         <div>
-          <span class="brand-title">Alumni<span class="highlight">Sphere</span></span>
-          <span class="brand-subtitle">ALUMNI NETWORK</span>
+          <span class="brand-title">AlumniSphere</span>
         </div>
       </a>
 
@@ -678,15 +678,8 @@
 
   <section class="page-header">
     <div class="container">
-      <div class="kicker">
-        <span class="kicker-dot"></span>
-        <span>MEMBER REGISTRATION</span>
-      </div>
-      <h1>Join the campus network,<br><em>built to outlast graduation.</em></h1>
-      <p>
-        Create your AlumniSphere account as a student, graduate mentor, or career office administrator.
-        Alumni registrations automatically create a linked graduate directory profile.
-      </p>
+      <h1>Create an account</h1>
+      <p>Sign up as a student or graduate. Alumni accounts also get a profile in the directory.</p>
     </div>
   </section>
 
@@ -697,18 +690,17 @@
 
       <div id="registerAlert" class="alert-box" role="alert" aria-live="polite"></div>
 
-      <div id="googleRegisterSection" style="margin-bottom: 22px; padding: 16px; border: 1px solid var(--line); background: var(--surface-raised);">
-        <div style="font-size: 11px; font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px;">QUICK SIGN UP WITH GOOGLE OR LINKEDIN</div>
+      <div id="googleRegisterSection" style="margin-bottom: 22px;">
         <div style="display: flex; flex-direction: column; gap: 10px;">
           <div id="googleRegisterBtnContainer" style="display: flex; align-items: center;"></div>
           <div id="linkedinRegisterBtnContainer" style="display: flex; align-items: center;"></div>
         </div>
-        <div id="googleRegisterStatus" style="margin-top: 8px; font-size: 12px; color: var(--muted);">Loading identity providers...</div>
+        <div id="googleRegisterStatus" style="margin-top: 8px; font-size: 13px; color: var(--muted);"></div>
       </div>
 
-      <div style="display: flex; align-items: center; gap: 12px; margin: 0 0 22px; color: var(--muted); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;">
+      <div style="display: flex; align-items: center; gap: 12px; margin: 0 0 22px; color: var(--muted); font-size: 13px;">
         <span style="flex: 1; height: 1px; background: var(--line);"></span>
-        <span>OR REGISTER WITH EMAIL</span>
+        <span>or</span>
         <span style="flex: 1; height: 1px; background: var(--line);"></span>
       </div>
 

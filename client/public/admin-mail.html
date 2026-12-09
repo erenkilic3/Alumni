@@ -6,7 +6,7 @@
   <title>Mailtrap Test Console — AlumniSphere Admin</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
     :root {
       color-scheme: light;
@@ -105,13 +105,14 @@
     .badge.FAILED { border-color: var(--danger); color: var(--danger); }
     @media (max-width: 920px) { .workspace, .form-row { grid-template-columns: 1fr; } .container, .nav-container { width: calc(100% - 32px); } .primary-nav { display: none; } }
   </style>
+  <link rel="stylesheet" href="/theme.css">
 </head>
 <body>
   <header class="navbar">
     <div class="nav-container">
       <a class="brand" href="/">
         <div class="brand-logo"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></div>
-        <div><span class="brand-title">Alumni<span class="highlight">Sphere</span></span><span class="brand-subtitle">MAILTRAP CONSOLE</span></div>
+        <div><span class="brand-title">AlumniSphere</span></div>
       </a>
       <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
       <div class="nav-right">
@@ -128,8 +129,7 @@
   <section class="page-header">
     <div class="container header-top">
       <div>
-        <div class="kicker"><span class="kicker-dot"></span><span>OUTBOUND SERVICE &middot; MAILTRAP API</span></div>
-        <h1>Admin Email <em>Test Console.</em></h1>
+        <h1>Email test</h1>
       </div>
       <a href="https://docs.mailtrap.io/api-docs" target="_blank" rel="noopener noreferrer" class="btn btn-outline">Mailtrap API Docs &nearr;</a>
     </div>
