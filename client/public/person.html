@@ -114,9 +114,10 @@
 
       const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const initials = (name) => String(name || '?').trim().split(/\s+/).slice(0, 2).map((p) => p[0] || '').join('').toUpperCase() || '?';
-      const realAvatar = (url) => /^https?:\/\//i.test(String(url || ''));
+      const realAvatar = (url) => /^https?:\/\//i.test(String(url || '')) || String(url || '').startsWith('/api/avatars/');
+      const avatarSrc = (url) => (url.startsWith('/api/') ? API_BASE + url : url);
       const avatarHtml = (p) => realAvatar(p.avatar)
-        ? `<div class="person-avatar"><img src="${esc(p.avatar)}" alt="" onerror="this.remove()"></div>`
+        ? `<div class="person-avatar"><img src="${esc(avatarSrc(p.avatar))}" alt="" onerror="this.remove()"></div>`
         : `<div class="person-avatar" aria-hidden="true">${esc(initials(p.name))}</div>`;
       const currentUser = () => { try { return JSON.parse(localStorage.getItem('alumni_auth_user') || 'null'); } catch (_) { return null; } };
       const pin = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';

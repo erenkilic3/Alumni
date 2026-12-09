@@ -293,6 +293,33 @@ test('contacting an alumnus: validation, delivery, inbox and privacy', async () 
   assert.equal((await api('GET', '/api/me/messages', { token: users.alumna.token })).json.count, 0);
 });
 
+// ---------------------------------------------------------------- photos
+
+test('profile photos: owner uploads, others cannot, fakes are rejected', async () => {
+  const jpeg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+  const url = `/api/alumni/${users.alumna.alumni.id}/avatar`;
+
+  assert.equal((await api('PUT', url, { body: { image: jpeg } })).status, 401);
+  assert.equal((await api('PUT', url, { token: users.student.token, body: { image: jpeg } })).status, 403);
+  const fake = 'data:image/png;base64,' + Buffer.from('<svg onload=alert(1)>').toString('base64');
+  assert.equal((await api('PUT', url, { token: users.alumna.token, body: { image: fake } })).status, 400);
+  assert.equal((await api('PUT', url, { token: users.alumna.token, body: { image: 'data:image/svg+xml;base64,PHN2Zz4=' } })).status, 400);
+
+  const up = await api('PUT', url, { token: users.alumna.token, body: { image: jpeg } });
+  assert.equal(up.status, 200, up.text);
+  assert.match(up.json.avatar, /^\/api\/avatars\//);
+  const profile = await api('GET', `/api/alumni/${users.alumna.alumni.id}`);
+  assert.equal(profile.json.alumni.avatar, up.json.avatar);
+
+  const img = await fetch(BASE + up.json.avatar);
+  assert.equal(img.status, 200);
+  assert.equal(img.headers.get('content-type'), 'image/jpeg');
+  assert.match(img.headers.get('cache-control'), /max-age/);
+
+  assert.equal((await api('DELETE', url, { token: users.alumna.token })).status, 200);
+  assert.equal((await fetch(BASE + up.json.avatar)).status, 404);
+});
+
 // ---------------------------------------------------------------- jobs
 
 test('alumni can post jobs, students can apply once, only the owner manages them', async () => {

@@ -93,6 +93,24 @@
     .alert.visible { display: block; }
     .alert.error { border-left-color: var(--danger); background: var(--clay-wash); }
     @media (max-width: 900px) { .layout, .form-row { grid-template-columns: 1fr; } .container, .nav-container { width: calc(100% - 36px); } .primary-nav { display: none; } }
+    .panel-title-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+    .panel-link { font-size: 13px; color: var(--muted); }
+    .photo-row { display: flex; gap: 16px; align-items: center; margin: 4px 0 18px; }
+    .photo-preview { width: 72px; height: 72px; flex: none; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--surface-tint); font-size: 24px; font-weight: 600; color: var(--ink); }
+    .photo-preview img { width: 100%; height: 100%; object-fit: cover; }
+    .photo-hint { margin: 2px 0 8px; font-size: 13px; }
+    .photo-actions { display: flex; gap: 8px; align-items: center; }
+    .photo-actions label { cursor: pointer; }
+    .photo-actions label.disabled { opacity: .5; pointer-events: none; }
+    .strength { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; background: var(--surface); }
+    .strength-head { display: flex; justify-content: space-between; font-size: 14px; }
+    .strength-head span { font-weight: 600; }
+    .strength-bar { height: 6px; border-radius: 3px; background: var(--line); margin: 10px 0 4px; overflow: hidden; }
+    .strength-bar span { display: block; height: 100%; width: 0; background: var(--green); transition: width var(--ease); }
+    .strength-todo { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+    .strength-todo li { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--surface-tint); color: var(--ink-soft); }
+    .strength.complete .strength-todo { display: none; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   </style>
   <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="/site-chrome.css">
@@ -133,7 +151,30 @@
     <div id="alumniContent" class="layout" style="display:none;">
       <div>
         <section class="panel">
-          <h2>Directory profile</h2>
+          <div class="panel-title-row">
+            <h2>Directory profile</h2>
+            <a id="apPublicLink" class="panel-link" href="#" hidden>View public profile &rarr;</a>
+          </div>
+
+          <div class="photo-row">
+            <div class="photo-preview" id="apPhoto" aria-hidden="true"></div>
+            <div>
+              <strong>Profile photo</strong>
+              <p class="muted photo-hint" id="apPhotoHint">A clear headshot helps students recognise you. JPG, PNG or WebP.</p>
+              <div class="photo-actions">
+                <label class="btn btn-outline btn-sm" for="apPhotoInput" id="apPhotoLabel">Upload photo</label>
+                <input type="file" id="apPhotoInput" accept="image/jpeg,image/png,image/webp" class="visually-hidden">
+                <button type="button" class="btn btn-ghost btn-sm" id="apPhotoRemove" hidden>Remove</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="strength" id="apStrengthBox">
+            <div class="strength-head"><strong>Profile strength</strong><span id="apStrength">0%</span></div>
+            <div class="strength-bar"><span id="apStrengthBar"></span></div>
+            <ul class="strength-todo" id="apMissing"></ul>
+          </div>
+
           <div id="alumniAlert" class="alert" role="alert"></div>
           <form id="alumniProfileForm">
             <div class="form-row">
@@ -239,6 +280,103 @@
       const token = localStorage.getItem('alumni_auth_token');
       const alertEl = document.getElementById('alumniAlert');
       let linkedAlumniId = null;
+      let currentAvatar = '';
+
+      const initialsOf = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map(p => p[0] || '').join('').toUpperCase() || '?';
+      const hasPhoto = () => /^https?:\/\//.test(currentAvatar) || currentAvatar.startsWith('/api/avatars/');
+
+      function renderPhoto() {
+        const box = document.getElementById('apPhoto');
+        box.innerHTML = hasPhoto()
+          ? `<img src="${esc(currentAvatar.startsWith('/api/') ? API_BASE + currentAvatar : currentAvatar)}" alt="">`
+          : esc(initialsOf(user.name));
+        document.getElementById('apPhotoRemove').hidden = !hasPhoto();
+        document.getElementById('apPhotoLabel').textContent = hasPhoto() ? 'Change photo' : 'Upload photo';
+        document.getElementById('apPhotoLabel').classList.toggle('disabled', !linkedAlumniId);
+        document.getElementById('apPhotoHint').textContent = linkedAlumniId
+          ? 'A clear headshot helps students recognise you. JPG, PNG or WebP.'
+          : 'Save your profile first, then add a photo.';
+        const link = document.getElementById('apPublicLink');
+        link.hidden = !linkedAlumniId;
+        if (linkedAlumniId) link.href = '/people/' + encodeURIComponent(linkedAlumniId);
+      }
+
+      function updateStrength() {
+        const val = (id) => document.getElementById(id).value.trim();
+        const checks = [
+          [hasPhoto(), 'Add a photo'],
+          [Boolean(val('apCompany')), 'Add your company'],
+          [Boolean(val('apRole')), 'Add your job title'],
+          [Boolean(val('apLocation')), 'Add your city'],
+          [val('apSkills').split(',').filter(s => s.trim()).length >= 3, 'List 3+ skills'],
+          [val('apBio').length >= 60, 'Write a short bio'],
+          [document.getElementById('apIsMentor').checked, 'Offer mentoring']
+        ];
+        const done = checks.filter(c => c[0]).length;
+        const pct = Math.round((done / checks.length) * 100);
+        document.getElementById('apStrength').textContent = pct === 100 ? 'Complete' : pct + '%';
+        document.getElementById('apStrengthBar').style.width = pct + '%';
+        document.getElementById('apMissing').innerHTML = checks.filter(c => !c[0]).map(c => `<li>${esc(c[1])}</li>`).join('');
+        document.getElementById('apStrengthBox').classList.toggle('complete', pct === 100);
+      }
+
+      // Square-crop and shrink in the browser so uploads stay small.
+      async function resizeImage(file) {
+        const url = URL.createObjectURL(file);
+        try {
+          const img = await new Promise((resolve, reject) => {
+            const i = new Image();
+            i.onload = () => resolve(i);
+            i.onerror = () => reject(new Error("That file couldn't be read as an image."));
+            i.src = url;
+          });
+          const side = Math.min(img.naturalWidth, img.naturalHeight);
+          const size = Math.min(400, side);
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = size;
+          canvas.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+          for (const q of [0.88, 0.75, 0.6]) {
+            const data = canvas.toDataURL('image/jpeg', q);
+            if (data.length * 0.75 < 280 * 1024) return data;
+          }
+          throw new Error('That image is too detailed to upload. Try another photo.');
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      }
+
+      document.getElementById('apPhotoInput').addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (!file || !linkedAlumniId) return;
+        const label = document.getElementById('apPhotoLabel');
+        label.textContent = 'Uploading…';
+        try {
+          if (file.size > 15 * 1024 * 1024) throw new Error('Choose an image smaller than 15 MB.');
+          const image = await resizeImage(file);
+          const res = await fetch(API_BASE + '/api/alumni/' + encodeURIComponent(linkedAlumniId) + '/avatar', {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.success) throw new Error(data.error || 'Upload failed.');
+          currentAvatar = data.avatar;
+          alertEl.className = 'alert visible'; alertEl.textContent = 'Photo updated.';
+        } catch (err) {
+          alertEl.className = 'alert visible error'; alertEl.textContent = err.message;
+        }
+        renderPhoto(); updateStrength();
+      });
+
+      document.getElementById('apPhotoRemove').addEventListener('click', async () => {
+        if (!confirm('Remove your profile photo?')) return;
+        const res = await fetch(API_BASE + '/api/alumni/' + encodeURIComponent(linkedAlumniId) + '/avatar', { method: 'DELETE' });
+        if (res.ok) { currentAvatar = ''; renderPhoto(); updateStrength(); }
+      });
+
+      ['apCompany', 'apRole', 'apLocation', 'apSkills', 'apBio', 'apIsMentor'].forEach(id => {
+        document.getElementById(id).addEventListener('input', updateStrength);
+        document.getElementById(id).addEventListener('change', updateStrength);
+      });
       function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 
       if (!user || !user.id) {
@@ -266,13 +404,16 @@
           document.getElementById('apSkills').value = Array.isArray(a.skills) ? a.skills.join(', ') : (a.skills || '');
           document.getElementById('apBio').value = (a.bio && a.bio !== 'New alumni profile.') ? a.bio : '';
           document.getElementById('apIsMentor').checked = Boolean(a.isMentor);
+          currentAvatar = a.avatar || '';
         }
+        renderPhoto();
+        updateStrength();
 
         const jobs = jobsRes.jobs || [];
         document.getElementById('myJobsList').innerHTML = jobs.length
           ? jobs.map(j => `
             <div class="row">
-              <div><strong>${esc(j.title)}</strong><div class="muted">${esc(j.company)} &middot; ${esc(j.location || 'Remote')}</div></div>
+              <div><strong><a href="/jobs/${encodeURIComponent(j.id)}">${esc(j.title)}</a></strong><div class="muted">${esc(j.company)} &middot; ${esc(j.location || 'Remote')}</div></div>
               <div style="display:flex;align-items:center;gap:10px;">
                 <span class="status-pill ${j.status === 'ACTIVE' ? 'status-accepted' : ''}">${j.status === 'ACTIVE' ? 'Open' : 'Closed'}</span>
                 <button type="button" class="btn btn-outline btn-sm" onclick="window.__toggleMyJob(${esc(JSON.stringify(String(j.id)))}, '${j.status === 'ACTIVE' ? 'CLOSED' : 'ACTIVE'}')">${j.status === 'ACTIVE' ? 'Close' : 'Reopen'}</button>
@@ -318,6 +459,7 @@
           if (data.alumni && data.alumni.id) linkedAlumniId = data.alumni.id;
           alertEl.className = 'alert visible';
           alertEl.textContent = 'Profile saved.';
+          renderPhoto();
         } catch (err) {
           alertEl.className = 'alert visible error';
           alertEl.textContent = err.message;

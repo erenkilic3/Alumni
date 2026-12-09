@@ -31,7 +31,11 @@ function safeUrl(url) {
 // The API used to fill every profile with the same stock photo; show initials instead of it.
 const PLACEHOLDER_AVATAR = /images\.unsplash\.com\/photo-1535713875002/;
 function realAvatar(url) {
-  return typeof url === 'string' && /^https?:\/\//.test(url) && !PLACEHOLDER_AVATAR.test(url);
+  return typeof url === 'string' && (/^https?:\/\//.test(url) || url.startsWith('/api/avatars/')) && !PLACEHOLDER_AVATAR.test(url);
+}
+// Uploaded photos are served by the API; in local dev that's a different origin.
+function avatarSrc(url) {
+  return url.startsWith('/api/') ? API_BASE_URL.replace(/\/api$/, '') + url : url;
 }
 function escapeAttr(value) {
   return String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -632,7 +636,7 @@ function renderAlumni() {
     <article class="alumni-card" role="listitem">
       <div class="card-top">
         <div class="avatar-wrapper" data-initials="${h(getInitials(item.name))}">
-          ${realAvatar(item.avatar) ? `<img class="alumni-avatar" src="${escapeAttr(item.avatar)}" alt="" loading="lazy">` : ''}
+          ${realAvatar(item.avatar) ? `<img class="alumni-avatar" src="${escapeAttr(avatarSrc(item.avatar))}" alt="" loading="lazy">` : ''}
         </div>
         <div class="card-info">
           <h3 class="alumni-name"><a class="alumni-name-link" href="/people/${encodeURIComponent(item.id)}">${h(item.name)}</a></h3>
@@ -731,7 +735,7 @@ function renderMentorSpotlight() {
   avatar.classList.remove('image-unavailable');
   avatar.parentElement.dataset.initials = getInitials(mentor.name);
   avatar.onerror = () => avatar.classList.add('image-unavailable');
-  if (realAvatar(mentor.avatar)) avatar.src = mentor.avatar; else { avatar.removeAttribute('src'); avatar.classList.add('image-unavailable'); }
+  if (realAvatar(mentor.avatar)) avatar.src = avatarSrc(mentor.avatar); else { avatar.removeAttribute('src'); avatar.classList.add('image-unavailable'); }
   avatar.alt = '';
   name.textContent = mentor.name;
   role.textContent = [mentor.role, mentor.company].filter(Boolean).join(' at ');

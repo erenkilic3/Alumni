@@ -483,6 +483,7 @@ app.use(nestedRoutes);
 
 // Member → alumni messages
 app.use(require('./routes/api-contact.routes'));
+app.use(require('./routes/api-avatar.routes'));
 
 // ==========================================================================
 // Swagger / OpenAPI 3.0 Documentation Module

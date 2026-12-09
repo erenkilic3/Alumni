@@ -266,6 +266,14 @@ async function initDb() {
     `);
     await pool.query('CREATE INDEX IF NOT EXISTS idx_contact_replies_contact ON contact_replies (contact_id, created_at)');
     await pool.query('CREATE INDEX IF NOT EXISTS idx_contact_requests_from ON contact_requests (from_user_id)');
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS avatars (
+        alumni_id VARCHAR(255) PRIMARY KEY REFERENCES alumni(id) ON DELETE CASCADE,
+        mime VARCHAR(32) NOT NULL,
+        data BYTEA NOT NULL,
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
 
     // 7. Logged-out session tokens (kept until they would have expired anyway)
     await pool.query(`

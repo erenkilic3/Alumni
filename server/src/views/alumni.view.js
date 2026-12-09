@@ -17,7 +17,7 @@ class AlumniView {
   /** Real photo when the profile has one, otherwise the person's initials. */
   static avatarHtml(item, attrs) {
     const url = String(item.avatar || '');
-    if (/^https?:\/\//i.test(url)) {
+    if (/^https?:\/\//i.test(url) || url.startsWith('/api/avatars/')) {
       return `<img src="${this.escapeHtml(url)}" alt="${this.escapeHtml(item.name)}" ${attrs}>`;
     }
     const initials = String(item.name || '?').trim().split(/\s+/).slice(0, 2).map((p) => p[0] || '').join('').toUpperCase() || '?';
