@@ -101,6 +101,7 @@ async function checkBackendHealth() {
 // ==========================================================================
 // Fetch Alumni Data
 // ==========================================================================
+let alumniLoaded = false;
 async function loadAlumni() {
   try {
     const res = await fetch(`${API_BASE_URL}/alumni`);
@@ -112,7 +113,29 @@ async function loadAlumni() {
     console.warn('Could not load alumni:', e);
     alumniLoadFailed = true;
   }
+  alumniLoaded = true;
+  addMissingDepartments();
   renderAlumni();
+}
+
+/** Departments typed in by members that the fixed list doesn't cover still need to be filterable. */
+function addMissingDepartments() {
+  const select = document.getElementById('deptFilter');
+  if (!select) return;
+  const known = new Set([...select.options].map(o => o.value));
+  const extra = [...new Set(alumniData.map(a => String(a.department || '').trim()).filter(d => d && !known.has(d)))].sort();
+  if (!extra.length) return;
+  let group = select.querySelector('optgroup[data-extra]');
+  if (!group) {
+    group = document.createElement('optgroup');
+    group.label = 'Other';
+    group.setAttribute('data-extra', '');
+    select.appendChild(group);
+  }
+  extra.forEach(d => group.appendChild(new Option(d, d)));
+  // A department in the URL may only exist now.
+  const wanted = new URLSearchParams(window.location.search).get('dept');
+  if (wanted && select.value !== wanted && [...select.options].some(o => o.value === wanted)) select.value = wanted;
 }
 
 async function loadStats() {
@@ -212,7 +235,10 @@ function renderJobs() {
   const counter = document.getElementById('jobsCount');
   if (!jobsList) return;
 
+  if (!jobsLoaded) return;
+  jobsList.removeAttribute('aria-busy');
   const filtered = getFilteredJobs();
+  syncFiltersToUrl();
   if (counter) counter.textContent = formatCount(filtered.length, jobsData.length, 'job', 'jobs');
 
   if (filtered.length === 0) {
@@ -586,6 +612,55 @@ window.deleteApp = async function(appId) {
 };
 
 // ==========================================================================
+// Filters live in the URL so a search can be bookmarked or shared
+//   ?q=&dept=&year=&mentor=1   (directory)    ?jq=&type=   (jobs)
+// ==========================================================================
+const URL_FILTERS = [
+  ['q', 'searchInput', 'value'],
+  ['dept', 'deptFilter', 'value'],
+  ['year', 'yearFilter', 'value'],
+  ['mentor', 'mentorFilter', 'checked'],
+  ['jq', 'jobSearchInput', 'value'],
+  ['type', 'jobTypeFilter', 'value']
+];
+let filtersRestored = false;
+
+function restoreFiltersFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  URL_FILTERS.forEach(([key, id, prop]) => {
+    const el = document.getElementById(id);
+    if (!el || !params.has(key)) return;
+    const value = params.get(key);
+    if (prop === 'checked') {
+      el.checked = value === '1';
+    } else if (el.tagName === 'SELECT') {
+      if ([...el.options].some(o => o.value === value)) el.value = value;
+    } else {
+      el.value = value;
+      el.dispatchEvent(new Event('input'));
+    }
+  });
+  filtersRestored = true;
+}
+
+function syncFiltersToUrl() {
+  if (!filtersRestored) return;
+  const params = new URLSearchParams();
+  URL_FILTERS.forEach(([key, id, prop]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (prop === 'checked') { if (el.checked) params.set(key, '1'); return; }
+    const value = String(el.value || '').trim();
+    if (value && value !== 'All') params.set(key, value);
+  });
+  const query = params.toString();
+  const next = window.location.pathname + (query ? '?' + query : '') + window.location.hash;
+  if (next !== window.location.pathname + window.location.search + window.location.hash) {
+    history.replaceState(null, '', next);
+  }
+}
+
+// ==========================================================================
 // Filtering & Rendering
 // ==========================================================================
 function getFilteredAlumni() {
@@ -609,12 +684,15 @@ function getFilteredAlumni() {
 }
 
 function renderAlumni() {
+  if (!alumniLoaded) return;
   const grid = document.getElementById('alumniGrid');
   const counter = document.getElementById('resultsCount');
   const filtered = getFilteredAlumni();
 
   renderMentorSpotlight();
+  grid.removeAttribute('aria-busy');
   counter.textContent = formatCount(filtered.length, alumniData.length, 'person', 'people');
+  syncFiltersToUrl();
 
   if (filtered.length === 0) {
     const role = userRole();
@@ -1203,6 +1281,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initAuthSession();
   setupEventListeners();
   setupContactModal();
+  restoreFiltersFromUrl();
   loadAlumni();
   loadJobs();
   loadApplications();

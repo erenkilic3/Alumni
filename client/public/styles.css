@@ -1524,3 +1524,12 @@ textarea:focus-visible {
 .app-progress-step.current { color: var(--ink); font-weight: 600; }
 .app-progress.accepted .app-progress-step.reached span { background: var(--success, #2f6f4e); }
 .app-progress.rejected .app-progress-step.current span { background: var(--danger, #b42318); }
+
+/* Loading placeholders */
+.skel-card { padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.skel-row { display: flex; gap: 14px; align-items: center; }
+.skel-lines { flex: 1; display: grid; gap: 8px; }
+.skel { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--surface-tint) 25%, var(--line) 50%, var(--surface-tint) 75%); background-size: 200% 100%; animation: skel-shimmer 1.2s infinite; }
+.skel-circle { width: 48px; height: 48px; border-radius: 50%; flex: none; }
+@keyframes skel-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
