@@ -730,7 +730,7 @@ class AlumniView {
 
         <div class="form-group">
           <label class="form-label">Avatar URL</label>
-          <input type="url" name="avatar" class="form-control" placeholder="https://..." value="${this.escapeHtml(formData.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80')}">
+          <input type="url" name="avatar" class="form-control" placeholder="https://..." value="${this.escapeHtml(formData.avatar || '')}">
         </div>
 
         <div class="form-group">

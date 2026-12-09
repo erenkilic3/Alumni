@@ -54,36 +54,29 @@
     window.fetch = authFetch;
   }
 
+  const DASHBOARD_BY_ROLE = {
+    STUDENT: { label: 'Dashboard', href: '/student' },
+    ALUMNI: { label: 'Dashboard', href: '/alumni-portal' },
+    ADMIN: { label: 'Admin', href: '/admin' }
+  };
+
+  // Primary navigation. Items with `tab` map to the in-page tabs on the directory page.
+  function buildMenu(role) {
+    const items = [
+      { label: 'Directory', href: '/', tab: 'directory' },
+      { label: 'Jobs', href: '/#jobs', tab: 'jobs' }
+    ];
+    if (role !== 'GUEST') items.push({ label: 'Applications', href: '/#applications', tab: 'applications' });
+    items.push({ label: 'Alumni map', href: '/integrations' });
+    if (DASHBOARD_BY_ROLE[role]) items.push(DASHBOARD_BY_ROLE[role]);
+    return items;
+  }
+
   const MENU_BY_ROLE = {
-    GUEST: [
-      { label: 'Directory', href: '/' },
-      { label: 'Integrations & Map', href: '/integrations' },
-      { label: 'Login', href: '/login' },
-      { label: 'Register', href: '/register' }
-    ],
-    STUDENT: [
-      { label: 'Directory', href: '/' },
-      { label: 'Student Portal', href: '/student' },
-      { label: 'Integrations & AI', href: '/integrations' },
-      { label: 'My Profile', href: '/profile' },
-      { label: 'Announcements', href: BACKEND_ORIGIN + '/announcements', external: true }
-    ],
-    ALUMNI: [
-      { label: 'Directory', href: '/' },
-      { label: 'Alumni Portal', href: '/alumni-portal' },
-      { label: 'Integrations & Map', href: '/integrations' },
-      { label: 'My Profile', href: '/profile' },
-      { label: 'Announcements', href: BACKEND_ORIGIN + '/announcements', external: true }
-    ],
-    ADMIN: [
-      { label: 'Directory', href: '/' },
-      { label: 'Admin', href: '/admin' },
-      { label: 'Integrations', href: '/integrations' },
-      { label: 'Mail Test', href: '/admin/mail' },
-      { label: 'My Profile', href: '/profile' },
-      { label: 'Users', href: BACKEND_ORIGIN + '/users', external: true },
-      { label: 'API Docs', href: BACKEND_ORIGIN + '/api/swagger', external: true }
-    ]
+    GUEST: buildMenu('GUEST'),
+    STUDENT: buildMenu('STUDENT'),
+    ALUMNI: buildMenu('ALUMNI'),
+    ADMIN: buildMenu('ADMIN')
   };
 
   function getCurrentUser() {
@@ -119,28 +112,173 @@
     return allowed.includes(currentRole);
   }
 
-  function renderDynamicNavContainers(role) {
-    if (typeof document === 'undefined') return;
-    const containers = document.querySelectorAll('.primary-nav[data-dynamic-nav="true"]');
-    if (!containers.length) return;
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
 
+  function initialsOf(name) {
+    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return '?';
+    const first = parts[0][0] || '';
+    const last = parts.length > 1 ? parts[parts.length - 1][0] : '';
+    return (first + last).toUpperCase();
+  }
+
+  const ROLE_LABEL = { STUDENT: 'Student', ALUMNI: 'Alumni', ADMIN: 'Administrator' };
+
+  function isActive(item, pathname) {
+    if (item.tab) return false;
+    return pathname === item.href || pathname === item.href + '.html' || pathname.indexOf(item.href + '/') === 0;
+  }
+
+  function renderNav(role) {
+    const nav = document.querySelector('.navbar .primary-nav');
+    if (!nav) return;
     const pathname = (window.location && window.location.pathname) || '/';
-    const items = getMenuItemsForRole(role);
+    const hasTabs = !!nav.querySelector('.tab-btn');
+    const items = getMenuItemsForRole(role).filter(function (item) { return !(hasTabs && item.tab); });
 
-    containers.forEach(function (nav) {
-      nav.innerHTML = items
-        .map(function (item) {
-          const isActive = !item.external && (pathname === item.href || pathname === item.href + '.html');
-          const attrs = item.external ? ' target="_blank" rel="noopener noreferrer"' : '';
-          const aria = isActive ? ' aria-current="page"' : '';
-          return (
-            '<a href="' + item.href + '" class="nav-link' + (isActive ? ' active' : '') + '"' + attrs + aria + '>' +
-            item.label +
-            '</a>'
-          );
-        })
-        .join('');
+    nav.querySelectorAll('[data-chrome-link]').forEach(function (el) { el.remove(); });
+    if (!hasTabs) nav.innerHTML = '';
+
+    items.forEach(function (item) {
+      const a = document.createElement('a');
+      a.href = item.href;
+      a.className = 'nav-link' + (isActive(item, pathname) ? ' active' : '');
+      if (isActive(item, pathname)) a.setAttribute('aria-current', 'page');
+      a.setAttribute('data-chrome-link', '');
+      a.textContent = item.label;
+      nav.appendChild(a);
     });
+  }
+
+  async function logout() {
+    try {
+      await fetch(BACKEND_ORIGIN + '/api/logout', { method: 'POST' });
+    } catch (e) { /* ignore network errors, still clear the local session */ }
+    global.localStorage.removeItem('alumni_auth_token');
+    global.localStorage.removeItem('alumni_auth_user');
+    window.location.href = '/';
+  }
+
+  function renderAccount(user, role) {
+    const right = document.querySelector('.navbar .nav-right');
+    if (!right) return;
+
+    // Older pages ship their own auth buttons; the shared account area replaces them.
+    Array.prototype.forEach.call(right.children, function (child) {
+      if (child.id === 'themeToggleBtn' || child.id === 'openModalBtn' || child.hasAttribute('data-chrome')) return;
+      child.setAttribute('data-legacy-nav', '');
+    });
+
+    let area = right.querySelector('[data-chrome="account"]');
+    if (!area) {
+      area = document.createElement('div');
+      area.className = 'nav-account';
+      area.setAttribute('data-chrome', 'account');
+      right.appendChild(area);
+    }
+
+    if (role === 'GUEST') {
+      const path = window.location.pathname;
+      area.innerHTML =
+        (path === '/login' ? '' : '<a class="btn btn-ghost btn-sm" href="/login">Log in</a>') +
+        (path === '/register' ? '' : '<a class="btn btn-primary btn-sm" href="/register">Sign up</a>');
+      return;
+    }
+
+    const dashboard = DASHBOARD_BY_ROLE[role];
+    const links = [];
+    if (dashboard) links.push('<a role="menuitem" href="' + dashboard.href + '">' + (role === 'ADMIN' ? 'Admin dashboard' : 'Dashboard') + '</a>');
+    links.push('<a role="menuitem" href="/profile">My profile</a>');
+    if (role === 'ADMIN') links.push('<a role="menuitem" href="/admin/mail">Email</a>');
+
+    area.innerHTML =
+      '<button type="button" class="account-trigger" aria-haspopup="menu" aria-expanded="false">' +
+        '<span class="account-avatar" aria-hidden="true">' + escapeHtml(initialsOf(user.name)) + '</span>' +
+        '<span class="account-name">' + escapeHtml(String(user.name || 'Account').split(' ')[0]) + '</span>' +
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>' +
+      '</button>' +
+      '<div class="account-menu" role="menu" hidden>' +
+        '<div class="account-menu-head">' +
+          '<strong>' + escapeHtml(user.name || 'Account') + '</strong>' +
+          (user.email ? '<span>' + escapeHtml(user.email) + '</span>' : '') +
+          '<em>' + escapeHtml(ROLE_LABEL[role] || role) + '</em>' +
+        '</div>' +
+        links.join('') +
+        '<button type="button" role="menuitem" class="account-logout">Log out</button>' +
+      '</div>';
+
+    const trigger = area.querySelector('.account-trigger');
+    const menu = area.querySelector('.account-menu');
+    const close = function () { menu.hidden = true; trigger.setAttribute('aria-expanded', 'false'); };
+    trigger.addEventListener('click', function (e) {
+      e.stopPropagation();
+      const open = menu.hidden;
+      menu.hidden = !open;
+      trigger.setAttribute('aria-expanded', String(open));
+    });
+    document.addEventListener('click', function (e) { if (!area.contains(e.target)) close(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+    area.querySelector('.account-logout').addEventListener('click', logout);
+  }
+
+  function renderFooter() {
+    let footer = document.querySelector('footer.footer');
+    if (!footer) {
+      footer = document.createElement('footer');
+      footer.className = 'footer';
+      const firstScript = document.body.querySelector(':scope > script');
+      document.body.insertBefore(footer, firstScript);
+    }
+    if (footer.hasAttribute('data-chrome')) return;
+    footer.setAttribute('data-chrome', '');
+    footer.innerHTML =
+      '<div class="container site-footer">' +
+        '<div class="site-footer-brand"><strong>AlumniSphere</strong><span>The alumni network for our graduates and students.</span></div>' +
+        '<nav class="site-footer-links" aria-label="Footer">' +
+          '<a href="/">Directory</a><a href="/#jobs">Jobs</a><a href="/integrations">Alumni map</a>' +
+        '</nav>' +
+        '<div class="site-footer-copy">&copy; ' + new Date().getFullYear() + ' AlumniSphere</div>' +
+      '</div>';
+  }
+
+  function ensureMenuToggle() {
+    const container = document.querySelector('.navbar .nav-container');
+    if (!container || container.querySelector('.nav-menu-toggle')) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'nav-menu-toggle';
+    btn.setAttribute('aria-label', 'Menu');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+    btn.addEventListener('click', function () {
+      const navbar = document.querySelector('.navbar');
+      const open = !navbar.classList.contains('nav-open');
+      navbar.classList.toggle('nav-open', open);
+      btn.setAttribute('aria-expanded', String(open));
+    });
+    container.appendChild(btn);
+    const nav = container.querySelector('.primary-nav');
+    if (nav) {
+      nav.addEventListener('click', function (e) {
+        if (e.target.closest('a, button')) {
+          document.querySelector('.navbar').classList.remove('nav-open');
+          btn.setAttribute('aria-expanded', 'false');
+        }
+      });
+    }
+  }
+
+  function renderChrome(user, role) {
+    ensureMenuToggle();
+    renderNav(role);
+    renderAccount(user, role);
+    renderFooter();
+    const brand = document.querySelector('.navbar .brand');
+    if (brand) brand.setAttribute('href', '/');
   }
 
   function applyRoleNavigation() {
@@ -184,7 +322,7 @@
     }
 
     // 4. Render dynamic nav bars on standalone pages (login, register, admin)
-    renderDynamicNavContainers(role);
+    renderChrome(user, role);
 
     // 5. Resolve backend-hosted links cleanly across localhost:3000 and production domains
     document.querySelectorAll('a[data-backend-path]').forEach(function (link) {
@@ -203,7 +341,8 @@
     getCurrentRole: getCurrentRole,
     getMenuItemsForRole: getMenuItemsForRole,
     isRoleAllowed: isRoleAllowed,
-    refresh: applyRoleNavigation
+    refresh: applyRoleNavigation,
+    logout: logout
   };
 
   if (typeof module !== 'undefined' && module.exports) {

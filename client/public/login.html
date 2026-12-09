@@ -536,8 +536,9 @@
     }
   </style>
   <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/site-chrome.css">
 </head>
-<body>
+<body class="auth-page">
   <header class="navbar">
     <div class="nav-container">
       <a class="brand" href="/" aria-label="AlumniSphere Home">
@@ -578,45 +579,39 @@
     </div>
   </header>
 
-  <section class="page-header">
-    <div class="container">
-      <h1>Log in</h1>
-      <p>Use the email and password for your AlumniSphere account.</p>
+  <main class="auth-shell">
+    <div class="auth-heading">
+      <h1>Welcome back</h1>
+      <p>Log in to your AlumniSphere account.</p>
     </div>
-  </section>
 
-  <main class="container main-grid">
+    <div id="activeSessionCard" class="session-card" hidden></div>
+
     <section class="form-surface" aria-labelledby="loginHeading">
-      <h2 id="loginHeading" class="form-section-title" hidden>Log in</h2>
+      <h2 id="loginHeading" class="visually-hidden">Log in</h2>
 
       <div id="loginAlert" class="alert-box" role="alert" aria-live="polite"></div>
 
-      <div id="googleLoginSection" style="margin-bottom: 20px;">
-        <div style="display: flex; flex-direction: column; gap: 10px;">
-          <div id="googleLoginBtnContainer" style="display: flex; align-items: center;"></div>
-          <div id="linkedinLoginBtnContainer" style="display: flex; align-items: center;"></div>
-        </div>
-        <div id="googleLoginStatus" style="margin-top: 8px; font-size: 13px; color: var(--muted);"></div>
+      <div class="social-auth" id="googleLoginSection">
+        <div id="googleLoginBtnContainer"></div>
+        <div id="linkedinLoginBtnContainer"></div>
+        <div id="googleLoginStatus" class="social-status"></div>
       </div>
 
-      <div style="display: flex; align-items: center; gap: 12px; margin: 0 0 20px; color: var(--muted); font-size: 13px;">
-        <span style="flex: 1; height: 1px; background: var(--line);"></span>
-        <span>or</span>
-        <span style="flex: 1; height: 1px; background: var(--line);"></span>
-      </div>
+      <div class="auth-divider"><span>or continue with email</span></div>
 
       <form id="loginForm" novalidate>
         <div class="form-group">
           <label for="loginEmail">Email</label>
-          <input type="email" id="loginEmail" name="email" required placeholder="you@example.com">
+          <input type="email" id="loginEmail" name="email" required autocomplete="email" placeholder="you@example.com">
         </div>
 
         <div class="form-group">
-          <div style="display: flex; justify-content: space-between; align-items: center;">
+          <div class="label-row">
             <label for="loginPassword">Password</label>
-            <a href="/reset-password" class="inline-link" style="font-size: 12px;">Forgot password?</a>
+            <a href="/reset-password" class="inline-link">Forgot password?</a>
           </div>
-          <input type="password" id="loginPassword" name="password" required minlength="4" placeholder="Enter your password">
+          <input type="password" id="loginPassword" name="password" required autocomplete="current-password" placeholder="Your password">
         </div>
 
         <label class="checkbox-row">
@@ -624,26 +619,11 @@
           <span>Keep me logged in</span>
         </label>
 
-        <div class="form-actions">
-          <span class="hint-text">No account? <a href="/register" class="inline-link">Sign up</a></span>
-          <button type="submit" id="loginSubmitBtn" class="btn btn-primary">Log in</button>
-        </div>
+        <button type="submit" id="loginSubmitBtn" class="btn btn-primary btn-block">Log in</button>
       </form>
     </section>
 
-    <aside class="sidebar-stack">
-      <div class="sidebar-panel">
-        <div class="kicker" style="margin-bottom: 8px;">
-          <span class="kicker-dot"></span>
-          <span>CURRENT SESSION</span>
-        </div>
-        <h2>Current session</h2>
-        <div id="activeSessionCard" class="session-card">
-          <div class="session-empty">You are not logged in.</div>
-        </div>
-      </div>
-
-    </aside>
+    <p class="auth-footnote">Don't have an account? <a href="/register">Sign up</a></p>
   </main>
 
   <footer class="footer">
@@ -686,9 +666,7 @@
       });
 
       function escapeHtml(value) {
-        const div = document.createElement('div');
-        div.textContent = value == null ? '' : String(value);
-        return div.innerHTML;
+        return String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
       }
 
       function showAlert(type, title, message) {
@@ -707,30 +685,34 @@
         }
       }
 
+      function dashboardFor(user) {
+        const role = String((user && user.role) || '').toUpperCase();
+        if (role === 'ADMIN') return '/admin';
+        if (role === 'ALUMNI') return '/alumni-portal';
+        if (role === 'STUDENT') return '/student';
+        return '/';
+      }
+
+      function nextUrl(user) {
+        const next = new URLSearchParams(window.location.search).get('next');
+        if (next && next.charAt(0) === '/' && next.charAt(1) !== '/') return next;
+        return dashboardFor(user);
+      }
+
       function renderSessionState() {
         const user = getStoredUser();
         if (user && user.name) {
-          navLogoutBtn.style.display = 'inline-flex';
+          sessionCard.hidden = false;
           sessionCard.innerHTML =
-            '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">' +
-              '<strong>' + escapeHtml(user.name) + '</strong>' +
-              '<span class="role-badge role-' + escapeHtml(user.role || 'STUDENT') + '">' + escapeHtml(user.role || 'STUDENT') + '</span>' +
-            '</div>' +
-            '<div class="session-meta">' +
-              'EMAIL: ' + escapeHtml(user.email) + '<br>' +
-              'DEPT: ' + escapeHtml(user.department || 'Belirtilmedi') + '<br>' +
-              'USER ID: #' + escapeHtml(user.id) +
-            '</div>' +
+            '<p>You are signed in as <strong>' + escapeHtml(user.name) + '</strong>.</p>' +
             '<div class="session-actions">' +
-              '<a href="/" class="btn btn-primary btn-sm">Open Directory &rarr;</a>' +
-              '<button type="button" id="sessionLogoutBtn" class="btn btn-danger-outline btn-sm">Sign Out (Logout)</button>' +
+              '<a href="' + dashboardFor(user) + '" class="btn btn-primary btn-sm">Continue</a>' +
+              '<button type="button" id="sessionLogoutBtn" class="btn btn-outline btn-sm">Use another account</button>' +
             '</div>';
-
           document.getElementById('sessionLogoutBtn').addEventListener('click', handleLogout);
         } else {
-          navLogoutBtn.style.display = 'none';
-          sessionCard.innerHTML =
-            '<div class="session-empty">No active session. Sign in using the form or select an account below.</div>';
+          sessionCard.hidden = true;
+          sessionCard.innerHTML = '';
         }
       }
 
@@ -746,7 +728,6 @@
         localStorage.removeItem('alumni_auth_token');
         if (window.AlumniNav) window.AlumniNav.refresh();
         renderSessionState();
-        showAlert('success', 'Signed out', 'Your session has been cleared safely.');
       }
 
       navLogoutBtn.addEventListener('click', handleLogout);
@@ -763,7 +744,7 @@
         }
 
         submitBtn.disabled = true;
-        submitBtn.textContent = 'Signing In...';
+        submitBtn.textContent = 'Logging in…';
 
         try {
           const res = await fetch(API_BASE + '/api/login', {
@@ -788,17 +769,13 @@
           }
 
           if (window.AlumniNav) window.AlumniNav.refresh();
-          renderSessionState();
-          showAlert(
-            'success',
-            'Signed in as ' + (data.user.name || email),
-            'Role: ' + (data.user.role || 'STUDENT') + ' — Session is now active across AlumniSphere.'
-          );
+          window.location.href = nextUrl(data.user);
+          return;
         } catch (err) {
           showAlert('error', 'Sign in failed', err.message || 'Unable to sign in.');
         } finally {
           submitBtn.disabled = false;
-          submitBtn.textContent = 'Sign In';
+          submitBtn.textContent = 'Log in';
         }
       });
 
@@ -811,13 +788,7 @@
           statusEl: document.getElementById('googleLoginStatus'),
           buttonText: 'signin_with',
           onSuccess: function (data) {
-            renderSessionState();
-            const u = data.user || {};
-            showAlert(
-              'success',
-              (data.isNewUser ? 'Registered & signed in with Google: ' : 'Signed in with Google: ') + (u.name || u.email),
-              'Role: ' + (u.role || 'STUDENT') + ' — Session is now active across AlumniSphere.'
-            );
+            window.location.href = nextUrl(data.user || {});
           },
           onError: function (err) {
             showAlert('error', 'Google sign-in failed', err.message || 'Unable to sign in with Google.');
@@ -831,13 +802,7 @@
           containerEl: document.getElementById('linkedinLoginBtnContainer'),
           returnTo: '/login',
           onCallbackSuccess: function (data) {
-            renderSessionState();
-            const u = data.user || {};
-            showAlert(
-              'success',
-              (data.isNewUser ? 'Registered & signed in with LinkedIn: ' : 'Signed in with LinkedIn: ') + (u.name || u.email),
-              'Role: ' + (u.role || 'ALUMNI') + ' — Session is now active across AlumniSphere.'
-            );
+            window.location.href = nextUrl(data.user || {});
           },
           onCallbackError: function (err) {
             showAlert('error', 'LinkedIn sign-in failed', err.message || 'Unable to authenticate with LinkedIn.');

@@ -635,8 +635,9 @@
     }
   </style>
   <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/site-chrome.css">
 </head>
-<body>
+<body class="auth-page">
   <header class="navbar">
     <div class="nav-container">
       <a class="brand" href="/" aria-label="AlumniSphere Home">
@@ -676,66 +677,55 @@
     </div>
   </header>
 
-  <section class="page-header">
-    <div class="container">
-      <h1>Create an account</h1>
-      <p>Sign up as a student or graduate. Alumni accounts also get a profile in the directory.</p>
+  <main class="auth-shell wide">
+    <div class="auth-heading">
+      <h1>Create your account</h1>
+      <p>Join the network of students and graduates.</p>
     </div>
-  </section>
 
-  <main class="container main-grid">
     <section class="form-surface" aria-labelledby="formHeading">
-      <h2 id="formHeading" class="form-section-title">Account details</h2>
-      <p class="form-section-sub">Choose your role in the system and fill in your academic and contact information.</p>
+      <h2 id="formHeading" class="visually-hidden">Account details</h2>
 
       <div id="registerAlert" class="alert-box" role="alert" aria-live="polite"></div>
 
-      <div id="googleRegisterSection" style="margin-bottom: 22px;">
-        <div style="display: flex; flex-direction: column; gap: 10px;">
-          <div id="googleRegisterBtnContainer" style="display: flex; align-items: center;"></div>
-          <div id="linkedinRegisterBtnContainer" style="display: flex; align-items: center;"></div>
-        </div>
-        <div id="googleRegisterStatus" style="margin-top: 8px; font-size: 13px; color: var(--muted);"></div>
+      <div class="social-auth" id="googleRegisterSection">
+        <div id="googleRegisterBtnContainer"></div>
+        <div id="linkedinRegisterBtnContainer"></div>
+        <div id="googleRegisterStatus" class="social-status"></div>
       </div>
 
-      <div style="display: flex; align-items: center; gap: 12px; margin: 0 0 22px; color: var(--muted); font-size: 13px;">
-        <span style="flex: 1; height: 1px; background: var(--line);"></span>
-        <span>or</span>
-        <span style="flex: 1; height: 1px; background: var(--line);"></span>
-      </div>
+      <div class="auth-divider"><span>or sign up with email</span></div>
 
       <form id="registerForm" novalidate>
-        <div class="role-selector" role="radiogroup" aria-label="Account Role">
+        <div class="role-selector" role="radiogroup" aria-label="I am a">
           <label class="role-option selected" data-role-card="STUDENT">
             <input type="radio" name="role" value="STUDENT" checked>
-            <span class="role-tag">STUDENT</span>
-            <span class="role-name">Student</span>
-            <span class="role-desc">Browse mentors & apply to opportunities</span>
+            <span class="role-name">I'm a student</span>
+            <span class="role-desc">Find mentors and apply to jobs</span>
           </label>
 
           <label class="role-option" data-role-card="ALUMNI">
             <input type="radio" name="role" value="ALUMNI">
-            <span class="role-tag">ALUMNI</span>
-            <span class="role-name">Graduate / Mentor</span>
-            <span class="role-desc">Share career profile, mentor & post roles</span>
+            <span class="role-name">I'm a graduate</span>
+            <span class="role-desc">Get listed, mentor and post jobs</span>
           </label>
 
         </div>
 
         <div class="form-row">
           <div class="form-group">
-            <label for="regName">Full Name *</label>
-            <input type="text" id="regName" name="name" required placeholder="e.g. Zeynep Demir">
+            <label for="regName">Full name</label>
+            <input type="text" id="regName" name="name" required placeholder="Your full name" autocomplete="name">
           </div>
 
           <div class="form-group">
-            <label for="regEmail">University / Work Email *</label>
-            <input type="email" id="regEmail" name="email" required placeholder="e.g. zeynep@alumni.edu">
+            <label for="regEmail">Email</label>
+            <input type="email" id="regEmail" name="email" required placeholder="you@example.com" autocomplete="email">
           </div>
         </div>
 
         <div class="form-group">
-          <label for="regDepartment">Academic Department *</label>
+          <label for="regDepartment">Department</label>
           <select id="regDepartment" name="department" required>
             <optgroup label="Engineering &amp; Technology">
               <option value="Computer Engineering">Computer Engineering</option>
@@ -812,52 +802,52 @@
 
         <div class="form-row">
           <div class="form-group">
-            <label for="regPassword">Password *</label>
-            <input type="password" id="regPassword" name="password" required minlength="8" placeholder="Minimum 8 characters">
+            <label for="regPassword">Password</label>
+            <input type="password" id="regPassword" name="password" required minlength="8" placeholder="At least 8 characters" autocomplete="new-password">
           </div>
 
           <div class="form-group">
-            <label for="regConfirmPassword">Confirm Password *</label>
-            <input type="password" id="regConfirmPassword" name="confirmPassword" required minlength="8" placeholder="Re-enter password">
+            <label for="regConfirmPassword">Confirm password</label>
+            <input type="password" id="regConfirmPassword" name="confirmPassword" required minlength="8" placeholder="Repeat password" autocomplete="new-password">
           </div>
         </div>
 
         <div id="alumniFieldsSection" class="alumni-fields" aria-hidden="true">
-          <h3 class="form-section-title" style="font-size: 20px;">Graduate profile details</h3>
-          <p class="form-section-sub">Linked directly to your user account so students can discover your trajectory.</p>
+          <h3 class="form-section-title">Your graduate profile</h3>
+          <p class="form-section-sub">Shown in the alumni directory. You can change it later.</p>
 
           <div class="form-row">
             <div class="form-group">
-              <label for="regGradYear">Graduation Year *</label>
+              <label for="regGradYear">Graduation year</label>
               <input type="number" id="regGradYear" name="graduationYear" min="1980" max="2030" value="2023">
             </div>
 
             <div class="form-group">
-              <label for="regCompany">Current Company / Organization</label>
-              <input type="text" id="regCompany" name="company" placeholder="e.g. Stripe / Google">
+              <label for="regCompany">Company</label>
+              <input type="text" id="regCompany" name="company" placeholder="Where you work">
             </div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label for="regJobTitle">Current Role / Title</label>
-              <input type="text" id="regJobTitle" name="jobTitle" placeholder="e.g. Senior Backend Engineer">
+              <label for="regJobTitle">Job title</label>
+              <input type="text" id="regJobTitle" name="jobTitle" placeholder="Your role">
             </div>
 
             <div class="form-group">
               <label for="regLocation">Location</label>
-              <input type="text" id="regLocation" name="location" placeholder="e.g. Istanbul / Remote">
+              <input type="text" id="regLocation" name="location" placeholder="City or Remote">
             </div>
           </div>
 
           <div class="form-group">
-            <label for="regSkills">Key Skills (comma-separated)</label>
-            <input type="text" id="regSkills" name="skills" placeholder="Node.js, PostgreSQL, Product Strategy">
+            <label for="regSkills">Skills</label>
+            <input type="text" id="regSkills" name="skills" placeholder="Separate with commas">
           </div>
 
           <div class="form-group">
-            <label for="regBio">Short Bio &amp; Mentorship Note</label>
-            <textarea id="regBio" name="bio" placeholder="Share what you work on and how students can reach out..."></textarea>
+            <label for="regBio">Short bio</label>
+            <textarea id="regBio" name="bio" placeholder="What you work on and how students can reach you"></textarea>
           </div>
 
           <label class="checkbox-row">
@@ -866,52 +856,11 @@
           </label>
         </div>
 
-        <div class="form-actions">
-          <span class="hint-text">Already have an account? <a href="/login" style="color: var(--green); font-weight: 600; text-decoration: underline;">Sign in</a></span>
-          <button type="submit" id="registerSubmitBtn" class="btn btn-primary">Create Account</button>
-        </div>
+        <button type="submit" id="registerSubmitBtn" class="btn btn-primary btn-block">Create account</button>
       </form>
     </section>
 
-    <aside class="sidebar-stack">
-      <div class="sidebar-panel">
-        <div class="kicker" style="margin-bottom: 8px;">
-          <span class="kicker-dot"></span>
-          <span>ROLE AUTHORIZATION</span>
-        </div>
-        <h2>Permissions by role</h2>
-        <ul class="rule-list">
-          <li class="rule-item">
-            <strong>STUDENT (Default)</strong>
-            <p>Browse alumni mentors, read active campus announcements, submit job applications, and manage your own submissions.</p>
-          </li>
-          <li class="rule-item">
-            <strong>ALUMNI</strong>
-            <p>Maintain a linked 1:1 graduate profile, offer mentorship, publish career openings, and review applicants on your postings.</p>
-          </li>
-          <li class="rule-item">
-            <strong>ADMIN (assigned by staff)</strong>
-            <p>Full directory administration across user accounts, pinned urgent bulletins, alumni verification, and opportunity oversight.</p>
-          </li>
-        </ul>
-      </div>
-
-      <div class="sidebar-panel">
-        <div class="kicker" style="margin-bottom: 8px;">
-          <span class="kicker-dot"></span>
-          <span>LIVE DIRECTORY</span>
-        </div>
-        <h2>Recently registered members</h2>
-        <div id="recentRegisteredList">
-          <div class="member-item">
-            <div class="member-main">
-              <strong>Loading members...</strong>
-              <span>Syncing with backend API</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </aside>
+    <p class="auth-footnote">Already have an account? <a href="/login">Log in</a></p>
   </main>
 
   <footer class="footer">
@@ -955,9 +904,7 @@
       });
 
       function escapeHtml(value) {
-        const div = document.createElement('div');
-        div.textContent = value == null ? '' : String(value);
-        return div.innerHTML;
+        return String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
       }
 
       function syncRoleState() {
@@ -986,36 +933,11 @@
           (extraHtml || '');
       }
 
-      async function loadRecentMembers() {
-        const listEl = document.getElementById('recentRegisteredList');
-        try {
-          const res = await fetch(API_BASE + '/api/users', {
-            headers: { Accept: 'application/json' }
-          });
-          if (!res.ok) throw new Error('Failed to load users');
-          const data = await res.json();
-          const users = Array.isArray(data.users) ? data.users : [];
-
-          if (!users.length) {
-            listEl.innerHTML = '<div class="member-item"><div class="member-main"><strong>No users yet</strong><span>Be the first to register</span></div></div>';
-            return;
-          }
-
-          listEl.innerHTML = users.slice(0, 6).map(function (user) {
-            const role = (user.role || 'STUDENT').toUpperCase();
-            return (
-              '<div class="member-item">' +
-                '<div class="member-main">' +
-                  '<strong>' + escapeHtml(user.name) + '</strong>' +
-                  '<span>' + escapeHtml(user.department || 'Belirtilmedi') + ' &middot; ' + escapeHtml(user.email) + '</span>' +
-                '</div>' +
-                '<span class="role-badge role-' + escapeHtml(role) + '">' + escapeHtml(role) + '</span>' +
-              '</div>'
-            );
-          }).join('');
-        } catch (err) {
-          listEl.innerHTML = '<div class="member-item"><div class="member-main"><strong>Backend unavailable</strong><span>Start API server on port 5001</span></div></div>';
-        }
+      function dashboardFor(user) {
+        const role = String((user && user.role) || '').toUpperCase();
+        if (role === 'ALUMNI') return '/alumni-portal';
+        if (role === 'STUDENT') return '/student';
+        return '/';
       }
 
       form.addEventListener('submit', async function (e) {
@@ -1033,7 +955,7 @@
           return;
         }
 
-        if (password.length < 6) {
+        if (password.length < 8) {
           showAlert('error', 'Password too short', 'Password must be at least 8 characters long.');
           return;
         }
@@ -1063,7 +985,7 @@
         }
 
         submitBtn.disabled = true;
-        submitBtn.textContent = 'Creating Account...';
+        submitBtn.textContent = 'Creating account…';
 
         try {
           const res = await fetch(API_BASE + '/api/register', {
@@ -1086,40 +1008,15 @@
             if (data.token) localStorage.setItem('alumni_auth_token', data.token);
             if (window.AlumniNav) window.AlumniNav.refresh();
           }
-          const alumniNote = data.alumniProfile
-            ? ' &bull; Linked Alumni Profile #' + escapeHtml(data.alumniProfile.id)
-            : '';
-          const mailInfo = data.welcomeEmail || {};
-          const mailNote = mailInfo.status
-            ? ' &bull; WELCOME MAIL: ' + escapeHtml(mailInfo.status) + (mailInfo.mode ? ' (' + escapeHtml(mailInfo.mode.toUpperCase()) + ')' : '')
-            : '';
-
-          showAlert(
-            'success',
-            'Account created for ' + (createdUser.name || name),
-            mailInfo.sent
-              ? 'Welcome to AlumniSphere! Your account is active and a welcome email has been sent to ' + (createdUser.email || email) + '.'
-              : 'Welcome to AlumniSphere! Your account is active and stored in the directory.',
-            '<div class="alert-meta">ID #' + escapeHtml(createdUser.id) + ' &bull; ROLE: ' + escapeHtml(createdUser.role) + ' &bull; DEPT: ' + escapeHtml(createdUser.department) + alumniNote + mailNote + '</div>' +
-            '<div class="alert-links">' +
-              '<a href="/">Open Alumni Directory &rarr;</a>' +
-              '<a href="' + API_BASE + '/users/' + encodeURIComponent(createdUser.id) + '" target="_blank" rel="noopener noreferrer">View User Profile &rarr;</a>' +
-            '</div>'
-          );
-
-          form.reset();
-          document.querySelector('input[name="role"][value="STUDENT"]').checked = true;
-          syncRoleState();
-          await loadRecentMembers();
+          window.location.href = dashboardFor(createdUser);
+          return;
         } catch (err) {
           showAlert('error', 'Registration could not be completed', err.message || 'Unexpected error.');
         } finally {
           submitBtn.disabled = false;
-          submitBtn.textContent = 'Create Account';
+          submitBtn.textContent = 'Create account';
         }
       });
-
-      loadRecentMembers();
 
       if (window.AlumniGoogleAuth) {
         window.AlumniGoogleAuth.init({
@@ -1143,21 +1040,7 @@
             return extra;
           },
           onSuccess: async function (data) {
-            const u = data.user || {};
-            const mailInfo = data.welcomeEmail || {};
-            const mailNote = mailInfo.status
-              ? ' &bull; WELCOME MAIL: ' + escapeHtml(mailInfo.status) + (mailInfo.mode ? ' (' + escapeHtml(mailInfo.mode.toUpperCase()) + ')' : '')
-              : '';
-            showAlert(
-              'success',
-              (data.isNewUser ? 'Registered with Google: ' : 'Signed in with Google: ') + (u.name || u.email),
-              data.isNewUser
-                ? 'Your AlumniSphere account was created using your verified Google account.'
-                : 'Welcome back! Signed in with your existing Google-linked account.',
-              '<div class="alert-meta">ID #' + escapeHtml(u.id) + ' &bull; ROLE: ' + escapeHtml(u.role) + ' &bull; DEPT: ' + escapeHtml(u.department) + mailNote + '</div>' +
-              '<div class="alert-links"><a href="/">Open Alumni Directory &rarr;</a><a href="/profile">Open Profile &rarr;</a></div>'
-            );
-            await loadRecentMembers();
+            window.location.href = dashboardFor(data.user || {});
           },
           onError: function (err) {
             showAlert('error', 'Google sign-up failed', err.message || 'Could not authenticate with Google.');
@@ -1178,15 +1061,7 @@
             };
           },
           onCallbackSuccess: async function (data) {
-            const u = data.user || {};
-            showAlert(
-              'success',
-              (data.isNewUser ? 'Registered with LinkedIn: ' : 'Signed in with LinkedIn: ') + (u.name || u.email),
-              'Authenticated via LinkedIn OpenID Connect.',
-              '<div class="alert-meta">ID #' + escapeHtml(u.id) + ' &bull; ROLE: ' + escapeHtml(u.role) + ' &bull; DEPT: ' + escapeHtml(u.department) + '</div>' +
-              '<div class="alert-links"><a href="/">Open Alumni Directory &rarr;</a><a href="/integrations">Explore Integrations &rarr;</a></div>'
-            );
-            await loadRecentMembers();
+            window.location.href = dashboardFor(data.user || {});
           },
           onCallbackError: function (err) {
             showAlert('error', 'LinkedIn sign-up failed', err.message || 'Could not complete LinkedIn authentication.');

@@ -84,7 +84,11 @@
     .panel { background: var(--surface); border: 1px solid var(--line); padding: 28px; margin-bottom: 24px; }
     .panel h2 { margin: 0 0 6px; font: 400 22px/1.15 var(--font-display); }
     .panel p.sub { margin: 0 0 20px; color: var(--muted); font-size: 13px; }
-    .presets-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+    .presets-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 20px; }
+    .presets-label { font-size: 13px; color: var(--muted); margin-right: 4px; }
+    .advanced-settings { margin: 4px 0 18px; border: 1px solid var(--line); border-radius: 10px; padding: 0 14px; }
+    .advanced-settings[open] { padding-bottom: 6px; }
+    .advanced-settings summary { cursor: pointer; padding: 12px 0; font-size: 14px; font-weight: 500; color: var(--ink-soft); }
     .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
     .form-group { display: flex; flex-direction: column; gap: 5px; margin-bottom: 14px; }
     .form-group label { font-size: 12px; font-weight: 600; color: var(--ink-soft); }
@@ -106,6 +110,7 @@
     @media (max-width: 920px) { .workspace, .form-row { grid-template-columns: 1fr; } .container, .nav-container { width: calc(100% - 32px); } .primary-nav { display: none; } }
   </style>
   <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/site-chrome.css">
 </head>
 <body>
   <header class="navbar">
@@ -129,113 +134,105 @@
   <section class="page-header">
     <div class="container header-top">
       <div>
-        <h1>Email test</h1>
+        <h1>Email</h1>
+        <p>Send a message to a member and check recent deliveries.</p>
       </div>
-      <a href="https://docs.mailtrap.io/api-docs" target="_blank" rel="noopener noreferrer" class="btn btn-outline">Mailtrap API Docs &nearr;</a>
     </div>
   </section>
-
   <main class="container workspace">
     <section class="panel">
-      <h2>Compose Test Email</h2>
-      <p class="sub">Test live Mailtrap Sandbox or Production delivery. Credentials from <code>.env</code> are used automatically unless overridden below.</p>
-
+      <h2>New email</h2>
       <div class="presets-bar">
-        <button type="button" class="btn btn-outline btn-sm" id="presetWelcome">Preset: Welcome</button>
-        <button type="button" class="btn btn-outline btn-sm" id="presetAccepted">Preset: Application Accepted</button>
-        <button type="button" class="btn btn-outline btn-sm" id="presetBulletin">Preset: Urgent Bulletin</button>
+        <span class="presets-label">Templates</span>
+        <button type="button" class="btn btn-outline btn-sm" id="presetWelcome">Welcome</button>
+        <button type="button" class="btn btn-outline btn-sm" id="presetAccepted">Application accepted</button>
+        <button type="button" class="btn btn-outline btn-sm" id="presetBulletin">Urgent announcement</button>
       </div>
-
       <div id="mailAlert" class="alert" role="alert" aria-live="polite"></div>
-
       <form id="mailTestForm">
         <div class="form-row">
           <div class="form-group">
-            <label for="mtMode">Mailtrap API Mode</label>
-            <select id="mtMode">
-              <option value="sandbox">Sandbox (sandbox.api.mailtrap.io)</option>
-              <option value="production">Production (send.api.mailtrap.io)</option>
-            </select>
+            <label for="mtTo">To</label>
+            <input id="mtTo" type="email" required placeholder="name@example.com">
           </div>
           <div class="form-group">
-            <label for="mtInboxId">Sandbox Inbox ID (optional override)</label>
-            <input id="mtInboxId" placeholder="Uses MAILTRAP_INBOX_ID from .env">
+            <label for="mtToName">Recipient name</label>
+            <input id="mtToName" placeholder="Optional">
           </div>
         </div>
-
         <div class="form-group">
-          <label for="mtToken">Mailtrap API Token (optional override)</label>
-          <input id="mtToken" type="password" placeholder="Uses MAILTRAP_API_TOKEN from .env">
+          <label for="mtSubject">Subject</label>
+          <input id="mtSubject" required value="A message from AlumniSphere">
         </div>
-
-        <div class="form-row">
-          <div class="form-group">
-            <label for="mtFromEmail">From Email</label>
-            <input id="mtFromEmail" type="email" value="noreply@alumni.edu">
-          </div>
-          <div class="form-group">
-            <label for="mtFromName">From Name</label>
-            <input id="mtFromName" value="AlumniSphere">
-          </div>
-        </div>
-
-        <div class="form-row">
-          <div class="form-group">
-            <label for="mtTo">Recipient Email *</label>
-            <input id="mtTo" type="email" required value="eren@alumni.edu" placeholder="recipient@example.com">
-          </div>
-          <div class="form-group">
-            <label for="mtToName">Recipient Name</label>
-            <input id="mtToName" value="Eren Kılıç">
-          </div>
-        </div>
-
-        <div class="form-row">
-          <div class="form-group">
-            <label for="mtSubject">Subject *</label>
-            <input id="mtSubject" required value="AlumniSphere Mailtrap Integration Test">
-          </div>
-          <div class="form-group">
-            <label for="mtCategory">Category</label>
-            <input id="mtCategory" value="Integration Test">
-          </div>
-        </div>
-
         <div class="form-group">
-          <label for="mtText">Plain Text Body</label>
-          <textarea id="mtText" rows="3">Hello from AlumniSphere! This is a test email sent via the Mailtrap Email API.</textarea>
+          <label for="mtText">Message</label>
+          <textarea id="mtText" rows="6">Hello from AlumniSphere!</textarea>
         </div>
 
-        <div class="form-group">
-          <label for="mtHtml">HTML Body</label>
-          <textarea id="mtHtml" rows="4"><h2>AlumniSphere Mailtrap Test</h2><p>Your <strong>Mailtrap Email API</strong> integration is active and ready for notifications.</p></textarea>
-        </div>
+        <details class="advanced-settings">
+          <summary>Delivery settings</summary>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="mtFromEmail">From email</label>
+              <input id="mtFromEmail" type="email" value="noreply@alumni.edu">
+            </div>
+            <div class="form-group">
+              <label for="mtFromName">From name</label>
+              <input id="mtFromName" value="AlumniSphere">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="mtMode">Mode</label>
+              <select id="mtMode">
+                <option value="sandbox">Sandbox (test inbox)</option>
+                <option value="production">Production (real delivery)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="mtCategory">Category</label>
+              <input id="mtCategory" value="Admin message">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="mtInboxId">Sandbox inbox ID</label>
+              <input id="mtInboxId" placeholder="Server default">
+            </div>
+            <div class="form-group">
+              <label for="mtToken">API token</label>
+              <input id="mtToken" type="password" placeholder="Server default">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="mtHtml">HTML version</label>
+            <textarea id="mtHtml" rows="4" placeholder="Optional HTML body"></textarea>
+          </div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="mtDryRun">
+            <span>Test run (don't actually send)</span>
+          </label>
+        </details>
 
-        <label class="checkbox-row">
-          <input type="checkbox" id="mtDryRun">
-          <span>Dry-run mode (simulate delivery locally without sending HTTP request to Mailtrap)</span>
-        </label>
-
-        <button type="submit" id="sendMailBtn" class="btn btn-primary">Send Test Email via Mailtrap</button>
+        <button type="submit" id="sendMailBtn" class="btn btn-primary">Send email</button>
       </form>
     </section>
-
     <aside>
       <section class="panel">
-        <h2>Mailtrap Configuration</h2>
-        <div class="status-row"><span>Status</span><strong id="cfgStatus" class="mono">Checking...</strong></div>
+        <h2>Mail service</h2>
+        <div class="status-row"><span>Status</span><strong id="cfgStatus" class="mono">Checking…</strong></div>
         <div class="status-row"><span>Mode</span><span id="cfgMode" class="mono">—</span></div>
         <div class="status-row"><span>Inbox ID</span><span id="cfgInbox" class="mono">—</span></div>
-        <div class="status-row"><span>API Token (.env)</span><span id="cfgToken" class="mono">—</span></div>
+        <div class="status-row"><span>API token</span><span id="cfgToken" class="mono">—</span></div>
         <div class="status-row"><span>Endpoint</span><span id="cfgEndpoint" class="mono">—</span></div>
       </section>
 
       <section class="panel">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-          <h2 style="margin:0;">Delivery History</h2>
+          <h2 style="margin:0;">Recent deliveries</h2>
           <button type="button" id="refreshHistoryBtn" class="btn btn-outline btn-sm">Refresh</button>
         </div>
-        <div id="mailHistoryList"><div class="mono" style="color:var(--muted);">Loading delivery log...</div></div>
+        <div id="mailHistoryList"><div class="muted">Loading…</div></div>
       </section>
     </aside>
   </main>
@@ -252,7 +249,7 @@
 
       const alertEl = document.getElementById('mailAlert');
       const sendBtn = document.getElementById('sendMailBtn');
-      function esc(v) { const d = document.createElement('div'); d.textContent = v == null ? '' : String(v); return d.innerHTML; }
+      function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 
       function getHeaders(extra) {
         const token = localStorage.getItem('alumni_auth_token');
@@ -262,16 +259,16 @@
       function renderHistory(history) {
         const listEl = document.getElementById('mailHistoryList');
         if (!history || !history.length) {
-          listEl.innerHTML = '<div style="color:var(--muted);font-size:13px;">No emails dispatched yet.</div>';
+          listEl.innerHTML = '<div class="empty-note">No emails sent yet.</div>';
           return;
         }
         listEl.innerHTML = history.map((h) => `
           <div class="hist-item">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
               <strong>${esc(h.subject)}</strong>
-              <span class="badge ${esc(h.status)}">${esc(h.status)}</span>
+              <span class="status-pill ${h.status === 'SENT' ? 'status-accepted' : (h.status === 'FAILED' ? 'status-rejected' : '')}">${esc(String(h.status || '').charAt(0) + String(h.status || '').slice(1).toLowerCase())}</span>
             </div>
-            <div style="color:var(--muted);">To: ${esc(h.to)} &middot; ${esc(h.mode)}</div>
+            <div style="color:var(--muted);">To ${esc(h.to)}</div>
             ${h.error ? `<div style="color:var(--danger);margin-top:4px;">${esc(h.error)}</div>` : ''}
             ${h.reason ? `<div style="color:var(--muted);margin-top:3px;">${esc(h.reason)}</div>` : ''}
           </div>
@@ -289,7 +286,7 @@
         if (!res.ok || !data.success) throw new Error(data.error || 'Failed to load Mailtrap config.');
 
         const c = data.config;
-        document.getElementById('cfgStatus').textContent = c.configured ? 'CONFIGURED' : 'TOKEN NOT IN .ENV';
+        document.getElementById('cfgStatus').textContent = c.configured ? 'Connected' : 'Not configured';
         document.getElementById('cfgMode').textContent = c.mode;
         document.getElementById('cfgInbox').textContent = c.inboxId || 'Not set';
         document.getElementById('cfgToken').textContent = c.tokenMasked || 'Not set';
@@ -322,7 +319,7 @@
       document.getElementById('mailTestForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         sendBtn.disabled = true;
-        sendBtn.textContent = 'Sending...';
+        sendBtn.textContent = 'Sending…';
         try {
           const payload = {
             mode: document.getElementById('mtMode').value,
@@ -356,7 +353,7 @@
           await loadConfig().catch(() => {});
         } finally {
           sendBtn.disabled = false;
-          sendBtn.textContent = 'Send Test Email via Mailtrap';
+          sendBtn.textContent = 'Send email';
         }
       });
 

@@ -94,6 +94,7 @@
     @media (max-width: 900px) { .layout, .form-row { grid-template-columns: 1fr; } .container, .nav-container { width: calc(100% - 36px); } .primary-nav { display: none; } }
   </style>
   <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/site-chrome.css">
 </head>
 <body>
   <header class="navbar">
@@ -116,26 +117,27 @@
 
   <section class="page-header">
     <div class="container">
-      <h1 id="alumniTitle">Alumni portal</h1>
+      <h1 id="alumniTitle">Dashboard</h1>
+      <p>Keep your directory profile current and share openings with students.</p>
     </div>
   </section>
 
   <main class="container">
     <div id="alumniGuestGate" class="panel" style="display:none;margin-top:36px;max-width:600px;">
-      <h2>Sign in with an Alumni account</h2>
-      <p class="muted" style="margin-bottom:18px;">Log in as an alumni member (e.g. Ayşe Yılmaz or Mehmet Öz) to update your graduate profile, toggle mentorship, and manage job referrals.</p>
-      <a href="/login" class="btn btn-primary">Go to Login &rarr;</a>
+      <h2>Log in to see your dashboard</h2>
+      <p class="muted" style="margin-bottom:18px;">Log in to manage your directory profile and job posts.</p>
+      <a href="/login?next=/alumni-portal" class="btn btn-primary">Log in</a>
     </div>
 
     <div id="alumniContent" class="layout" style="display:none;">
       <div>
         <section class="panel">
-          <h2>My Linked Graduate Profile (1:1)</h2>
+          <h2>Directory profile</h2>
           <div id="alumniAlert" class="alert" role="alert"></div>
           <form id="alumniProfileForm">
             <div class="form-row">
               <div class="form-group">
-                <label for="apYear">Graduation Year *</label>
+                <label for="apYear">Graduation year</label>
                 <input id="apYear" type="number" min="1980" max="2030" value="2021" required>
               </div>
               <div class="form-group">
@@ -145,7 +147,7 @@
             </div>
             <div class="form-row">
               <div class="form-group">
-                <label for="apRole">Role / Title</label>
+                <label for="apRole">Job title</label>
                 <input id="apRole" placeholder="e.g. Senior Engineer">
               </div>
               <div class="form-group">
@@ -154,33 +156,33 @@
               </div>
             </div>
             <div class="form-group">
-              <label for="apSkills">Skills (comma-separated)</label>
-              <input id="apSkills" placeholder="Node.js, Go, Cloud">
+              <label for="apSkills">Skills</label>
+              <input id="apSkills" placeholder="Separate with commas">
             </div>
             <div class="form-group">
-              <label for="apBio">Mentorship Bio</label>
-              <textarea id="apBio" rows="3"></textarea>
+              <label for="apBio">Short bio</label>
+              <textarea id="apBio" rows="3" placeholder="What you work on and how students can reach you"></textarea>
             </div>
             <label style="display:flex;align-items:center;gap:8px;margin-bottom:16px;font-size:13px;cursor:pointer;">
               <input type="checkbox" id="apIsMentor" checked>
-              <span>Open to mentoring university students</span>
+              <span>Open to mentoring students</span>
             </label>
-            <button type="submit" class="btn btn-primary">Save Graduate Profile</button>
+            <button type="submit" class="btn btn-primary">Save profile</button>
           </form>
         </section>
       </div>
 
       <div>
         <section class="panel">
-          <h2>Publish a Career Opportunity</h2>
+          <h2>Post a job</h2>
           <form id="alumniJobForm">
             <div class="form-row">
               <div class="form-group">
-                <label for="ajTitle">Title (max 120) *</label>
+                <label for="ajTitle">Job title</label>
                 <input id="ajTitle" maxlength="120" required placeholder="e.g. Backend Intern">
               </div>
               <div class="form-group">
-                <label for="ajCompany">Company *</label>
+                <label for="ajCompany">Company</label>
                 <input id="ajCompany" required placeholder="e.g. Peak Tech">
               </div>
             </div>
@@ -199,12 +201,16 @@
                 </select>
               </div>
             </div>
-            <button type="submit" class="btn btn-primary">Post Opportunity</button>
+            <div class="form-group">
+              <label for="ajDescription">Description</label>
+              <textarea id="ajDescription" rows="4" placeholder="What the role involves and who should apply"></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Post job</button>
           </form>
         </section>
 
         <section class="panel">
-          <h2>My Posted Opportunities</h2>
+          <h2>Your job posts</h2>
           <div id="myJobsList"><div class="muted">Loading your postings...</div></div>
         </section>
       </div>
@@ -225,15 +231,15 @@
       const token = localStorage.getItem('alumni_auth_token');
       const alertEl = document.getElementById('alumniAlert');
       let linkedAlumniId = null;
-      function esc(v) { const d = document.createElement('div'); d.textContent = v == null ? '' : String(v); return d.innerHTML; }
+      function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 
       if (!user || !user.id) {
-        document.getElementById('alumniGuestGate').style.display = 'block';
+        window.location.replace('/login?next=/alumni-portal');
         return;
       }
 
       document.getElementById('alumniContent').style.display = 'grid';
-      document.getElementById('alumniTitle').textContent = 'Welcome, ' + user.name;
+      document.getElementById('alumniTitle').textContent = 'Welcome back, ' + String(user.name || '').split(' ')[0];
 
       async function loadAlumniData() {
         const headers = token ? { Authorization: 'Bearer ' + token } : {};
@@ -250,7 +256,7 @@
           document.getElementById('apRole').value = a.role || '';
           document.getElementById('apLocation').value = a.location || '';
           document.getElementById('apSkills').value = Array.isArray(a.skills) ? a.skills.join(', ') : (a.skills || '');
-          document.getElementById('apBio').value = a.bio || '';
+          document.getElementById('apBio').value = (a.bio && a.bio !== 'New alumni profile.') ? a.bio : '';
           document.getElementById('apIsMentor').checked = Boolean(a.isMentor);
         }
 
@@ -259,9 +265,12 @@
           ? jobs.map(j => `
             <div class="row">
               <div><strong>${esc(j.title)}</strong><div class="muted">${esc(j.company)} &middot; ${esc(j.location || 'Remote')}</div></div>
-              <button type="button" class="btn btn-outline btn-sm" onclick="window.__toggleMyJob('${esc(j.id)}', '${j.status === 'ACTIVE' ? 'CLOSED' : 'ACTIVE'}')">${esc(j.status || 'ACTIVE')}</button>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span class="status-pill ${j.status === 'ACTIVE' ? 'status-accepted' : ''}">${j.status === 'ACTIVE' ? 'Open' : 'Closed'}</span>
+                <button type="button" class="btn btn-outline btn-sm" onclick="window.__toggleMyJob(${esc(JSON.stringify(String(j.id)))}, '${j.status === 'ACTIVE' ? 'CLOSED' : 'ACTIVE'}')">${j.status === 'ACTIVE' ? 'Close' : 'Reopen'}</button>
+              </div>
             </div>`).join('')
-          : '<div class="muted">You have not posted any opportunities yet.</div>';
+          : '<div class="empty-note">You haven\'t posted any jobs yet.</div>';
       }
 
       window.__toggleMyJob = async (id, status) => {
@@ -300,7 +309,7 @@
           if (!res.ok || !data.success) throw new Error(data.error || 'Could not save alumni profile.');
           if (data.alumni && data.alumni.id) linkedAlumniId = data.alumni.id;
           alertEl.className = 'alert visible';
-          alertEl.textContent = 'Graduate profile saved successfully.';
+          alertEl.textContent = 'Profile saved.';
         } catch (err) {
           alertEl.className = 'alert visible error';
           alertEl.textContent = err.message;
@@ -314,6 +323,7 @@
           company: document.getElementById('ajCompany').value.trim(),
           location: document.getElementById('ajLocation').value.trim(),
           type: document.getElementById('ajType').value,
+          description: document.getElementById('ajDescription').value.trim(),
           postedBy: user.name
         };
         try {
@@ -325,7 +335,7 @@
           const data = await res.json();
           if (!res.ok || !data.success) throw new Error(data.error || 'Could not post opportunity.');
           alertEl.className = 'alert visible';
-          alertEl.textContent = 'Opportunity "' + payload.title + '" published.';
+          alertEl.textContent = 'Job posted: ' + payload.title;
           e.target.reset();
           await loadAlumniData();
         } catch (err) {

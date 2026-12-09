@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Integrations &amp; Alumni Map — AlumniSphere</title>
-  <meta name="description" content="Explore AlumniSphere external integrations: Alumni World & Turkey Map, Gemini AI Mentor Matching, GitHub Portfolio, Google Calendar, Zoom Mentorship, Cloudinary Media, and Resend/Brevo Automation.">
+  <meta name="description" content="See where AlumniSphere graduates live and work, find mentors, and plan alumni events.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -193,6 +193,11 @@
     }
     .section-head p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
 
+    .two-col.single { grid-template-columns: 1fr; }
+    .guest-cta { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+    .guest-cta h2 { margin: 0 0 4px; }
+    .guest-cta p { margin: 0; color: var(--muted); }
+    .guest-cta-actions { display: flex; gap: 8px; flex-shrink: 0; }
     .two-col {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -299,6 +304,7 @@
     }
   </style>
   <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/site-chrome.css">
 </head>
 <body>
   <header class="navbar">
@@ -330,36 +336,32 @@
 
   <section class="page-header">
     <div class="container">
-      <h1>Integrations</h1>
-      <p>Status and test tools for LinkedIn, GitHub, email, calendar, the alumni map, file storage and AI features.</p>
+      <h1>Alumni map &amp; tools</h1>
+      <p>See where graduates live and work, and use tools that make it easier to connect.</p>
     </div>
   </section>
 
   <main class="container">
-    <!-- Live Status Matrix -->
-    <div id="statusStrip" class="status-strip">
-      <div class="status-pill"><strong>Loading integration status...</strong><small>Querying /api/integrations/status</small></div>
-    </div>
+
 
     <!-- 4. Konum ve Mezun Haritası -->
     <section class="hub-section" id="sec-map">
       <div class="section-head">
         <div>
-          <div class="kicker" style="margin-bottom:4px;"><span class="kicker-dot"></span><span>4. LOCATION &amp; ALUMNI MAP</span></div>
-          <h2>World &amp; Turkey Alumni Distribution Map</h2>
-          <p>Geocoded via Google Maps Platform / Mapbox API (with Turkey &amp; global hub fallback). Click a city to focus.</p>
+          <h2>Where our alumni are</h2>
+          <p>Select a city to see who lives there.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" id="focusTurkeyBtn" class="btn btn-outline btn-sm">Focus Turkey</button>
-          <button type="button" id="focusWorldBtn" class="btn btn-outline btn-sm">World View</button>
-          <button type="button" id="refreshMapBtn" class="btn btn-primary btn-sm">Refresh Map</button>
+          <button type="button" id="focusTurkeyBtn" class="btn btn-outline btn-sm">Türkiye</button>
+          <button type="button" id="focusWorldBtn" class="btn btn-outline btn-sm">World</button>
+          <button type="button" id="refreshMapBtn" class="btn btn-primary btn-sm">Refresh</button>
         </div>
       </div>
 
       <div class="two-col" style="grid-template-columns: minmax(0, 1.55fr) minmax(260px, 0.85fr);">
         <div id="alumniMap"></div>
         <div>
-          <div id="mapSummaryBar" style="font: 600 11.5px/1.4 var(--font-mono); color: var(--muted); margin-bottom: 10px;">
+          <div id="mapSummaryBar" style="font-size: 13px; color: var(--muted); margin-bottom: 10px;">
             Loading alumni coordinates...
           </div>
           <div id="cityList" class="city-list"></div>
@@ -368,64 +370,74 @@
     </section>
 
     <!-- 6. Akıllı Özellikler (Gemini AI) -->
-    <section class="hub-section" id="sec-ai">
+    <section class="hub-section guest-cta" data-roles="GUEST">
+      <div>
+        <h2>More tools for members</h2>
+        <p>Log in to get mentor suggestions, job summaries, and calendar and meeting links for alumni events.</p>
+      </div>
+      <div class="guest-cta-actions">
+        <a href="/login?next=/integrations" class="btn btn-outline">Log in</a>
+        <a href="/register" class="btn btn-primary">Sign up</a>
+      </div>
+    </section>
+
+    <section class="hub-section" id="sec-ai" data-roles="AUTH">
       <div class="section-head">
         <div>
-          <div class="kicker" style="margin-bottom:4px;"><span class="kicker-dot"></span><span>6. SMART FEATURES &middot; GEMINI AI</span></div>
-          <h2>AI Mentor Matching &amp; Job Posting Summarizer</h2>
-          <p>Powered by Google Gemini API (`GEMINI_API_KEY`) with instant deterministic scoring fallback.</p>
+          <h2>Career assistant</h2>
+          <p>Find the right mentor and get a quick read on any job post.</p>
         </div>
       </div>
 
       <div class="two-col">
         <!-- Mentor Matching -->
         <div class="subcard">
-          <h3>Automatic Student-Mentor Matching</h3>
-          <p class="subdesc">Enter a student's department, skills, and goals to rank the strongest alumni mentors.</p>
+          <h3>Find a mentor</h3>
+          <p class="subdesc">Tell us what you study and what you're aiming for; we'll suggest alumni who fit.</p>
           <form id="mentorMatchForm">
             <div class="form-group">
-              <label for="aiDept">Student Department</label>
-              <input type="text" id="aiDept" value="Computer Engineering" placeholder="e.g. Computer Engineering">
+              <label for="aiDept">Department</label>
+              <input type="text" id="aiDept" placeholder="e.g. Computer Engineering">
             </div>
             <div class="form-group">
-              <label for="aiSkills">Skills / Interests (comma separated)</label>
-              <input type="text" id="aiSkills" value="Cloud, Kubernetes, Go, Backend" placeholder="e.g. React, TypeScript, AI">
+              <label for="aiSkills">Skills and interests</label>
+              <input type="text" id="aiSkills" placeholder="e.g. React, data analysis, cloud">
             </div>
             <div class="form-group">
-              <label for="aiGoals">Career Goal</label>
-              <textarea id="aiGoals" placeholder="Describe target role or industry...">Want to work in distributed cloud infrastructure or European tech companies after graduation.</textarea>
+              <label for="aiGoals">Career goal</label>
+              <textarea id="aiGoals" placeholder="The role or industry you want to work in"></textarea>
             </div>
-            <button type="submit" id="mentorMatchBtn" class="btn btn-primary">Find Best Mentors</button>
+            <button type="submit" id="mentorMatchBtn" class="btn btn-primary">Suggest mentors</button>
           </form>
           <div id="mentorMatchOutput" class="output-box"></div>
         </div>
 
         <!-- Job Summarizer -->
         <div class="subcard">
-          <h3>Job Posting Summarizer &amp; Auto-Tagger</h3>
-          <p class="subdesc">Select an active AlumniSphere job or paste any description to extract summary, seniority, and tags.</p>
+          <h3>Summarize a job post</h3>
+          <p class="subdesc">Pick a listed job or paste a description to get a short summary, level and key skills.</p>
           <form id="jobSummaryForm">
             <div class="form-group">
-              <label for="aiJobSelect">Pick Existing Job (optional)</label>
+              <label for="aiJobSelect">Listed job (optional)</label>
               <select id="aiJobSelect">
                 <option value="">— Custom Job Description —</option>
               </select>
             </div>
             <div class="form-row">
               <div class="form-group">
-                <label for="aiJobTitle">Job Title</label>
-                <input type="text" id="aiJobTitle" value="Senior Backend Cloud Engineer">
+                <label for="aiJobTitle">Job title</label>
+                <input type="text" id="aiJobTitle" placeholder="Job title">
               </div>
               <div class="form-group">
                 <label for="aiJobCompany">Company</label>
-                <input type="text" id="aiJobCompany" value="Alumni Tech Labs">
+                <input type="text" id="aiJobCompany" placeholder="Company">
               </div>
             </div>
             <div class="form-group">
               <label for="aiJobDesc">Description</label>
-              <textarea id="aiJobDesc">We are hiring a Senior Backend Engineer experienced with Node.js, PostgreSQL, Docker, and Kubernetes to architect high-throughput distributed APIs. Remote-friendly across Europe and Turkey.</textarea>
+              <textarea id="aiJobDesc" placeholder="Paste the job description"></textarea>
             </div>
-            <button type="submit" id="jobSummaryBtn" class="btn btn-primary">Summarize &amp; Tag Job</button>
+            <button type="submit" id="jobSummaryBtn" class="btn btn-primary">Summarize</button>
           </form>
           <div id="jobSummaryOutput" class="output-box"></div>
         </div>
@@ -436,100 +448,87 @@
     <section class="hub-section" id="sec-identity">
       <div class="section-head">
         <div>
-          <div class="kicker" style="margin-bottom:4px;"><span class="kicker-dot"></span><span>1. PROFILE, CAREER &amp; IDENTITY</span></div>
-          <h2>GitHub Portfolio Sync &amp; LinkedIn OpenID Connect</h2>
-          <p>Fetch live open-source repositories, language stats, and verify one-click LinkedIn + Google sign-up.</p>
+          <h2>GitHub portfolio</h2>
+          <p>Look up a graduate's public projects and most-used languages.</p>
         </div>
       </div>
 
-      <div class="two-col">
+      <div class="two-col single">
         <div class="subcard">
-          <h3>GitHub REST API Profile &amp; Repos Explorer</h3>
-          <p class="subdesc">Works live right away — enter any graduate's GitHub username to fetch stats and top repos.</p>
-          <form id="githubForm" style="display:flex;gap:8px;align-items:flex-end;">
+                    <form id="githubForm" style="display:flex;gap:8px;align-items:flex-end;">
             <div class="form-group" style="flex:1;margin-bottom:0;">
-              <label for="githubUsername">GitHub Username</label>
-              <input type="text" id="githubUsername" value="erenkilic3" placeholder="e.g. erenkilic3 or torvalds">
+              <label for="githubUsername">GitHub username</label>
+              <input type="text" id="githubUsername" placeholder="username">
             </div>
-            <button type="submit" id="githubFetchBtn" class="btn btn-primary">Fetch GitHub</button>
+            <button type="submit" id="githubFetchBtn" class="btn btn-primary">Look up</button>
           </form>
           <div id="githubOutput" class="output-box"></div>
         </div>
 
-        <div class="subcard">
-          <h3>Social OAuth Providers (Google &amp; LinkedIn OIDC)</h3>
-          <p class="subdesc">One-click registration pulls verified name, email, and profile avatar directly into AlumniSphere.</p>
-          <div id="oauthSummary" style="font-size:12.5px;color:var(--ink-soft);margin-bottom:14px;">Checking OAuth status...</div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;">
-            <a href="/register" class="btn btn-primary btn-sm">Open Register Page &rarr;</a>
-            <a href="/login" class="btn btn-outline btn-sm">Open Login Page &rarr;</a>
-          </div>
-        </div>
       </div>
     </section>
 
     <!-- 3. Etkinlik ve Mentorluk Yönetimi -->
-    <section class="hub-section" id="sec-events">
+    <section class="hub-section" id="sec-events" data-roles="AUTH">
       <div class="section-head">
         <div>
-          <div class="kicker" style="margin-bottom:4px;"><span class="kicker-dot"></span><span>3. EVENTS &amp; MENTORSHIP</span></div>
-          <h2>Google Calendar Events &amp; Zoom Mentorship Rooms</h2>
-          <p>Add "Mezuniyet Buluşması" or "Kariyer Günü" to Google Calendar in one click, and generate Zoom mentorship links.</p>
+          <h2>Events and mentoring sessions</h2>
+          <p>Add alumni events to your calendar and set up online mentoring calls.</p>
         </div>
       </div>
 
       <div class="two-col">
         <!-- Google Calendar -->
         <div class="subcard">
-          <h3>Google Calendar Event Creator</h3>
-          <p class="subdesc">Generates a 1-click Google Calendar link, downloadable <code>.ics</code> file, and direct API sync if token is set.</p>
+          <h3>Add an event to your calendar</h3>
+          <p class="subdesc">Get a Google Calendar link or a file for any calendar app.</p>
           <div id="existingEventsList" style="margin-bottom:14px;"></div>
           <form id="calendarForm">
             <div class="form-group">
-              <label for="calTitle">Event Title</label>
-              <input type="text" id="calTitle" value="Mezuniyet Buluşması &amp; Kariyer Günü">
+              <label for="calTitle">Event</label>
+              <input type="text" id="calTitle" required placeholder="e.g. Alumni meetup">
             </div>
             <div class="form-row">
               <div class="form-group">
-                <label for="calStart">Start Date &amp; Time</label>
-                <input type="datetime-local" id="calStart" value="2026-06-20T18:00">
+                <label for="calStart">Starts</label>
+                <input type="datetime-local" id="calStart" required>
               </div>
               <div class="form-group">
                 <label for="calLocation">Location</label>
-                <input type="text" id="calLocation" value="Kampüs Konferans Salonu">
+                <input type="text" id="calLocation" placeholder="Where it takes place">
               </div>
             </div>
-            <button type="submit" id="calSubmitBtn" class="btn btn-primary">Create Calendar Event</button>
+            <button type="submit" id="calSubmitBtn" class="btn btn-primary">Create event</button>
           </form>
           <div id="calendarOutput" class="output-box"></div>
         </div>
 
         <!-- Zoom Mentorship -->
         <div class="subcard">
-          <h3>Zoom Mentorship Meeting Generator</h3>
-          <p class="subdesc">Auto-generates an online meeting room when a student-mentor session is approved.</p>
+          <h3>Schedule a mentoring call</h3>
+          <p class="subdesc">Create a Zoom link for a session between a student and a mentor.</p>
           <form id="zoomForm">
             <div class="form-row">
               <div class="form-group">
-                <label for="zoomMentor">Alumni Mentor</label>
-                <input type="text" id="zoomMentor" value="Hakan Tosun (Google)">
+                <label for="zoomMentor">Mentor</label>
+                <input type="text" id="zoomMentor" required placeholder="Mentor's name">
               </div>
               <div class="form-group">
-                <label for="zoomStudent">Student Name</label>
-                <input type="text" id="zoomStudent" value="Eren Kılıç">
+                <label for="zoomStudent">Student</label>
+                <input type="text" id="zoomStudent" required placeholder="Student's name">
               </div>
             </div>
             <div class="form-row">
               <div class="form-group">
-                <label for="zoomTopic">Session Topic</label>
-                <input type="text" id="zoomTopic" value="Cloud Engineering Career Mentorship">
+                <label for="zoomTopic">Topic</label>
+                <input type="text" id="zoomTopic" placeholder="What you'll talk about">
               </div>
               <div class="form-group">
-                <label for="zoomDuration">Duration (min)</label>
+                <label for="zoomDuration">Minutes</label>
                 <input type="number" id="zoomDuration" value="45" min="15" max="180">
               </div>
             </div>
-            <button type="submit" id="zoomSubmitBtn" class="btn btn-primary">Generate Zoom Link</button>
+            <button type="submit" id="zoomSubmitBtn" class="btn btn-primary">Create link</button>
           </form>
           <div id="zoomOutput" class="output-box"></div>
         </div>
@@ -537,20 +536,19 @@
     </section>
 
     <!-- 5. Medya (Cloudinary) & 2. Bildirim Otomasyonu (Resend / Brevo) -->
-    <section class="hub-section" id="sec-media-mail">
+    <section class="hub-section" id="sec-media-mail" data-roles="ADMIN">
       <div class="section-head">
         <div>
-          <div class="kicker" style="margin-bottom:4px;"><span class="kicker-dot"></span><span>2 &amp; 5. CLOUDINARY MEDIA &amp; RESEND / BREVO AUTOMATION</span></div>
-          <h2>Cloud Asset Storage &amp; Multi-Provider Email Dispatch</h2>
-          <p>Upload profile photos or CV PDFs to Cloudinary, and dispatch automated notifications through Resend, Brevo, or Mailtrap.</p>
+          <h2>Files and notifications</h2>
+          <p>Admin tools for uploading files and sending templated notifications.</p>
         </div>
       </div>
 
       <div class="two-col">
         <!-- Cloudinary -->
         <div class="subcard">
-          <h3>Cloudinary Uploader (Avatar / Album / CV PDF)</h3>
-          <p class="subdesc">Select a local image or PDF (or leave empty to test with a sample avatar) to upload with signed SHA-1 auth.</p>
+          <h3>Upload a file</h3>
+          <p class="subdesc">Upload a profile photo or a CV (image or PDF).</p>
           <form id="cloudinaryForm">
             <div class="form-row">
               <div class="form-group">
@@ -567,8 +565,8 @@
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="submit" id="cldUploadBtn" class="btn btn-primary">Upload to Cloudinary</button>
-              <button type="button" id="cldSignBtn" class="btn btn-outline">Inspect Upload Signature</button>
+              <button type="submit" id="cldUploadBtn" class="btn btn-primary">Upload</button>
+              <button type="button" id="cldSignBtn" class="btn btn-outline">Check signature</button>
             </div>
           </form>
           <div id="cloudinaryOutput" class="output-box"></div>
@@ -576,7 +574,7 @@
 
         <!-- Resend / Brevo / Mailtrap -->
         <div class="subcard">
-          <h3>Resend / Brevo / Mailtrap Notification Automation</h3>
+          <h3>Send a notification</h3>
           <p class="subdesc">Trigger templated alumni reunion invitations, job alerts, or verification emails.</p>
           <form id="notifyMailForm">
             <div class="form-row">
@@ -600,11 +598,11 @@
             <div class="form-row">
               <div class="form-group">
                 <label for="notifTo">Recipient Email</label>
-                <input type="email" id="notifTo" value="eren@alumni.edu" required>
+                <input type="email" id="notifTo" placeholder="name@example.com" required>
               </div>
               <div class="form-group">
                 <label for="notifName">Recipient Name</label>
-                <input type="text" id="notifName" value="Eren Kılıç">
+                <input type="text" id="notifName" placeholder="Optional">
               </div>
             </div>
             <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin-bottom:12px;">
@@ -648,55 +646,12 @@
       });
 
       function esc(v) {
-        const d = document.createElement('div');
-        d.textContent = v == null ? '' : String(v);
-        return d.innerHTML;
+        return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
       }
 
       function showBox(el, html, isError) {
         el.className = 'output-box visible' + (isError ? ' error' : '');
         el.innerHTML = html;
-      }
-
-      // 1. Load Status Strip
-      async function loadStatus() {
-        const strip = document.getElementById('statusStrip');
-        const oauthSummary = document.getElementById('oauthSummary');
-        try {
-          const res = await fetch(API_BASE + '/api/integrations/status');
-          const data = await res.json();
-          const c = data.categories || {};
-
-          const cards = [
-            { name: 'Google OAuth', live: c.identityAndCareer?.googleAuth?.enabled, sub: 'GOOGLE_CLIENT_ID' },
-            { name: 'LinkedIn OIDC', live: c.identityAndCareer?.linkedinOidc?.enabled, sub: 'LINKEDIN_CLIENT_ID' },
-            { name: 'GitHub REST', live: true, sub: c.identityAndCareer?.githubRest?.rateLimitTier || 'Public API' },
-            { name: 'Resend / Brevo', live: c.emailAutomation?.providers?.resend?.configured || c.emailAutomation?.providers?.brevo?.configured, sub: 'Mailtrap: ' + (c.emailAutomation?.providers?.mailtrap?.configured ? 'LIVE' : 'SIM') },
-            { name: 'G-Calendar & Zoom', live: c.eventsAndMentorship?.zoom?.configured, sub: '1-click GCal always active' },
-            { name: 'Maps / Mapbox', live: c.locationAndMap?.googleMapsConfigured || c.locationAndMap?.mapboxConfigured, sub: c.locationAndMap?.provider || 'Leaflet + Cities' },
-            { name: 'Cloudinary', live: c.mediaAndFiles?.configured, sub: c.mediaAndFiles?.cloudName || 'Signed upload ready' },
-            { name: 'Gemini AI', live: c.aiSmartFeatures?.configured, sub: c.aiSmartFeatures?.model || 'gemini-2.5-flash' }
-          ];
-
-          strip.innerHTML = cards.map(function (card) {
-            return (
-              '<div class="status-pill">' +
-                '<div class="status-pill-top">' +
-                  '<strong>' + esc(card.name) + '</strong>' +
-                  '<span class="badge ' + (card.live ? 'badge-live' : 'badge-fallback') + '">' + (card.live ? 'LIVE' : 'READY') + '</span>' +
-                '</div>' +
-                '<small>' + esc(card.sub) + '</small>' +
-              '</div>'
-            );
-          }).join('');
-
-          oauthSummary.innerHTML =
-            '<strong>Google Identity Services:</strong> ' + (c.identityAndCareer?.googleAuth?.enabled ? 'Configured & Live' : 'Set GOOGLE_CLIENT_ID in .env') + '<br>' +
-            '<strong>LinkedIn OpenID Connect:</strong> ' + (c.identityAndCareer?.linkedinOidc?.enabled ? 'Configured & Live' : 'Set LINKEDIN_CLIENT_ID & LINKEDIN_CLIENT_SECRET in .env') + '<br>' +
-            '<strong>Callback URI:</strong> <code>' + esc(c.identityAndCareer?.linkedinOidc?.redirectUri || '') + '</code>';
-        } catch (err) {
-          strip.innerHTML = '<div class="status-pill"><strong>Backend offline</strong><small>Start API on port 5001</small></div>';
-        }
       }
 
       // 2. Interactive Alumni Map (Leaflet)
@@ -721,7 +676,7 @@
           if (!res.ok || !data.success) throw new Error(data.error || 'Failed to load map data');
 
           summaryEl.textContent =
-            data.totalAlumniMapped + ' ALUMNI MAPPED ACROSS ' + data.totalCities + ' CITIES • ENGINE: ' + (data.config?.provider || 'Geocoder');
+            data.totalAlumniMapped + (data.totalAlumniMapped === 1 ? ' graduate in ' : ' graduates in ') + data.totalCities + (data.totalCities === 1 ? ' city' : ' cities');
 
           if (markerLayer) markerLayer.clearLayers();
 
@@ -742,7 +697,7 @@
 
               marker.bindPopup(
                 '<div style="font-family:Inter,sans-serif;font-size:12px;">' +
-                  '<strong>' + esc(c.label) + '</strong> (' + c.count + ' alumni)<br>' +
+                  '<strong>' + esc(c.label) + '</strong> (' + c.count + (c.count === 1 ? ' graduate' : ' graduates') + ')<br>' +
                   '<ul style="margin:6px 0 0;padding-left:16px;">' + membersHtml + '</ul>' +
                 '</div>'
               );
@@ -754,7 +709,7 @@
               '<div class="city-card" data-lat="' + c.lat + '" data-lng="' + c.lng + '">' +
                 '<div class="city-card-top">' +
                   '<strong>' + esc(c.label) + '</strong>' +
-                  '<span class="badge badge-live">' + c.count + ' ALUMNI</span>' +
+                  '<span class="soft-tag">' + c.count + (c.count === 1 ? ' graduate' : ' graduates') + '</span>' +
                 '</div>' +
                 '<div style="font-size:11.5px;color:var(--muted);margin-top:4px;">' +
                   'Mentors: ' + c.mentorCount + ' &middot; Companies: ' + esc((c.companies || []).join(', ')) +
@@ -850,7 +805,7 @@
           if (!res.ok || !data.success) throw new Error(data.error || 'Mentor matching failed');
 
           const html =
-            '<div style="font-family:var(--font-mono);font-size:11px;color:var(--muted);">ENGINE: ' + esc(data.engine) + '</div>' +
+            
             (data.matches || []).map(function (m) {
               return (
                 '<div class="mentor-card">' +
@@ -924,7 +879,7 @@
           const tags = (r.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('');
           showBox(out,
             '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">' +
-              '<span style="font-family:var(--font-mono);font-size:11px;color:var(--muted);">ENGINE: ' + esc(data.engine) + '</span>' +
+              
               '<span class="badge badge-live">' + esc(r.seniority || 'Mid-Level') + '</span>' +
             '</div>' +
             '<p style="margin:0 0 8px;">' + esc(r.summary) + '</p>' +
@@ -943,6 +898,10 @@
       // 6. Google Calendar & Zoom
       async function loadExistingEvents() {
         const el = document.getElementById('existingEventsList');
+        if (!localStorage.getItem('alumni_auth_token')) {
+          el.innerHTML = '';
+          return;
+        }
         try {
           const res = await fetch(API_BASE + '/api/integrations/calendar/events');
           const data = await res.json();
@@ -1116,7 +1075,6 @@
 
       // Initialize
       initMap();
-      loadStatus();
       loadAlumniMap();
       loadJobOptions();
       loadExistingEvents();

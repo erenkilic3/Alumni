@@ -18,6 +18,25 @@ let activeTab = 'directory';
 // ==========================================================================
 // Theme Management (Dark / Light Mode)
 // ==========================================================================
+// Everything rendered from API data goes through h() so user-supplied text can't inject markup.
+function h(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function safeUrl(url) {
+  return /^https?:\/\//i.test(String(url || '').trim()) ? String(url).trim() : '#';
+}
+
+// The API used to fill every profile with the same stock photo; show initials instead of it.
+const PLACEHOLDER_AVATAR = /images\.unsplash\.com\/photo-1535713875002/;
+function realAvatar(url) {
+  return typeof url === 'string' && /^https?:\/\//.test(url) && !PLACEHOLDER_AVATAR.test(url);
+}
+function escapeAttr(value) {
+  return String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
+
 function initTheme() {
   const savedTheme = localStorage.getItem('alumni_theme') || 'light';
   applyTheme(savedTheme);
@@ -142,14 +161,14 @@ function updateJobDropdowns() {
 
   if (appJobFilter) {
     const currentVal = appJobFilter.value;
-    appJobFilter.innerHTML = '<option value="All">All Jobs</option>' +
-      jobsData.map(j => `<option value="${j.id}">${j.title} (${j.company})</option>`).join('');
+    appJobFilter.innerHTML = '<option value="All">All jobs</option>' +
+      jobsData.map(j => `<option value="${h(j.id)}">${h(j.title)} (${h(j.company)})</option>`).join('');
     if (currentVal) appJobFilter.value = currentVal;
   }
 
   if (appFormJobSelect) {
     appFormJobSelect.innerHTML = jobsData.map(j =>
-      `<option value="${j.id}">${j.title} — ${j.company} [${j.type}]</option>`
+      `<option value="${h(j.id)}">${h(j.title)} — ${h(j.company)} [${h(j.type)}]</option>`
     ).join('');
   }
 }
@@ -196,30 +215,30 @@ function renderJobs() {
     const statusClass = (job.status || 'ACTIVE').toUpperCase() === 'ACTIVE' ? 'status-active' : 'status-closed';
 
     return `
-      <article class="job-card" data-job-id="${job.id}">
+      <article class="job-card" data-job-id="${h(job.id)}">
         <div class="job-card-header">
           <div class="job-title-group">
-            <h3>${job.title}</h3>
-            <div class="job-company-badge">${job.company} · ${job.location || 'Remote'}</div>
+            <h3>${h(job.title)}</h3>
+            <div class="job-company-badge">${h(job.company)} · ${h(job.location || 'Remote')}</div>
           </div>
           <div class="job-badges">
-            <span class="type-pill">${job.type || 'Full-Time'}</span>
+            <span class="type-pill">${h(job.type || 'Full-Time')}</span>
             <span class="status-pill-badge ${statusClass}">${statusClass === 'status-active' ? 'Open' : 'Closed'}</span>
           </div>
         </div>
 
         ${(job.salaryRange || job.deadline || job.contactEmail) ? `
         <div class="job-meta-grid">
-          ${job.salaryRange ? `<span class="job-meta-item">${job.salaryRange}</span>` : ''}
-          ${job.deadline ? `<span class="job-meta-item">Apply by ${job.deadline}</span>` : ''}
-          ${job.contactEmail ? `<span class="job-meta-item">${job.contactEmail}</span>` : ''}
+          ${job.salaryRange ? `<span class="job-meta-item">${h(job.salaryRange)}</span>` : ''}
+          ${job.deadline ? `<span class="job-meta-item">Apply by ${h(job.deadline)}</span>` : ''}
+          ${job.contactEmail ? `<span class="job-meta-item">${h(job.contactEmail)}</span>` : ''}
         </div>` : '<div style="height:12px"></div>'}
 
-        ${job.description ? `<p class="job-description">${job.description}</p>` : ''}
+        ${job.description ? `<p class="job-description">${h(job.description)}</p>` : ''}
 
         ${reqs.length ? `
           <div class="job-requirements-list">
-            ${reqs.map(r => `<span class="req-tag">${r}</span>`).join('')}
+            ${reqs.map(r => `<span class="req-tag">${h(r)}</span>`).join('')}
           </div>
         ` : ''}
 
@@ -228,8 +247,8 @@ function renderJobs() {
             Posted by <strong>${job.postedBy || 'AlumniSphere'}</strong>
           </div>
           <div class="job-card-actions">
-            <button class="btn btn-outline btn-sm" onclick="window.openJobAppsModal('${job.id}')">Applicants</button>
-            <button class="btn btn-primary btn-sm" onclick="window.openApplyModal('${job.id}')">Apply</button>
+            <button class="btn btn-outline btn-sm" onclick="window.openJobAppsModal(${h(JSON.stringify(String(job.id)))})">Applicants</button>
+            <button class="btn btn-primary btn-sm" onclick="window.openApplyModal(${h(JSON.stringify(String(job.id)))})">Apply</button>
           </div>
         </div>
       </article>
@@ -241,6 +260,10 @@ function renderJobs() {
 // Applications Hub Engine
 // --------------------------------------------------------------------------
 async function loadApplications() {
+  if (!getCurrentUser()) {
+    applicationsData = [];
+    return;
+  }
   try {
     const res = await fetch(`${API_BASE_URL}/applications`);
     if (res.ok) {
@@ -295,42 +318,42 @@ function renderApplications() {
 
   list.innerHTML = filtered.map(app => {
     const job = jobsData.find(j => String(j.id) === String(app.jobId));
-    const jobTitle = job ? `${job.title} (${job.company})` : `Job #${app.jobId}`;
+    const jobTitle = job ? `${h(job.title)} (${h(job.company)})` : `Job #${app.jobId}`;
     const statusKey = (app.status || 'PENDING').toLowerCase();
 
     return `
-      <article class="application-card" data-app-id="${app.id}">
+      <article class="application-card" data-app-id="${h(app.id)}">
         <div class="app-card-header">
           <div class="applicant-info">
-            <h4>${app.applicantName}</h4>
+            <h4>${h(app.applicantName)}</h4>
             <div class="applicant-email">
-              ${app.applicantEmail}
+              ${h(app.applicantEmail)}
             </div>
           </div>
           <div class="application-meta">
-            <span class="app-target-job">${jobTitle}</span>
-            <span class="app-status-badge status-badge-${statusKey}">${formatStatus(app.status)}</span>
+            <span class="app-target-job">${h(jobTitle)}</span>
+            <span class="app-status-badge status-badge-${h(statusKey)}">${formatStatus(app.status)}</span>
           </div>
         </div>
 
         ${app.coverLetter ? `
-          <div class="app-cover-letter">${app.coverLetter}</div>
+          <div class="app-cover-letter">${h(app.coverLetter)}</div>
         ` : ''}
 
         <div class="app-card-footer">
           <div class="app-links">
             ${app.resumeUrl ? `
-              <a href="${app.resumeUrl}" target="_blank" rel="noopener noreferrer" class="resume-btn-link">Resume</a>
+              <a href="${h(safeUrl(app.resumeUrl))}" target="_blank" rel="noopener noreferrer" class="resume-btn-link">Resume</a>
             ` : '<span class="no-resume">No resume</span>'}
             <span class="app-submitted">Submitted ${new Date(app.createdAt).toLocaleDateString()}</span>
           </div>
 
           <div class="app-action-buttons">
-            <button class="btn-tag" onclick="window.updateAppStatus('${app.id}', 'REVIEWING')">Reviewing</button>
-            <button class="btn-tag" onclick="window.updateAppStatus('${app.id}', 'SHORTLISTED')">Shortlist</button>
-            <button class="btn-tag btn-tag-accept" onclick="window.updateAppStatus('${app.id}', 'ACCEPTED')">Accept</button>
-            <button class="btn-tag btn-tag-reject" onclick="window.updateAppStatus('${app.id}', 'REJECTED')">Reject</button>
-            <button class="btn-tag btn-tag-danger" onclick="window.deleteApp('${app.id}')">Delete</button>
+            <button class="btn-tag" onclick="window.updateAppStatus(${h(JSON.stringify(String(app.id)))}, 'REVIEWING')">Reviewing</button>
+            <button class="btn-tag" onclick="window.updateAppStatus(${h(JSON.stringify(String(app.id)))}, 'SHORTLISTED')">Shortlist</button>
+            <button class="btn-tag btn-tag-accept" onclick="window.updateAppStatus(${h(JSON.stringify(String(app.id)))}, 'ACCEPTED')">Accept</button>
+            <button class="btn-tag btn-tag-reject" onclick="window.updateAppStatus(${h(JSON.stringify(String(app.id)))}, 'REJECTED')">Reject</button>
+            <button class="btn-tag btn-tag-danger" onclick="window.deleteApp(${h(JSON.stringify(String(app.id)))})">Delete</button>
           </div>
         </div>
       </article>
@@ -375,8 +398,8 @@ window.openApplyModal = function(jobId = null) {
     targetInput.value = jobId;
     if (jobSelect) jobSelect.value = jobId;
     if (job) {
-      title.textContent = `Apply: ${job.title}`;
-      subtitle.textContent = `${job.company} · ${job.location || 'Remote'}`;
+      title.textContent = `Apply: ${h(job.title)}`;
+      subtitle.textContent = `${h(job.company)} · ${h(job.location || 'Remote')}`;
     }
   } else {
     targetInput.value = '';
@@ -394,7 +417,7 @@ window.openJobAppsModal = async function(jobId) {
   const container = document.getElementById('jobSpecificAppsList');
 
   const job = jobsData.find(j => String(j.id) === String(jobId));
-  const jobName = job ? `${job.title} (${job.company})` : `Job #${jobId}`;
+  const jobName = job ? `${h(job.title)} (${h(job.company)})` : `Job #${jobId}`;
   title.textContent = `Applicants — ${jobName}`;
 
   container.innerHTML = '<div class="loading-state" role="status">Loading…</div>';
@@ -426,29 +449,29 @@ window.openJobAppsModal = async function(jobId) {
       <div class="candidate-item-card">
         <div class="candidate-header">
           <div>
-            <h4>${app.applicantName}</h4>
-            <div class="candidate-email">${app.applicantEmail}</div>
+            <h4>${h(app.applicantName)}</h4>
+            <div class="candidate-email">${h(app.applicantEmail)}</div>
           </div>
-          <span class="app-status-badge status-badge-${(app.status || 'PENDING').toLowerCase()}">${formatStatus(app.status)}</span>
+          <span class="app-status-badge status-badge-${h((app.status || 'PENDING').toLowerCase())}">${formatStatus(app.status)}</span>
         </div>
 
         ${app.coverLetter ? `
-          <div class="app-cover-letter">${app.coverLetter}</div>
+          <div class="app-cover-letter">${h(app.coverLetter)}</div>
         ` : ''}
 
         <div class="candidate-footer">
-          ${app.resumeUrl ? `<a href="${app.resumeUrl}" target="_blank" rel="noopener noreferrer" class="resume-btn-link">Resume</a>` : '<span class="no-resume">No resume</span>'}
+          ${app.resumeUrl ? `<a href="${h(safeUrl(app.resumeUrl))}" target="_blank" rel="noopener noreferrer" class="resume-btn-link">Resume</a>` : '<span class="no-resume">No resume</span>'}
           <div class="app-action-buttons">
-            <button class="btn-tag" onclick="window.updateAppStatus('${app.id}', 'REVIEWING')">Review</button>
-            <button class="btn-tag" onclick="window.updateAppStatus('${app.id}', 'SHORTLISTED')">Shortlist</button>
-            <button class="btn-tag btn-tag-accept" onclick="window.updateAppStatus('${app.id}', 'ACCEPTED')">Accept</button>
-            <button class="btn-tag btn-tag-reject" onclick="window.updateAppStatus('${app.id}', 'REJECTED')">Reject</button>
+            <button class="btn-tag" onclick="window.updateAppStatus(${h(JSON.stringify(String(app.id)))}, 'REVIEWING')">Review</button>
+            <button class="btn-tag" onclick="window.updateAppStatus(${h(JSON.stringify(String(app.id)))}, 'SHORTLISTED')">Shortlist</button>
+            <button class="btn-tag btn-tag-accept" onclick="window.updateAppStatus(${h(JSON.stringify(String(app.id)))}, 'ACCEPTED')">Accept</button>
+            <button class="btn-tag btn-tag-reject" onclick="window.updateAppStatus(${h(JSON.stringify(String(app.id)))}, 'REJECTED')">Reject</button>
           </div>
         </div>
       </div>
     `).join('');
   } catch (err) {
-    container.innerHTML = `<div class="request-error" role="alert">Couldn't load applications. ${err.message}</div>`;
+    container.innerHTML = `<div class="request-error" role="alert">Couldn't load applications. ${h(err.message)}</div>`;
   }
 };
 
@@ -536,34 +559,34 @@ function renderAlumni() {
   grid.innerHTML = filtered.map(item => `
     <article class="alumni-card" role="listitem">
       <div class="card-top">
-        <div class="avatar-wrapper" data-initials="${getInitials(item.name)}">
-          ${item.avatar ? `<img class="alumni-avatar" src="${item.avatar}" alt="" loading="lazy">` : ''}
+        <div class="avatar-wrapper" data-initials="${h(getInitials(item.name))}">
+          ${realAvatar(item.avatar) ? `<img class="alumni-avatar" src="${escapeAttr(item.avatar)}" alt="" loading="lazy">` : ''}
         </div>
         <div class="card-info">
-          <h3 class="alumni-name">${item.name}</h3>
-          <div class="alumni-role">${[item.role, item.company].filter(Boolean).join(' at ')}</div>
+          <h3 class="alumni-name">${h(item.name)}</h3>
+          <div class="alumni-role">${h([item.role, item.company].filter(Boolean).join(' at '))}</div>
         </div>
       </div>
 
       <div class="alumni-meta">
-        <span>${item.department} · ${item.graduationYear}</span>
+        <span>${h(item.department)} · ${h(item.graduationYear)}</span>
         <span>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
-          ${item.location || 'Remote'}
+          ${h(item.location || 'Remote')}
         </span>
       </div>
 
-      ${item.bio ? `<p class="alumni-bio">${item.bio}</p>` : ''}
+      ${item.bio && item.bio !== 'New alumni profile.' ? `<p class="alumni-bio">${h(item.bio)}</p>` : ''}
 
       ${(item.skills || []).length ? `
       <div class="skills-list">
-        ${item.skills.slice(0, 4).map(skill => `<span class="skill-tag">${skill}</span>`).join('')}
+        ${item.skills.slice(0, 4).map(skill => `<span class="skill-tag">${h(skill)}</span>`).join('')}
         ${item.skills.length > 4 ? `<span class="skill-tag">+${item.skills.length - 4}</span>` : ''}
       </div>` : ''}
 
       <div class="card-footer">
         ${item.isMentor ? '<span class="mentor-status">Open to mentoring</span>' : '<span class="mentor-status mentor-status-muted">Alumni</span>'}
-        <button class="btn btn-secondary btn-sm" onclick="connectWithAlumni('${item.name}')">${item.isMentor ? 'Ask for advice' : 'Connect'}</button>
+        <button class="btn btn-secondary btn-sm" onclick="connectWithAlumni(${h(JSON.stringify(String(item.name)))})">${item.isMentor ? 'Ask for advice' : 'Connect'}</button>
       </div>
     </article>
   `).join('');
@@ -617,7 +640,7 @@ function renderMentorSpotlight() {
   avatar.classList.remove('image-unavailable');
   avatar.parentElement.dataset.initials = getInitials(mentor.name);
   avatar.onerror = () => avatar.classList.add('image-unavailable');
-  if (mentor.avatar) avatar.src = mentor.avatar; else { avatar.removeAttribute('src'); avatar.classList.add('image-unavailable'); }
+  if (realAvatar(mentor.avatar)) avatar.src = mentor.avatar; else { avatar.removeAttribute('src'); avatar.classList.add('image-unavailable'); }
   avatar.alt = '';
   name.textContent = mentor.name;
   role.textContent = `${mentor.role} at ${mentor.company}`;
@@ -727,8 +750,20 @@ function setupEventListeners() {
 
       if (btn.dataset.tab === 'jobs') loadJobs();
       if (btn.dataset.tab === 'applications') loadApplications();
+
+      const hash = btn.dataset.tab === 'directory' ? '' : '#' + btn.dataset.tab;
+      if (window.location.hash !== hash) history.replaceState(null, '', window.location.pathname + hash);
     });
   });
+
+  // Deep links such as /#jobs open the matching tab.
+  const openTabFromHash = () => {
+    const name = window.location.hash.replace('#', '');
+    const btn = name && document.querySelector(`.tab-btn[data-tab="${CSS.escape(name)}"]`);
+    if (btn && !btn.hidden && btn.style.display !== 'none') btn.click();
+  };
+  window.addEventListener('hashchange', openTabFromHash);
+  openTabFromHash();
 
   // Alumni Modal Handlers
   const modal = document.getElementById('addModalOverlay');

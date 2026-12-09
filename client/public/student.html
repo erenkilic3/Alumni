@@ -94,6 +94,7 @@
     @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .container, .nav-container { width: calc(100% - 36px); } .primary-nav { display: none; } }
   </style>
   <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/site-chrome.css">
 </head>
 <body>
   <header class="navbar">
@@ -116,53 +117,54 @@
 
   <section class="page-header">
     <div class="container">
-      <h1 id="studentTitle">Student portal</h1>
+      <h1 id="studentTitle">Dashboard</h1>
+      <p>Track your applications and find alumni who can help.</p>
     </div>
   </section>
 
   <main class="container">
     <div id="studentGuestGate" class="panel" style="display:none;margin-top:36px;max-width:600px;">
-      <h2>Sign in with a Student account</h2>
-      <p class="muted" style="margin-bottom:18px;">Log in as a student (e.g. Burak Demir or Fatma Kaya) to track your applications and connect with alumni mentors.</p>
-      <a href="/login" class="btn btn-primary">Go to Login &rarr;</a>
+      <h2>Log in to see your dashboard</h2>
+      <p class="muted" style="margin-bottom:18px;">Your applications and mentor suggestions appear here once you log in.</p>
+      <a href="/login?next=/student" class="btn btn-primary">Log in</a>
     </div>
 
     <div id="studentContent" class="layout" style="display:none;">
       <div>
         <section class="panel">
-          <h2>My Submitted Applications</h2>
+          <h2>My applications</h2>
           <div id="studentAlert" class="alert" role="alert"></div>
-          <div id="myApplicationsList"><div class="muted">Loading your applications...</div></div>
+          <div id="myApplicationsList"><div class="muted">Loading…</div></div>
         </section>
 
         <section class="panel">
-          <h2>Quick Apply to an Open Role</h2>
+          <h2>Apply to a job</h2>
           <form id="studentApplyForm">
             <div class="form-group">
-              <label for="stJobSelect">Select Opportunity *</label>
+              <label for="stJobSelect">Job</label>
               <select id="stJobSelect" required></select>
             </div>
             <div class="form-group">
-              <label for="stResume">Resume / Portfolio URL</label>
-              <input id="stResume" type="url" placeholder="https://storage.alumni.edu/resumes/cv.pdf">
+              <label for="stResume">Resume or portfolio link</label>
+              <input id="stResume" type="url" placeholder="https://">
             </div>
             <div class="form-group">
-              <label for="stCover">Cover Note</label>
-              <textarea id="stCover" rows="3" placeholder="Briefly share why you are interested in this role..."></textarea>
+              <label for="stCover">Cover note</label>
+              <textarea id="stCover" rows="3" placeholder="Why are you interested in this role?"></textarea>
             </div>
-            <button type="submit" class="btn btn-primary">Submit Application</button>
+            <button type="submit" class="btn btn-primary">Submit application</button>
           </form>
         </section>
       </div>
 
       <aside>
         <section class="panel">
-          <h2>Available Alumni Mentors</h2>
-          <div id="mentorsList"><div class="muted">Loading mentors...</div></div>
+          <h2>Mentors</h2>
+          <div id="mentorsList"><div class="muted">Loading…</div></div>
         </section>
         <section class="panel">
-          <h2>Campus Bulletins</h2>
-          <div id="studentAnnList"><div class="muted">Loading bulletins...</div></div>
+          <h2>Announcements</h2>
+          <div id="studentAnnList"><div class="muted">Loading…</div></div>
         </section>
       </aside>
     </div>
@@ -181,15 +183,18 @@
       const user = window.AlumniNav ? window.AlumniNav.getCurrentUser() : null;
       const token = localStorage.getItem('alumni_auth_token');
       const alertEl = document.getElementById('studentAlert');
-      function esc(v) { const d = document.createElement('div'); d.textContent = v == null ? '' : String(v); return d.innerHTML; }
+      let jobTitles = {};
+      function statusLabel(s) { const v = String(s || 'PENDING').toLowerCase(); return v.charAt(0).toUpperCase() + v.slice(1); }
+      function titleCase(s) { const v = String(s).toLowerCase(); return v.charAt(0).toUpperCase() + v.slice(1); }
+      function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 
       if (!user || !user.id) {
-        document.getElementById('studentGuestGate').style.display = 'block';
+        window.location.replace('/login?next=/student');
         return;
       }
 
       document.getElementById('studentContent').style.display = 'grid';
-      document.getElementById('studentTitle').textContent = 'Welcome, ' + user.name;
+      document.getElementById('studentTitle').textContent = 'Welcome back, ' + String(user.name || '').split(' ')[0];
 
       async function loadData() {
         const headers = token ? { Authorization: 'Bearer ' + token } : {};
@@ -201,36 +206,40 @@
         ]);
 
         const apps = appsData.applications || [];
+        const allJobs = jobsData.jobs || [];
+        jobTitles = {};
+        allJobs.forEach(j => { jobTitles[j.id] = j.title + ' · ' + j.company; });
         const appsEl = document.getElementById('myApplicationsList');
         appsEl.innerHTML = apps.length
           ? apps.map(a => `
             <div class="row">
-              <div><strong>Job: ${esc(a.jobId)}</strong><div class="muted">${esc(a.coverLetter || 'No cover note')}</div></div>
+              <div><strong>${esc(jobTitles[a.jobId] || 'Job no longer listed')}</strong><div class="muted">Applied ${esc(new Date(a.createdAt).toLocaleDateString())}</div></div>
               <div style="display:flex;align-items:center;gap:10px;">
-                <span class="mono">${esc(a.status)}</span>
-                <button type="button" class="btn btn-danger btn-sm" onclick="window.__withdrawApp('${esc(a.id)}')">Withdraw</button>
+                <span class="status-pill status-${esc(String(a.status).toLowerCase())}">${esc(statusLabel(a.status))}</span>
+                <button type="button" class="btn btn-outline btn-sm" onclick="window.__withdrawApp(${esc(JSON.stringify(String(a.id)))})">Withdraw</button>
               </div>
             </div>`).join('')
-          : '<div class="muted">You have not submitted any applications yet.</div>';
+          : '<div class="empty-note">You haven\'t applied to any jobs yet.</div>';
 
         const jobs = (jobsData.jobs || []).filter(j => (j.status || 'ACTIVE') === 'ACTIVE');
         const jobSelect = document.getElementById('stJobSelect');
         jobSelect.innerHTML = jobs.length
           ? jobs.map(j => `<option value="${esc(j.id)}">${esc(j.title)} — ${esc(j.company)}</option>`).join('')
-          : '<option value="">No active jobs available</option>';
+          : '<option value="">No open jobs right now</option>';
 
         const mentors = mentorsData.alumni || [];
         document.getElementById('mentorsList').innerHTML = mentors.length
-          ? mentors.slice(0, 5).map(m => `<div class="row"><div><strong>${esc(m.name)}</strong><div class="muted">${esc(m.role)} at ${esc(m.company)}</div></div><span class="mono">Class ${esc(m.graduationYear)}</span></div>`).join('')
-          : '<div class="muted">No mentors available right now.</div>';
+          ? mentors.slice(0, 5).map(m => `<div class="row"><div><strong>${esc(m.name)}</strong><div class="muted">${esc(m.role)} at ${esc(m.company)}</div></div><span class="soft-tag">Class of ${esc(m.graduationYear)}</span></div>`).join('')
+          : '<div class="empty-note">No mentors yet.</div>';
 
         const anns = annData.announcements || [];
         document.getElementById('studentAnnList').innerHTML = anns.length
-          ? anns.slice(0, 4).map(n => `<div class="row"><div><strong>${esc(n.title)}</strong><div class="muted">${esc(n.author || 'Alumni Office')}</div></div><span class="mono">${esc(n.category || 'GENERAL')}</span></div>`).join('')
-          : '<div class="muted">No active announcements.</div>';
+          ? anns.slice(0, 4).map(n => `<div class="row"><div><strong>${esc(n.title)}</strong><div class="muted">${esc(n.author || 'Alumni Office')}</div></div><span class="soft-tag">${esc(titleCase(n.category || 'General'))}</span></div>`).join('')
+          : '<div class="empty-note">No announcements.</div>';
       }
 
       window.__withdrawApp = async (appId) => {
+        if (!confirm('Withdraw this application?')) return;
         try {
           const res = await fetch(API_BASE + '/api/applications/' + encodeURIComponent(appId), {
             method: 'DELETE',
@@ -238,7 +247,7 @@
           });
           if (!res.ok) throw new Error('Could not withdraw application.');
           alertEl.className = 'alert visible';
-          alertEl.textContent = 'Application ' + appId + ' withdrawn.';
+          alertEl.textContent = 'Application withdrawn.';
           await loadData();
         } catch (err) {
           alertEl.className = 'alert visible error';
@@ -261,7 +270,7 @@
           const data = await res.json();
           if (!res.ok || !data.success) throw new Error(data.error || 'Application failed.');
           alertEl.className = 'alert visible';
-          alertEl.textContent = 'Application submitted for ' + jobId + '.';
+          alertEl.textContent = 'Application sent for ' + (jobTitles[jobId] || 'the selected job') + '.';
           e.target.reset();
           await loadData();
         } catch (err) {

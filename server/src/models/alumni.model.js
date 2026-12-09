@@ -161,9 +161,9 @@ class AlumniModel {
       location: (data.location || "Remote").trim(),
       industry: (data.industry || "Technology").trim(),
       skills: Array.isArray(data.skills) ? data.skills : (data.skills ? String(data.skills).split(',').map(s => s.trim()).filter(Boolean) : []),
-      avatar: data.avatar || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80",
+      avatar: data.avatar || null,
       isMentor: Boolean(data.isMentor),
-      bio: (data.bio || "New alumni profile.").trim(),
+      bio: (data.bio || "").trim(),
       userId,
       createdAt: data.createdAt || new Date().toISOString()
     };

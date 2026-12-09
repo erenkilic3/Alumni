@@ -105,6 +105,7 @@
     @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } .container, .nav-container { width: calc(100% - 36px); } .primary-nav { display: none; } }
   </style>
   <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/site-chrome.css">
 </head>
 <body>
   <header class="navbar">
@@ -132,6 +133,7 @@
   <section class="page-header">
     <div class="container">
       <h1 id="profileHeading">Your profile</h1>
+      <p>Manage the details other members see.</p>
     </div>
   </section>
 
@@ -147,39 +149,38 @@
 
     <div id="profileWorkspace" class="grid" style="display:none;">
       <section class="panel">
-        <h2>Account Settings</h2>
-        <p class="sub">Update your personal name or academic department. Role changes are managed by system administrators.</p>
+        <h2>Account</h2>
+        <p class="sub">Your name and department are visible to other members.</p>
         <div id="profileAlert" class="alert" role="alert"></div>
         <form id="profileForm">
           <div class="form-group">
-            <label for="pfName">Full Name *</label>
+            <label for="pfName">Full name</label>
             <input id="pfName" required>
           </div>
           <div class="form-group">
-            <label for="pfEmail">Email Address</label>
+            <label for="pfEmail">Email</label>
             <input id="pfEmail" readonly>
           </div>
           <div class="form-group">
-            <label for="pfRole">Assigned Role</label>
+            <label for="pfRole">Account type</label>
             <input id="pfRole" readonly>
           </div>
           <div class="form-group">
-            <label for="pfDept">Academic Department</label>
+            <label for="pfDept">Department</label>
             <input id="pfDept">
           </div>
-          <button type="submit" class="btn btn-primary">Save Changes</button>
+          <button type="submit" class="btn btn-primary">Save changes</button>
         </form>
       </section>
 
       <aside class="panel">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-          <h2 style="margin:0;">My Network Summary</h2>
+          <h2 style="margin:0;">Activity</h2>
           <span id="pfRoleBadge" class="role-badge">STUDENT</span>
         </div>
-        <div class="summary-row"><span>User ID</span><span id="sumId" class="mono">—</span></div>
-        <div class="summary-row"><span>My Applications</span><span id="sumApps" class="mono">0</span></div>
-        <div class="summary-row"><span>My Posted Jobs</span><span id="sumJobs" class="mono">0</span></div>
-        <div class="summary-row"><span>Linked Alumni Profile</span><span id="sumAlumni" class="mono">None</span></div>
+                <div class="summary-row"><span>Applications sent</span><span id="sumApps" class="mono">0</span></div>
+        <div class="summary-row"><span>Jobs posted</span><span id="sumJobs" class="mono">0</span></div>
+        <div class="summary-row"><span>Directory profile</span><span id="sumAlumni" class="mono">None</span></div>
         <div id="rolePortalCta" style="margin-top:22px;display:flex;flex-wrap:wrap;gap:10px;"></div>
       </aside>
     </div>
@@ -195,12 +196,13 @@
       applyTheme(localStorage.getItem('alumni_theme') || 'light');
       document.getElementById('themeToggleBtn').addEventListener('click', () => applyTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'));
 
+      const ROLE_NAMES = { STUDENT: 'Student', ALUMNI: 'Alumni', ADMIN: 'Administrator' };
       const user = window.AlumniNav ? window.AlumniNav.getCurrentUser() : null;
       const token = localStorage.getItem('alumni_auth_token');
       const alertEl = document.getElementById('profileAlert');
 
       if (!user || !user.id) {
-        document.getElementById('guestNotice').style.display = 'block';
+        window.location.replace('/login?next=/profile');
         return;
       }
 
@@ -209,18 +211,17 @@
       document.getElementById('profileHeading').textContent = user.name;
       document.getElementById('pfName').value = user.name || '';
       document.getElementById('pfEmail').value = user.email || '';
-      document.getElementById('pfRole').value = user.role || 'STUDENT';
+      document.getElementById('pfRole').value = ROLE_NAMES[user.role] || 'Student';
       document.getElementById('pfDept').value = user.department || '';
-      document.getElementById('pfRoleBadge').textContent = user.role || 'STUDENT';
-      document.getElementById('sumId').textContent = '#' + user.id;
-
+      document.getElementById('pfRoleBadge').textContent = ROLE_NAMES[user.role] || 'Student';
+      
       const cta = document.getElementById('rolePortalCta');
       if (user.role === 'ADMIN') {
-        cta.innerHTML = '<a href="/admin" class="btn btn-primary">Open Admin Panel &rarr;</a><a href="/" class="btn btn-outline">Directory</a>';
+        cta.innerHTML = '<a href="/admin" class="btn btn-primary">Go to admin</a>';
       } else if (user.role === 'ALUMNI') {
-        cta.innerHTML = '<a href="/alumni-portal" class="btn btn-primary">Open Alumni Portal &rarr;</a><a href="/" class="btn btn-outline">Directory</a>';
+        cta.innerHTML = '<a href="/alumni-portal" class="btn btn-primary">Go to dashboard</a>';
       } else {
-        cta.innerHTML = '<a href="/student" class="btn btn-primary">Open Student Portal &rarr;</a><a href="/" class="btn btn-outline">Directory</a>';
+        cta.innerHTML = '<a href="/student" class="btn btn-primary">Go to dashboard</a>';
       }
 
       async function loadSummary() {
@@ -232,7 +233,7 @@
         ]);
         document.getElementById('sumApps').textContent = appsRes.count ?? (Array.isArray(appsRes.applications) ? appsRes.applications.length : 0);
         document.getElementById('sumJobs').textContent = jobsRes.count ?? (Array.isArray(jobsRes.jobs) ? jobsRes.jobs.length : 0);
-        document.getElementById('sumAlumni').textContent = almRes.alumni ? ('#' + almRes.alumni.id + ' (' + (almRes.alumni.company || 'Linked') + ')') : 'Not linked';
+        document.getElementById('sumAlumni').textContent = almRes.alumni ? 'Listed' : 'Not listed';
       }
 
       document.getElementById('profileForm').addEventListener('submit', async (e) => {

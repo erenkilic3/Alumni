@@ -544,6 +544,7 @@
     }
   </style>
   <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/site-chrome.css">
 </head>
 <body>
   <header class="navbar">
@@ -589,11 +590,11 @@
       <div class="header-top">
         <div>
           <h1>Admin</h1>
+          <p>Manage members, directory records, announcements and jobs.</p>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <a href="/admin/mail" class="btn btn-outline">Mailtrap Test &rarr;</a>
-          <button id="refreshOverviewBtn" type="button" class="btn btn-outline">Refresh Data</button>
-          <a href="/" class="btn btn-primary">View Public Directory &rarr;</a>
+          <a href="/admin/mail" class="btn btn-outline">Email</a>
+          <button id="refreshOverviewBtn" type="button" class="btn btn-outline">Refresh</button>
         </div>
       </div>
 
@@ -603,7 +604,7 @@
           <strong class="metric-value" id="cntUsers">—</strong>
         </div>
         <div class="metric-cell">
-          <span class="metric-label">Alumni Profiles</span>
+          <span class="metric-label">Alumni profiles</span>
           <strong class="metric-value" id="cntAlumni">—</strong>
         </div>
         <div class="metric-cell">
@@ -611,7 +612,7 @@
           <strong class="metric-value" id="cntAnnouncements">—</strong>
         </div>
         <div class="metric-cell">
-          <span class="metric-label">Job Postings</span>
+          <span class="metric-label">Jobs</span>
           <strong class="metric-value" id="cntJobs">—</strong>
         </div>
         <div class="metric-cell">
@@ -626,10 +627,10 @@
     <div id="adminAlert" class="alert-banner" role="alert" aria-live="polite"></div>
 
     <div class="tabs-bar" role="tablist">
-      <button type="button" class="panel-tab active" data-pane="users">Users &amp; Roles</button>
-      <button type="button" class="panel-tab" data-pane="alumni">Alumni &amp; Mentors</button>
+      <button type="button" class="panel-tab active" data-pane="users">Users</button>
+      <button type="button" class="panel-tab" data-pane="alumni">Alumni</button>
       <button type="button" class="panel-tab" data-pane="announcements">Announcements</button>
-      <button type="button" class="panel-tab" data-pane="jobs">Job Postings</button>
+      <button type="button" class="panel-tab" data-pane="jobs">Jobs</button>
       <button type="button" class="panel-tab" data-pane="applications">Applications</button>
     </div>
 
@@ -638,29 +639,29 @@
         <!-- Users Pane -->
         <section id="pane-users" class="tab-pane active">
           <div class="create-box">
-            <h3>Create User &amp; Assign Role</h3>
+            <h3>Add a user</h3>
             <form id="adminUserForm" class="form-grid">
               <div class="field">
-                <label for="uName">Full Name *</label>
-                <input id="uName" required placeholder="e.g. Deniz Kaya">
+                <label for="uName">Full name</label>
+                <input id="uName" required placeholder="Full name">
               </div>
               <div class="field">
-                <label for="uEmail">Email *</label>
-                <input id="uEmail" type="email" required placeholder="deniz@alumni.edu">
+                <label for="uEmail">Email</label>
+                <input id="uEmail" type="email" required placeholder="name@example.com">
               </div>
               <div class="field">
-                <label for="uRole">Role *</label>
+                <label for="uRole">Role</label>
                 <select id="uRole">
-                  <option value="STUDENT">STUDENT</option>
-                  <option value="ALUMNI">ALUMNI</option>
-                  <option value="ADMIN">ADMIN</option>
+                  <option value="STUDENT">Student</option>
+                  <option value="ALUMNI">Alumni</option>
+                  <option value="ADMIN">Admin</option>
                 </select>
               </div>
               <div class="field">
                 <label for="uDept">Department</label>
                 <input id="uDept" value="Software Engineering" placeholder="Department">
               </div>
-              <button type="submit" class="btn btn-primary">Add User</button>
+              <button type="submit" class="btn btn-primary">Add user</button>
             </form>
           </div>
           <div class="ledger-table-wrap">
@@ -682,29 +683,29 @@
         <!-- Alumni Pane -->
         <section id="pane-alumni" class="tab-pane">
           <div class="create-box">
-            <h3>Add Alumni Record</h3>
+            <h3>Add an alumni record</h3>
             <form id="adminAlumniForm" class="form-grid">
               <div class="field">
-                <label for="aName">Name *</label>
-                <input id="aName" required placeholder="e.g. Elif Arslan">
+                <label for="aName">Name</label>
+                <input id="aName" required placeholder="Full name">
               </div>
               <div class="field">
-                <label for="aYear">Class Year *</label>
+                <label for="aYear">Class of</label>
                 <input id="aYear" type="number" required value="2022" min="1980" max="2030">
               </div>
               <div class="field">
-                <label for="aDept">Department *</label>
+                <label for="aDept">Department</label>
                 <input id="aDept" required value="Computer Engineering">
               </div>
               <div class="field">
                 <label for="aCompany">Company</label>
-                <input id="aCompany" placeholder="Google">
+                <input id="aCompany" placeholder="Company">
               </div>
               <div class="field">
-                <label for="aRole">Title</label>
-                <input id="aRole" placeholder="Software Engineer">
+                <label for="aRole">Job title</label>
+                <input id="aRole" placeholder="Job title">
               </div>
-              <button type="submit" class="btn btn-primary">Add Alumni</button>
+              <button type="submit" class="btn btn-primary">Add record</button>
             </form>
           </div>
           <div class="ledger-table-wrap">
@@ -726,15 +727,15 @@
         <!-- Announcements Pane -->
         <section id="pane-announcements" class="tab-pane">
           <div class="create-box">
-            <h3>Publish Announcement</h3>
+            <h3>New announcement</h3>
             <form id="adminAnnForm" class="form-grid">
               <div class="field">
-                <label for="annTitle">Title *</label>
+                <label for="annTitle">Title</label>
                 <input id="annTitle" required placeholder="Announcement title">
               </div>
               <div class="field">
-                <label for="annContent">Content *</label>
-                <input id="annContent" required placeholder="Details...">
+                <label for="annContent">Message</label>
+                <input id="annContent" required placeholder="What members need to know">
               </div>
               <div class="field">
                 <label for="annCategory">Category</label>
@@ -775,15 +776,15 @@
         <!-- Jobs Pane -->
         <section id="pane-jobs" class="tab-pane">
           <div class="create-box">
-            <h3>Create Career Opportunity</h3>
+            <h3>Post a job</h3>
             <form id="adminJobForm" class="form-grid">
               <div class="field">
-                <label for="jTitle">Title (max 120) *</label>
-                <input id="jTitle" required maxlength="120" placeholder="e.g. Backend Engineer">
+                <label for="jTitle">Job title</label>
+                <input id="jTitle" required maxlength="120" placeholder="Job title">
               </div>
               <div class="field">
-                <label for="jCompany">Company *</label>
-                <input id="jCompany" required placeholder="e.g. Stripe">
+                <label for="jCompany">Company</label>
+                <input id="jCompany" required placeholder="Company">
               </div>
               <div class="field">
                 <label for="jLocation">Location</label>
@@ -798,7 +799,7 @@
                   <option value="Contract">Contract</option>
                 </select>
               </div>
-              <button type="submit" class="btn btn-primary">Post Job</button>
+              <button type="submit" class="btn btn-primary">Post job</button>
             </form>
           </div>
           <div class="ledger-table-wrap">
@@ -837,15 +838,10 @@
       </div>
 
       <aside class="audit-panel">
-        <div class="kicker" style="margin-bottom: 6px;">
-          <span class="kicker-dot"></span>
-          <span>ADMIN AUDIT LOG</span>
-        </div>
-        <h3>Recent mutations</h3>
+        <h3>Recent changes</h3>
         <div id="adminAuditLog" class="audit-list">
-          <div class="audit-item">
-            <div class="audit-time">READY</div>
-            <div class="audit-msg">Waiting for admin session initialization...</div>
+          <div class="audit-item audit-empty">
+            <div class="audit-msg">Changes you make in this session appear here.</div>
           </div>
         </div>
       </aside>
@@ -874,9 +870,7 @@
       });
 
       function escapeHtml(val) {
-        const div = document.createElement('div');
-        div.textContent = val == null ? '' : String(val);
-        return div.innerHTML;
+        return String(val == null ? '' : val).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
       }
 
       function showBanner(msg, isError) {
@@ -889,6 +883,8 @@
         const item = document.createElement('div');
         item.className = 'audit-item';
         item.innerHTML = '<div class="audit-time">' + now + '</div><div class="audit-msg">' + escapeHtml(msg) + '</div>';
+        const empty = auditEl.querySelector('.audit-empty');
+        if (empty) empty.remove();
         auditEl.prepend(item);
       }
 
@@ -965,14 +961,14 @@
             <td><input class="inline-input" data-user-dept="${escapeHtml(u.id)}" value="${escapeHtml(u.department || '')}"></td>
             <td>
               <select class="inline-select" data-user-role="${escapeHtml(u.id)}">
-                <option value="STUDENT" ${u.role === 'STUDENT' ? 'selected' : ''}>STUDENT</option>
-                <option value="ALUMNI" ${u.role === 'ALUMNI' ? 'selected' : ''}>ALUMNI</option>
-                <option value="ADMIN" ${u.role === 'ADMIN' ? 'selected' : ''}>ADMIN</option>
+                <option value="STUDENT" ${u.role === 'STUDENT' ? 'selected' : ''}>Student</option>
+                <option value="ALUMNI" ${u.role === 'ALUMNI' ? 'selected' : ''}>Alumni</option>
+                <option value="ADMIN" ${u.role === 'ADMIN' ? 'selected' : ''}>Admin</option>
               </select>
             </td>
             <td class="row-actions">
-              <button type="button" class="btn btn-outline btn-sm" onclick="window.__saveUser('${escapeHtml(u.id)}')">Save</button>
-              <button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteUser('${escapeHtml(u.id)}', '${escapeHtml(u.name)}')">Delete</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="window.__saveUser(${escapeHtml(JSON.stringify(String(u.id)))})">Save</button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteUser(${escapeHtml(JSON.stringify(String(u.id)))}, ${escapeHtml(JSON.stringify(String(u.name)))})">Delete</button>
             </td>
           </tr>
         `).join('');
@@ -986,12 +982,12 @@
             <td><strong>${escapeHtml(a.name)}</strong><br><span class="mono-id">Class ${escapeHtml(a.graduationYear)} &middot; ${escapeHtml(a.department)}</span></td>
             <td>${escapeHtml(a.company || '—')}<br><span class="mono-id">${escapeHtml(a.role || '')}</span></td>
             <td>
-              <button type="button" class="btn btn-outline btn-sm" onclick="window.__toggleMentor('${escapeHtml(a.id)}', ${!a.isMentor})">
+              <button type="button" class="btn btn-outline btn-sm" onclick="window.__toggleMentor(${escapeHtml(JSON.stringify(String(a.id)))}, ${!a.isMentor})">
                 ${a.isMentor ? 'Mentor: ON' : 'Mentor: OFF'}
               </button>
             </td>
             <td>
-              <button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteAlumni('${escapeHtml(a.id)}', '${escapeHtml(a.name)}')">Delete</button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteAlumni(${escapeHtml(JSON.stringify(String(a.id)))}, ${escapeHtml(JSON.stringify(String(a.name)))})">Delete</button>
             </td>
           </tr>
         `).join('');
@@ -1004,19 +1000,19 @@
             <td class="mono-id">#${escapeHtml(ann.id)}</td>
             <td><strong>${escapeHtml(ann.title)}</strong><br><span class="mono-id">${escapeHtml(ann.category || 'GENERAL')} &middot; ${escapeHtml(ann.author || '')}</span></td>
             <td>
-              <select class="inline-select" onchange="window.__updateAnnPriority('${escapeHtml(ann.id)}', this.value)">
+              <select class="inline-select" onchange="window.__updateAnnPriority(${escapeHtml(JSON.stringify(String(ann.id)))}, this.value)">
                 <option value="NORMAL" ${ann.priority === 'NORMAL' ? 'selected' : ''}>NORMAL</option>
                 <option value="HIGH" ${ann.priority === 'HIGH' ? 'selected' : ''}>HIGH</option>
                 <option value="URGENT" ${ann.priority === 'URGENT' ? 'selected' : ''}>URGENT</option>
               </select>
             </td>
             <td>
-              <button type="button" class="btn btn-outline btn-sm" onclick="window.__togglePin('${escapeHtml(ann.id)}', ${!ann.isPinned})">
+              <button type="button" class="btn btn-outline btn-sm" onclick="window.__togglePin(${escapeHtml(JSON.stringify(String(ann.id)))}, ${!ann.isPinned})">
                 ${ann.isPinned ? 'Pinned' : 'Unpinned'}
               </button>
             </td>
             <td>
-              <button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteAnn('${escapeHtml(ann.id)}')">Delete</button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteAnn(${escapeHtml(JSON.stringify(String(ann.id)))})">Delete</button>
             </td>
           </tr>
         `).join('');
@@ -1030,12 +1026,12 @@
             <td><strong>${escapeHtml(j.title)}</strong><br><span class="mono-id">${escapeHtml(j.company)} &middot; ${escapeHtml(j.location || 'Remote')}</span></td>
             <td>${escapeHtml(j.type || 'Full-Time')}</td>
             <td>
-              <button type="button" class="btn btn-outline btn-sm" onclick="window.__toggleJobStatus('${escapeHtml(j.id)}', '${j.status === 'ACTIVE' ? 'CLOSED' : 'ACTIVE'}')">
+              <button type="button" class="btn btn-outline btn-sm" onclick="window.__toggleJobStatus(${escapeHtml(JSON.stringify(String(j.id)))}, '${j.status === 'ACTIVE' ? 'CLOSED' : 'ACTIVE'}')">
                 ${escapeHtml(j.status || 'ACTIVE')}
               </button>
             </td>
             <td>
-              <button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteJob('${escapeHtml(j.id)}')">Delete</button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteJob(${escapeHtml(JSON.stringify(String(j.id)))})">Delete</button>
             </td>
           </tr>
         `).join('');
@@ -1049,7 +1045,7 @@
             <td><strong>${escapeHtml(app.applicantName || 'Candidate')}</strong><br><span class="mono-id">${escapeHtml(app.applicantEmail || '')}</span></td>
             <td class="mono-id">${escapeHtml(app.jobId)}</td>
             <td>
-              <select class="inline-select" onchange="window.__updateAppStatus('${escapeHtml(app.id)}', this.value)">
+              <select class="inline-select" onchange="window.__updateAppStatus(${escapeHtml(JSON.stringify(String(app.id)))}, this.value)">
                 <option value="PENDING" ${app.status === 'PENDING' ? 'selected' : ''}>PENDING</option>
                 <option value="REVIEWING" ${app.status === 'REVIEWING' ? 'selected' : ''}>REVIEWING</option>
                 <option value="SHORTLISTED" ${app.status === 'SHORTLISTED' ? 'selected' : ''}>SHORTLISTED</option>
@@ -1058,7 +1054,7 @@
               </select>
             </td>
             <td>
-              <button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteApp('${escapeHtml(app.id)}')">Delete</button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteApp(${escapeHtml(JSON.stringify(String(app.id)))})">Delete</button>
             </td>
           </tr>
         `).join('');
