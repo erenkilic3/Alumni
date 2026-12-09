@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { signedIn, admin, alumniOrAdmin, actAsSelf, scopeToSelf, stripRoleUnlessAdmin, ownsAlumni, ownsJob, ownsApplication, ownsApplicationJob, inApplication, isSelfOrAdmin } = require('../middlewares/guards');
 const { AlumniController } = require('../controllers');
 
 /**
@@ -31,21 +32,21 @@ const { AlumniController } = require('../controllers');
 router.get('/alumni', AlumniController.index);
 
 // --- 2. CREATE (Must be declared before /alumni/:id to avoid parameter collision) ---
-router.get('/alumni/new', AlumniController.new);
-router.get('/alumni/create', AlumniController.new);
-router.post('/alumni', AlumniController.create);
+router.get('/alumni/new', admin, AlumniController.new);
+router.get('/alumni/create', admin, AlumniController.new);
+router.post('/alumni', admin, AlumniController.create);
 
 // --- 3. READ ONE ---
 router.get('/alumni/:id', AlumniController.show);
 
 // --- 4. UPDATE ---
-router.get('/alumni/:id/edit', AlumniController.edit);
-router.post('/alumni/:id', AlumniController.update);
-router.put('/alumni/:id', AlumniController.update);
-router.patch('/alumni/:id', AlumniController.update);
+router.get('/alumni/:id/edit', admin, AlumniController.edit);
+router.post('/alumni/:id', admin, AlumniController.update);
+router.put('/alumni/:id', admin, AlumniController.update);
+router.patch('/alumni/:id', admin, AlumniController.update);
 
 // --- 5. DELETE ---
-router.post('/alumni/:id/delete', AlumniController.delete);
-router.delete('/alumni/:id', AlumniController.delete);
+router.post('/alumni/:id/delete', admin, AlumniController.delete);
+router.delete('/alumni/:id', admin, AlumniController.delete);
 
 module.exports = router;

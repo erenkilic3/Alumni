@@ -259,20 +259,6 @@
         return Object.assign({ Accept: 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}, extra || {});
       }
 
-      async function ensureAdmin() {
-        const res = await fetch(API_BASE + '/api/admin/assign-me', {
-          method: 'POST',
-          headers: getHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({})
-        });
-        const data = await res.json();
-        if (res.ok && data.success) {
-          localStorage.setItem('alumni_auth_user', JSON.stringify(data.user));
-          localStorage.setItem('alumni_auth_token', data.token);
-          if (window.AlumniNav) window.AlumniNav.refresh();
-        }
-      }
-
       function renderHistory(history) {
         const listEl = document.getElementById('mailHistoryList');
         if (!history || !history.length) {
@@ -293,11 +279,12 @@
       }
 
       async function loadConfig() {
-        let res = await fetch(API_BASE + '/api/admin/mail/config', { headers: getHeaders() });
-        if (res.status === 401 || res.status === 403) {
-          await ensureAdmin();
-          res = await fetch(API_BASE + '/api/admin/mail/config', { headers: getHeaders() });
+        const res = await fetch(API_BASE + '/api/admin/mail/config', { headers: getHeaders() });
+        if (res.status === 401) {
+          window.location.href = '/login';
+          return;
         }
+        if (res.status === 403) throw new Error('This page is for administrators only.');
         const data = await res.json();
         if (!res.ok || !data.success) throw new Error(data.error || 'Failed to load Mailtrap config.');
 

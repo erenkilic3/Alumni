@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { signedIn, admin, alumniOrAdmin, actAsSelf, scopeToSelf, stripRoleUnlessAdmin, ownsAlumni, ownsJob, ownsApplication, ownsApplicationJob, inApplication, isSelfOrAdmin } = require('../middlewares/guards');
 const { NestedController } = require('../controllers');
 
 /**
@@ -34,45 +35,45 @@ const { NestedController } = require('../controllers');
 
 // 1. User -> Announcements
 router.get('/api/users/:userId/announcements', NestedController.getUserAnnouncements);
-router.post('/api/users/:userId/announcements', NestedController.createUserAnnouncement);
+router.post('/api/users/:userId/announcements', admin, NestedController.createUserAnnouncement);
 
 // 2. User -> Alumni
 router.get('/api/users/:userId/alumni', NestedController.getUserAlumni);
-router.post('/api/users/:userId/alumni', NestedController.createUserAlumni);
+router.post('/api/users/:userId/alumni', alumniOrAdmin, isSelfOrAdmin, NestedController.createUserAlumni);
 
 // 3. User -> Jobs
 router.get('/api/users/:userId/jobs', NestedController.getUserJobs);
-router.post('/api/users/:userId/jobs', NestedController.createUserJob);
+router.post('/api/users/:userId/jobs', alumniOrAdmin, isSelfOrAdmin, NestedController.createUserJob);
 
 // 4. Alumni -> User
-router.get('/api/alumni/:alumniId/user', NestedController.getAlumniUser);
+router.get('/api/alumni/:alumniId/user', ownsAlumni, NestedController.getAlumniUser);
 
 // 5. Alumni -> Jobs
 router.get('/api/alumni/:alumniId/jobs', NestedController.getAlumniJobs);
-router.post('/api/alumni/:alumniId/jobs', NestedController.createAlumniJob);
+router.post('/api/alumni/:alumniId/jobs', alumniOrAdmin, ownsAlumni, NestedController.createAlumniJob);
 
 // 6. Job -> User & Alumni
-router.get('/api/jobs/:jobId/user', NestedController.getJobUser);
-router.get('/api/job/:jobId/user', NestedController.getJobUser);
+router.get('/api/jobs/:jobId/user', ownsJob, NestedController.getJobUser);
+router.get('/api/job/:jobId/user', ownsJob, NestedController.getJobUser);
 
 router.get('/api/jobs/:jobId/alumni', NestedController.getJobAlumni);
 router.get('/api/job/:jobId/alumni', NestedController.getJobAlumni);
 
 // 7. User -> Applications (1:N)
-router.get('/api/users/:userId/applications', NestedController.getUserApplications);
-router.post('/api/users/:userId/applications', NestedController.createUserApplication);
+router.get('/api/users/:userId/applications', isSelfOrAdmin, NestedController.getUserApplications);
+router.post('/api/users/:userId/applications', isSelfOrAdmin, NestedController.createUserApplication);
 
 // 8. Job -> Applications (1:N)
-router.get('/api/jobs/:jobId/applications', NestedController.getJobApplications);
-router.get('/api/job/:jobId/applications', NestedController.getJobApplications);
-router.post('/api/jobs/:jobId/applications', NestedController.createJobApplication);
-router.post('/api/job/:jobId/applications', NestedController.createJobApplication);
+router.get('/api/jobs/:jobId/applications', ownsJob, NestedController.getJobApplications);
+router.get('/api/job/:jobId/applications', ownsJob, NestedController.getJobApplications);
+router.post('/api/jobs/:jobId/applications', signedIn, actAsSelf, NestedController.createJobApplication);
+router.post('/api/job/:jobId/applications', signedIn, actAsSelf, NestedController.createJobApplication);
 
 // 9. Application -> User & Job (N:1)
-router.get('/api/applications/:applicationId/user', NestedController.getApplicationUser);
-router.get('/api/application/:applicationId/user', NestedController.getApplicationUser);
+router.get('/api/applications/:applicationId/user', inApplication, NestedController.getApplicationUser);
+router.get('/api/application/:applicationId/user', inApplication, NestedController.getApplicationUser);
 
-router.get('/api/applications/:applicationId/job', NestedController.getApplicationJob);
-router.get('/api/application/:applicationId/job', NestedController.getApplicationJob);
+router.get('/api/applications/:applicationId/job', inApplication, NestedController.getApplicationJob);
+router.get('/api/application/:applicationId/job', inApplication, NestedController.getApplicationJob);
 
 module.exports = router;

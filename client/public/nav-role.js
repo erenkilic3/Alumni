@@ -16,6 +16,44 @@
 
   const BACKEND_ORIGIN = IS_LOCAL_CLIENT_DEV ? 'http://localhost:5001' : '';
 
+  // Attach the signed-in user's token to every API request, and drop the local session
+  // when the server says it is no longer valid (expired, revoked or signed with an old secret).
+  if (typeof window !== 'undefined' && typeof window.fetch === 'function' && !window.fetch.__alumniAuth) {
+    const nativeFetch = window.fetch.bind(window);
+    const isApiUrl = function (url) {
+      try {
+        const u = new URL(url, window.location.href);
+        const sameApp = u.origin === window.location.origin || (BACKEND_ORIGIN && u.origin === BACKEND_ORIGIN);
+        return sameApp && (u.pathname.startsWith('/api/') || u.pathname === '/logout');
+      } catch (e) {
+        return false;
+      }
+    };
+
+    const authFetch = function (input, init) {
+      const url = typeof input === 'string' ? input : (input && input.url) || '';
+      const token = global.localStorage && global.localStorage.getItem('alumni_auth_token');
+      if (!token || !isApiUrl(url)) return nativeFetch(input, init);
+
+      const options = Object.assign({}, init || {});
+      const headers = new Headers(options.headers || (typeof input !== 'string' && input.headers) || {});
+      if (!headers.has('Authorization')) headers.set('Authorization', 'Bearer ' + token);
+      options.headers = headers;
+
+      return nativeFetch(input, options).then(function (res) {
+        const path = new URL(url, window.location.href).pathname;
+        if (res.status === 401 && !/\/(login|register|logout)$/.test(path)) {
+          global.localStorage.removeItem('alumni_auth_token');
+          global.localStorage.removeItem('alumni_auth_user');
+          if (global.AlumniNav) global.AlumniNav.refresh();
+        }
+        return res;
+      });
+    };
+    authFetch.__alumniAuth = true;
+    window.fetch = authFetch;
+  }
+
   const MENU_BY_ROLE = {
     GUEST: [
       { label: 'Directory', href: '/' },

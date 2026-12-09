@@ -1,6 +1,7 @@
 const express = require('express');
 const path = require('path');
 const router = express.Router();
+const { signedIn, admin, alumniOrAdmin, actAsSelf, scopeToSelf, stripRoleUnlessAdmin, ownsAlumni, ownsJob, ownsApplication, ownsApplicationJob, inApplication, isSelfOrAdmin } = require('../middlewares/guards');
 const { ApiUserController, UserController } = require('../controllers');
 const { requireAuth, requireRole } = require('../middlewares');
 
@@ -34,10 +35,10 @@ const handleCreateUser = async (req, res) => {
 };
 
 // GET /api/users - List all users (JSON with browser HTML fallback)
-router.get('/api/users', handleGetUsers);
+router.get('/api/users', admin, handleGetUsers);
 
 // POST /api/users - Create new user (JSON with browser form fallback)
-router.post('/api/users', handleCreateUser);
+router.post('/api/users', admin, handleCreateUser);
 
 // Registration endpoints
 router.get('/register', (req, res) => {
@@ -88,26 +89,26 @@ router.post('/api/admin/assign-me', ApiUserController.assignAdminToMe);
 router.get('/api/admin/overview', requireRole('ADMIN'), ApiUserController.adminOverview);
 
 // GET /api/users/count - Get total count of registered users
-router.get('/api/users/count', ApiUserController.count);
+router.get('/api/users/count', admin, ApiUserController.count);
 
 // GET /api/user/:id & /api/users/:id - Query user by ID
-router.get('/api/user/:id', ApiUserController.getById);
-router.get('/api/users/:id', ApiUserController.getById);
-router.get('/user/:id', ApiUserController.getById);
+router.get('/api/user/:id', isSelfOrAdmin, ApiUserController.getById);
+router.get('/api/users/:id', isSelfOrAdmin, ApiUserController.getById);
+router.get('/user/:id', isSelfOrAdmin, ApiUserController.getById);
 
 // PUT /api/user/:id & /api/users/:id - Full update of user by ID
-router.put('/api/user/:id', ApiUserController.update);
-router.put('/api/users/:id', ApiUserController.update);
-router.put('/user/:id', ApiUserController.update);
+router.put('/api/user/:id', isSelfOrAdmin, stripRoleUnlessAdmin, ApiUserController.update);
+router.put('/api/users/:id', isSelfOrAdmin, stripRoleUnlessAdmin, ApiUserController.update);
+router.put('/user/:id', isSelfOrAdmin, stripRoleUnlessAdmin, ApiUserController.update);
 
 // PATCH /api/user/:id & /api/users/:id - Partial update of user by ID
-router.patch('/api/user/:id', ApiUserController.patch);
-router.patch('/api/users/:id', ApiUserController.patch);
-router.patch('/user/:id', ApiUserController.patch);
+router.patch('/api/user/:id', isSelfOrAdmin, stripRoleUnlessAdmin, ApiUserController.patch);
+router.patch('/api/users/:id', isSelfOrAdmin, stripRoleUnlessAdmin, ApiUserController.patch);
+router.patch('/user/:id', isSelfOrAdmin, stripRoleUnlessAdmin, ApiUserController.patch);
 
 // DELETE /api/user/:id & /api/users/:id - Delete user by ID
-router.delete('/api/user/:id', ApiUserController.delete);
-router.delete('/api/users/:id', ApiUserController.delete);
-router.delete('/user/:id', ApiUserController.delete);
+router.delete('/api/user/:id', admin, ApiUserController.delete);
+router.delete('/api/users/:id', admin, ApiUserController.delete);
+router.delete('/user/:id', admin, ApiUserController.delete);
 
 module.exports = router;

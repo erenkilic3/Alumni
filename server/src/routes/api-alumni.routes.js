@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { signedIn, admin, alumniOrAdmin, actAsSelf, scopeToSelf, stripRoleUnlessAdmin, ownsAlumni, ownsJob, ownsApplication, ownsApplicationJob, inApplication, isSelfOrAdmin } = require('../middlewares/guards');
 const { ApiAlumniController } = require('../controllers');
 
 /**
@@ -21,10 +22,10 @@ router.get('/api/alumni/count', ApiAlumniController.count);
 
 // Core CRUD endpoints
 router.get('/api/alumni', ApiAlumniController.getAll);
-router.post('/api/alumni', ApiAlumniController.create);
+router.post('/api/alumni', alumniOrAdmin, actAsSelf, ApiAlumniController.create);
 router.get('/api/alumni/:id', ApiAlumniController.getById);
-router.put('/api/alumni/:id', ApiAlumniController.update);
-router.patch('/api/alumni/:id', ApiAlumniController.patch);
-router.delete('/api/alumni/:id', ApiAlumniController.delete);
+router.put('/api/alumni/:id', ownsAlumni, actAsSelf, ApiAlumniController.update);
+router.patch('/api/alumni/:id', ownsAlumni, actAsSelf, ApiAlumniController.patch);
+router.delete('/api/alumni/:id', ownsAlumni, ApiAlumniController.delete);
 
 module.exports = router;

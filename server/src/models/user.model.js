@@ -267,6 +267,42 @@ class UserModel {
   }
 
   /**
+   * Read the stored password hash for a user (never exposed through the API)
+   * @param {string} id
+   * @returns {Promise<string|null>}
+   */
+  async getPasswordHash(id) {
+    if (!id) return null;
+    if (db.isDbConnected) {
+      try {
+        const res = await db.query('SELECT password_hash FROM users WHERE id = $1', [String(id)]);
+        return res.rows[0] ? res.rows[0].password_hash || null : null;
+      } catch (err) {
+        console.error('Error reading password hash:', err.message);
+        return null;
+      }
+    }
+    return (this.passwordHashes && this.passwordHashes.get(String(id))) || null;
+  }
+
+  /**
+   * Store a password hash for a user
+   * @param {string} id
+   * @param {string} hash
+   * @returns {Promise<boolean>}
+   */
+  async setPasswordHash(id, hash) {
+    if (!id) return false;
+    if (db.isDbConnected) {
+      const res = await db.query('UPDATE users SET password_hash = $2, updated_at = NOW() WHERE id = $1', [String(id), hash]);
+      return res.rowCount > 0;
+    }
+    if (!this.passwordHashes) this.passwordHashes = new Map();
+    this.passwordHashes.set(String(id), hash);
+    return true;
+  }
+
+  /**
    * READ: Find a single user by email
    * @param {string} email - Email address
    * @returns {Promise<Object|null>|Object|null} User object or null if not found

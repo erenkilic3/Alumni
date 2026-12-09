@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { signedIn, admin, alumniOrAdmin, actAsSelf, scopeToSelf, stripRoleUnlessAdmin, ownsAlumni, ownsJob, ownsApplication, ownsApplicationJob, inApplication, isSelfOrAdmin } = require('../middlewares/guards');
 const { ApiJobController } = require('../controllers');
 
 /**
@@ -22,19 +23,19 @@ router.get('/api/jobs/count', ApiJobController.count);
 
 // Direct collection endpoints
 router.get('/api/jobs', ApiJobController.getAll);
-router.post('/api/jobs', ApiJobController.create);
+router.post('/api/jobs', alumniOrAdmin, actAsSelf, ApiJobController.create);
 
 // Direct single resource endpoints (both plural and singular aliases)
 router.get('/api/jobs/:id', ApiJobController.getById);
 router.get('/api/job/:id', ApiJobController.getById);
 
-router.put('/api/jobs/:id', ApiJobController.update);
-router.put('/api/job/:id', ApiJobController.update);
+router.put('/api/jobs/:id', ownsJob, actAsSelf, ApiJobController.update);
+router.put('/api/job/:id', ownsJob, actAsSelf, ApiJobController.update);
 
-router.patch('/api/jobs/:id', ApiJobController.patch);
-router.patch('/api/job/:id', ApiJobController.patch);
+router.patch('/api/jobs/:id', ownsJob, actAsSelf, ApiJobController.patch);
+router.patch('/api/job/:id', ownsJob, actAsSelf, ApiJobController.patch);
 
-router.delete('/api/jobs/:id', ApiJobController.delete);
-router.delete('/api/job/:id', ApiJobController.delete);
+router.delete('/api/jobs/:id', ownsJob, ApiJobController.delete);
+router.delete('/api/job/:id', ownsJob, ApiJobController.delete);
 
 module.exports = router;

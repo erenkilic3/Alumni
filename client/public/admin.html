@@ -567,7 +567,6 @@
 
       <div class="nav-right">
         <span id="adminSessionBadge" class="admin-badge">Checking ADMIN...</span>
-        <button id="assignAdminMeBtn" type="button" class="btn btn-outline btn-sm">Assign Admin Role to Me</button>
         <button id="themeToggleBtn" class="theme-toggle-btn" type="button" aria-label="Toggle theme">
           <svg class="sun-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="5"></circle>
@@ -902,37 +901,19 @@
         );
       }
 
-      async function assignAdminToMe(silent) {
-        let existingUser = null;
-        try {
-          existingUser = JSON.parse(localStorage.getItem('alumni_auth_user') || 'null');
-        } catch (e) {}
-
-        const res = await fetch(API_BASE + '/api/admin/assign-me', {
-          method: 'POST',
-          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify(existingUser && existingUser.id ? { userId: existingUser.id, email: existingUser.email } : {})
-        });
-        const data = await res.json();
-        if (!res.ok || !data.success) throw new Error(data.error || 'Could not assign ADMIN role.');
-
-        localStorage.setItem('alumni_auth_user', JSON.stringify(data.user));
-        localStorage.setItem('alumni_auth_token', data.token);
-        if (window.AlumniNav) window.AlumniNav.refresh();
-        badgeEl.textContent = data.user.name + ' · ' + data.user.role;
-        logAudit('Assigned ADMIN role to ' + data.user.name + ' (#' + data.user.id + ')');
-        if (!silent) showBanner('ADMIN role active for ' + data.user.name + ' (' + data.user.email + ').');
-        return data.user;
-      }
-
       async function loadOverview() {
         try {
           const res = await fetch(API_BASE + '/api/admin/overview', {
             headers: getAuthHeaders()
           });
-          if (res.status === 401 || res.status === 403) {
-            await assignAdminToMe(true);
-            return loadOverview();
+          if (res.status === 401) {
+            window.location.href = '/login';
+            return;
+          }
+          if (res.status === 403) {
+            badgeEl.textContent = 'No admin access';
+            showBanner('This page is for administrators. Ask an existing admin to give your account the ADMIN role.', true);
+            return;
           }
           const payload = await res.json();
           if (!res.ok || !payload.success) throw new Error(payload.error || 'Failed to load admin overview.');
@@ -1149,10 +1130,9 @@
         e.target.reset();
       });
 
-      document.getElementById('assignAdminMeBtn').addEventListener('click', () => assignAdminToMe(false).then(loadOverview));
       document.getElementById('refreshOverviewBtn').addEventListener('click', loadOverview);
 
-      assignAdminToMe(true).then(loadOverview).catch((err) => showBanner(err.message, true));
+      loadOverview().catch((err) => showBanner(err.message, true));
     })();
   </script>
 </body>

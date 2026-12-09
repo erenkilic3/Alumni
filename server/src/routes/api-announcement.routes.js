@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { signedIn, admin, alumniOrAdmin, actAsSelf, scopeToSelf, stripRoleUnlessAdmin, ownsAlumni, ownsJob, ownsApplication, ownsApplicationJob, inApplication, isSelfOrAdmin } = require('../middlewares/guards');
 const { ApiAnnouncementController, AnnouncementController } = require('../controllers');
 
 /**
@@ -37,7 +38,7 @@ const handleCreateAnnouncement = async (req, res) => {
 router.get('/api/announcements', handleGetAnnouncements);
 
 // POST /api/announcements - Create new announcement
-router.post('/api/announcements', handleCreateAnnouncement);
+router.post('/api/announcements', admin, handleCreateAnnouncement);
 
 // GET /api/announcements/count - Count total announcements
 router.get('/api/announcements/count', ApiAnnouncementController.count);
@@ -47,15 +48,15 @@ router.get('/api/announcement/:id', ApiAnnouncementController.getById);
 router.get('/api/announcements/:id', ApiAnnouncementController.getById);
 
 // PUT /api/announcement/:id & /api/announcements/:id - Completely update announcement
-router.put('/api/announcement/:id', ApiAnnouncementController.update);
-router.put('/api/announcements/:id', ApiAnnouncementController.update);
+router.put('/api/announcement/:id', admin, ApiAnnouncementController.update);
+router.put('/api/announcements/:id', admin, ApiAnnouncementController.update);
 
 // PATCH /api/announcement/:id & /api/announcements/:id - Partially update announcement
-router.patch('/api/announcement/:id', ApiAnnouncementController.patch);
-router.patch('/api/announcements/:id', ApiAnnouncementController.patch);
+router.patch('/api/announcement/:id', admin, ApiAnnouncementController.patch);
+router.patch('/api/announcements/:id', admin, ApiAnnouncementController.patch);
 
 // DELETE /api/announcement/:id & /api/announcements/:id - Delete announcement
-router.delete('/api/announcement/:id', ApiAnnouncementController.delete);
-router.delete('/api/announcements/:id', ApiAnnouncementController.delete);
+router.delete('/api/announcement/:id', admin, ApiAnnouncementController.delete);
+router.delete('/api/announcements/:id', admin, ApiAnnouncementController.delete);
 
 module.exports = router;

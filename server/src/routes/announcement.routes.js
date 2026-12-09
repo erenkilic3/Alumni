@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { signedIn, admin, alumniOrAdmin, actAsSelf, scopeToSelf, stripRoleUnlessAdmin, ownsAlumni, ownsJob, ownsApplication, ownsApplicationJob, inApplication, isSelfOrAdmin } = require('../middlewares/guards');
 const { AnnouncementController } = require('../controllers');
 
 /**
@@ -33,21 +34,21 @@ const { AnnouncementController } = require('../controllers');
 router.get('/announcements', AnnouncementController.index);
 
 // --- 2. CREATE (Declared before /announcements/:id to prevent parameter collision) ---
-router.get('/announcements/new', AnnouncementController.new);
-router.get('/announcements/create', AnnouncementController.new);
-router.post('/announcements', AnnouncementController.create);
+router.get('/announcements/new', admin, AnnouncementController.new);
+router.get('/announcements/create', admin, AnnouncementController.new);
+router.post('/announcements', admin, AnnouncementController.create);
 
 // --- 3. READ ONE ---
 router.get('/announcements/:id', AnnouncementController.show);
 
 // --- 4. UPDATE ---
-router.get('/announcements/:id/edit', AnnouncementController.edit);
-router.post('/announcements/:id', AnnouncementController.update);
-router.put('/announcements/:id', AnnouncementController.update);
-router.patch('/announcements/:id', AnnouncementController.update);
+router.get('/announcements/:id/edit', admin, AnnouncementController.edit);
+router.post('/announcements/:id', admin, AnnouncementController.update);
+router.put('/announcements/:id', admin, AnnouncementController.update);
+router.patch('/announcements/:id', admin, AnnouncementController.update);
 
 // --- 5. DELETE ---
-router.post('/announcements/:id/delete', AnnouncementController.delete);
-router.delete('/announcements/:id', AnnouncementController.delete);
+router.post('/announcements/:id/delete', admin, AnnouncementController.delete);
+router.delete('/announcements/:id', admin, AnnouncementController.delete);
 
 module.exports = router;

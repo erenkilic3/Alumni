@@ -42,6 +42,9 @@ services:
       DB_HOST: db
       DB_PORT: 5432
       CLIENT_URL: ${CLIENT_URL:-http://localhost:3000}
+      # Session signing secret (generate with: openssl rand -hex 32)
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
       # Outbound Mailtrap Email API
       MAILTRAP_MODE: ${MAILTRAP_MODE:-sandbox}
       MAILTRAP_API_TOKEN: ${MAILTRAP_API_TOKEN:-}

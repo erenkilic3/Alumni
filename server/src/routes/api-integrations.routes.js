@@ -1,6 +1,7 @@
 const express = require('express');
 const path = require('path');
 const router = express.Router();
+const { signedIn, admin, alumniOrAdmin, actAsSelf, scopeToSelf, stripRoleUnlessAdmin, ownsAlumni, ownsJob, ownsApplication, ownsApplicationJob, inApplication, isSelfOrAdmin } = require('../middlewares/guards');
 const { ApiIntegrationsController } = require('../controllers');
 
 /**
@@ -25,13 +26,13 @@ router.get('/api/integrations/github/:username', ApiIntegrationsController.getGi
 
 // 2. Email & Notification Automation (Resend / Brevo / Mailtrap)
 router.get('/api/integrations/mail/config', ApiIntegrationsController.getNotificationMailConfig);
-router.post('/api/integrations/mail/notify', ApiIntegrationsController.sendNotificationMail);
+router.post('/api/integrations/mail/notify', admin, ApiIntegrationsController.sendNotificationMail);
 
 // 3. Events (Google Calendar) & Mentorship (Zoom / Calendly)
-router.get('/api/integrations/calendar/events', ApiIntegrationsController.listCalendarEvents);
-router.post('/api/integrations/calendar/events', ApiIntegrationsController.createCalendarEvent);
-router.get('/api/integrations/zoom/meetings', ApiIntegrationsController.listZoomMeetings);
-router.post('/api/integrations/zoom/meetings', ApiIntegrationsController.createZoomMeeting);
+router.get('/api/integrations/calendar/events', signedIn, ApiIntegrationsController.listCalendarEvents);
+router.post('/api/integrations/calendar/events', signedIn, ApiIntegrationsController.createCalendarEvent);
+router.get('/api/integrations/zoom/meetings', signedIn, ApiIntegrationsController.listZoomMeetings);
+router.post('/api/integrations/zoom/meetings', signedIn, ApiIntegrationsController.createZoomMeeting);
 
 // 4. Location & Alumni World / Turkey Map (Google Maps / Mapbox)
 router.get('/api/integrations/map/alumni', ApiIntegrationsController.getAlumniMap);
@@ -39,11 +40,11 @@ router.get('/api/integrations/map/geocode', ApiIntegrationsController.geocodeQue
 
 // 5. Media & File Management (Cloudinary)
 router.get('/api/integrations/cloudinary/config', ApiIntegrationsController.getCloudinaryConfig);
-router.post('/api/integrations/cloudinary/sign', ApiIntegrationsController.signCloudinaryUpload);
-router.post('/api/integrations/cloudinary/upload', ApiIntegrationsController.uploadCloudinaryAsset);
+router.post('/api/integrations/cloudinary/sign', signedIn, ApiIntegrationsController.signCloudinaryUpload);
+router.post('/api/integrations/cloudinary/upload', signedIn, ApiIntegrationsController.uploadCloudinaryAsset);
 
 // 6. Smart AI Features (Google Gemini API)
-router.post('/api/integrations/ai/match-mentors', ApiIntegrationsController.matchMentors);
-router.post('/api/integrations/ai/summarize-job', ApiIntegrationsController.summarizeJob);
+router.post('/api/integrations/ai/match-mentors', signedIn, ApiIntegrationsController.matchMentors);
+router.post('/api/integrations/ai/summarize-job', signedIn, ApiIntegrationsController.summarizeJob);
 
 module.exports = router;

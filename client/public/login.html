@@ -643,21 +643,6 @@
         </div>
       </div>
 
-      <div class="sidebar-panel">
-        <div class="kicker" style="margin-bottom: 8px;">
-          <span class="kicker-dot"></span>
-          <span>QUICK DEMO ACCOUNTS</span>
-        </div>
-        <h2>Demo accounts</h2>
-        <div id="demoAccountsList">
-          <div class="demo-item">
-            <div class="demo-main">
-              <strong>Loading…</strong>
-              <span></span>
-            </div>
-          </div>
-        </div>
-      </div>
     </aside>
   </main>
 
@@ -766,49 +751,6 @@
 
       navLogoutBtn.addEventListener('click', handleLogout);
 
-      async function loadDemoAccounts() {
-        const listEl = document.getElementById('demoAccountsList');
-        try {
-          const res = await fetch(API_BASE + '/api/users', {
-            headers: { Accept: 'application/json' }
-          });
-          if (!res.ok) throw new Error('Failed to load accounts');
-          const data = await res.json();
-          const users = Array.isArray(data.users) ? data.users : [];
-
-          if (!users.length) {
-            listEl.innerHTML = '<div class="demo-item"><div class="demo-main"><strong>No accounts yet</strong><span>Register a new user first</span></div></div>';
-            return;
-          }
-
-          listEl.innerHTML = users.slice(0, 5).map(function (user) {
-            const role = (user.role || 'STUDENT').toUpperCase();
-            return (
-              '<div class="demo-item">' +
-                '<div class="demo-main">' +
-                  '<strong>' + escapeHtml(user.name) + '</strong>' +
-                  '<span>' + escapeHtml(user.email) + '</span>' +
-                '</div>' +
-                '<div class="demo-right">' +
-                  '<span class="role-badge role-' + escapeHtml(role) + '">' + escapeHtml(role) + '</span>' +
-                  '<button type="button" class="btn btn-outline btn-sm use-account-btn" data-email="' + escapeHtml(user.email) + '">Use Account</button>' +
-                '</div>' +
-              '</div>'
-            );
-          }).join('');
-
-          listEl.querySelectorAll('.use-account-btn').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-              document.getElementById('loginEmail').value = btn.getAttribute('data-email');
-              document.getElementById('loginPassword').value = 'alumni123';
-              document.getElementById('loginPassword').focus();
-            });
-          });
-        } catch (err) {
-          listEl.innerHTML = '<div class="demo-item"><div class="demo-main"><strong>Demo accounts unavailable</strong><span>The server could not be reached.</span></div></div>';
-        }
-      }
-
       loginForm.addEventListener('submit', async function (e) {
         e.preventDefault();
         const email = document.getElementById('loginEmail').value.trim();
@@ -861,7 +803,6 @@
       });
 
       renderSessionState();
-      loadDemoAccounts();
 
       if (window.AlumniGoogleAuth) {
         window.AlumniGoogleAuth.init({
@@ -871,7 +812,6 @@
           buttonText: 'signin_with',
           onSuccess: function (data) {
             renderSessionState();
-            loadDemoAccounts();
             const u = data.user || {};
             showAlert(
               'success',
@@ -892,7 +832,6 @@
           returnTo: '/login',
           onCallbackSuccess: function (data) {
             renderSessionState();
-            loadDemoAccounts();
             const u = data.user || {};
             showAlert(
               'success',

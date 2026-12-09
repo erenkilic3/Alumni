@@ -5,7 +5,8 @@ const AnnouncementModel = require('../models/announcement.model');
 const JobPostingModel = require('../models/job-posting.model');
 const ApplicationModel = require('../models/application.model');
 const { MailtrapService, GoogleAuthService } = require('../services');
-const { issueToken, extractToken, revokeToken } = require('../middlewares/auth.middleware');
+const { issueToken, extractToken, revokeToken, setSessionCookie, clearSessionCookie } = require('../middlewares/auth.middleware');
+const { hashPassword, verifyPassword, validatePassword } = require('../utils/password');
 
 /**
  * ApiUserController
@@ -262,22 +263,19 @@ class ApiUserController {
         });
       }
 
-      if (password !== undefined && password !== null && String(password).length > 0) {
-        if (String(password).length < 6) {
-          return res.status(400).json({
-            success: false,
-            error: 'Password must be at least 6 characters long.'
-          });
-        }
-        if (confirmPassword !== undefined && String(password) !== String(confirmPassword)) {
-          return res.status(400).json({
-            success: false,
-            error: 'Passwords do not match.'
-          });
-        }
+      const passwordError = validatePassword(password);
+      if (passwordError) {
+        return res.status(400).json({ success: false, error: passwordError });
+      }
+      if (confirmPassword !== undefined && String(password) !== String(confirmPassword)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Passwords do not match.'
+        });
       }
 
-      const allowedRoles = ['ADMIN', 'ALUMNI', 'STUDENT'];
+      // Self-registration can never grant ADMIN; admins are promoted by another admin.
+      const allowedRoles = ['ALUMNI', 'STUDENT'];
       const requestedRole = role ? String(role).trim().toUpperCase() : 'STUDENT';
       if (!allowedRoles.includes(requestedRole)) {
         return res.status(400).json({
@@ -293,9 +291,7 @@ class ApiUserController {
         department: department && String(department).trim() ? String(department).trim() : 'Belirtilmedi'
       });
 
-      if (password !== undefined && password !== null && String(password).length > 0) {
-        this.passwords.set(newUser.email, String(password));
-      }
+      await this.model.setPasswordHash(newUser.id, await hashPassword(password));
 
       let alumniProfile = null;
       const shouldCreateAlumni =
@@ -321,10 +317,12 @@ class ApiUserController {
       // Dispatch welcome email via Mailtrap outbound service (never blocks/fails registration)
       const welcomeEmail = await MailtrapService.sendWelcomeEmail(newUser).catch(() => null);
 
+      const token = issueToken(newUser);
+      setSessionCookie(res, token);
       return res.status(201).json({
         success: true,
         message: 'Registration completed successfully.',
-        token: issueToken(newUser),
+        token,
         user: newUser,
         alumniProfile,
         welcomeEmail
@@ -353,22 +351,20 @@ class ApiUserController {
       }
 
       const user = await this.model.findByEmail(String(email).trim());
-      if (!user) {
+      const storedHash = user ? await this.model.getPasswordHash(user.id) : null;
+      const valid = storedHash ? await verifyPassword(password, storedHash) : false;
+      if (!user || !valid) {
         return res.status(401).json({
           success: false,
-          error: 'Invalid email or password. No account found for this email.'
-        });
-      }
-
-      if (this.passwords.has(user.email) && this.passwords.get(user.email) !== String(password)) {
-        return res.status(401).json({
-          success: false,
-          error: 'Invalid email or password.'
+          error: user && !storedHash
+            ? 'This account has no password yet. Use "Forgot password" to set one.'
+            : 'Invalid email or password.'
         });
       }
 
       const alumniProfile = await AlumniModel.findByUserId(user.id).catch(() => null);
       const token = issueToken(user);
+      setSessionCookie(res, token);
 
       return res.status(200).json({
         success: true,
@@ -392,6 +388,7 @@ class ApiUserController {
   async logout(req, res) {
     const token = extractToken(req);
     const revoked = revokeToken(token);
+    clearSessionCookie(res);
     return res.status(200).json({
       success: true,
       message: 'Signed out successfully.',
@@ -417,9 +414,10 @@ class ApiUserController {
       const normalizedEmail = String(email).trim();
       const user = await this.model.findByEmail(normalizedEmail);
       if (!user) {
-        return res.status(404).json({
-          success: false,
-          error: 'No account found with that email address.'
+        // Same answer as for a real account, so the endpoint can't be used to discover emails.
+        return res.status(200).json({
+          success: true,
+          message: 'If an account exists for that email, reset instructions have been sent.'
         });
       }
 
@@ -457,8 +455,8 @@ class ApiUserController {
         emailDelivery
       };
 
-      // Expose devResetToken only when simulated locally so developers can still test without credentials
-      if (emailDelivery && emailDelivery.simulated) {
+      // Expose devResetToken only in local development; in production it would let anyone reset any password.
+      if (emailDelivery && emailDelivery.simulated && process.env.NODE_ENV !== 'production') {
         responsePayload.devResetToken = token;
       }
 
@@ -486,11 +484,9 @@ class ApiUserController {
         });
       }
 
-      if (!password || String(password).length < 6) {
-        return res.status(400).json({
-          success: false,
-          error: 'New password must be at least 6 characters long.'
-        });
+      const passwordError = validatePassword(password);
+      if (passwordError) {
+        return res.status(400).json({ success: false, error: passwordError });
       }
 
       if (confirmPassword !== undefined && String(password) !== String(confirmPassword)) {
@@ -526,7 +522,7 @@ class ApiUserController {
         });
       }
 
-      this.passwords.set(user.email, String(password));
+      await this.model.setPasswordHash(user.id, await hashPassword(password));
       this.resetTokens.delete(trimmedToken);
 
       const confirmationEmail = await MailtrapService.sendPasswordChangedEmail(user).catch(() => null);
@@ -618,6 +614,7 @@ class ApiUserController {
       }
 
       const token = issueToken(user);
+      setSessionCookie(res, token);
 
       return res.status(isNewUser ? 201 : 200).json({
         success: true,
@@ -666,47 +663,11 @@ class ApiUserController {
    * Ensure the current user (defaulting to Eren Kılıç) holds the ADMIN role and issue an ADMIN token
    */
   async assignAdminToMe(req, res) {
-    try {
-      const { userId, email, name, department } = req.body || {};
-      let target = null;
-
-      if (userId) {
-        target = await this.model.findById(userId);
-      }
-      if (!target && email) {
-        target = await this.model.findByEmail(String(email).trim());
-      }
-      if (!target && req.user && req.user.id) {
-        target = await this.model.findById(req.user.id);
-      }
-      if (!target) {
-        target = (await this.model.findByEmail('eren@alumni.edu')) || (await this.model.findById('1'));
-      }
-
-      if (!target) {
-        target = await this.model.create({
-          name: name && String(name).trim() ? String(name).trim() : 'Eren Kılıç',
-          email: email && String(email).trim() ? String(email).trim() : 'eren@alumni.edu',
-          role: 'ADMIN',
-          department: department && String(department).trim() ? String(department).trim() : 'Software Engineering'
-        });
-      } else if (String(target.role).toUpperCase() !== 'ADMIN') {
-        target = await this.model.update(target.id, { role: 'ADMIN' }, true);
-      }
-
-      const token = issueToken(target);
-      return res.status(200).json({
-        success: true,
-        message: `ADMIN role assigned to ${target.name}`,
-        token,
-        user: target
-      });
-    } catch (err) {
-      return res.status(400).json({
-        success: false,
-        error: 'Failed to assign ADMIN role: ' + err.message
-      });
-    }
+    // Removed: this endpoint let anyone obtain an ADMIN token. Admins are promoted via PATCH /api/users/:id by another admin.
+    return res.status(410).json({
+      success: false,
+      error: 'This endpoint has been removed. Ask an existing admin to change your role.'
+    });
   }
 
   /**

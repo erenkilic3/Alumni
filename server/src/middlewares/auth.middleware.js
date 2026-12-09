@@ -9,24 +9,40 @@
  * - `requireOwnershipOrAdmin(paramKey)`: Enforces resource ownership or ADMIN bypass
  */
 
+const crypto = require('crypto');
 const UserModel = require('../models/user.model');
 
 const TOKEN_PREFIX = 'as_tok_';
+const SESSION_COOKIE = 'as_session';
+const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const revokedTokens = new Set();
 
+// Tokens are HMAC-signed. Set AUTH_SECRET in the environment so sessions survive restarts;
+// without it a random per-process secret is used and everyone is signed out on restart.
+const AUTH_SECRET = process.env.AUTH_SECRET && process.env.AUTH_SECRET.length >= 32
+  ? process.env.AUTH_SECRET
+  : crypto.randomBytes(32).toString('hex');
+if (!process.env.AUTH_SECRET || process.env.AUTH_SECRET.length < 32) {
+  console.warn('⚠️ AUTH_SECRET is not set (or shorter than 32 chars): using a random secret; sessions reset on every restart.');
+}
+
+function sign(payloadB64) {
+  return crypto.createHmac('sha256', AUTH_SECRET).update(payloadB64).digest('base64url');
+}
+
 /**
- * Issue a bearer token for an authenticated user
+ * Issue a signed bearer token for an authenticated user
  * @param {Object} user
  * @returns {string}
  */
 function issueToken(user) {
-  const payload = {
+  const now = Date.now();
+  const payload = Buffer.from(JSON.stringify({
     id: String(user.id),
-    email: String(user.email),
-    role: String(user.role || 'STUDENT').toUpperCase(),
-    iat: Date.now()
-  };
-  return TOKEN_PREFIX + Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+    iat: now,
+    exp: now + TOKEN_TTL_MS
+  }), 'utf8').toString('base64url');
+  return `${TOKEN_PREFIX}${payload}.${sign(payload)}`;
 }
 
 /**
@@ -49,100 +65,81 @@ function isTokenRevoked(token) {
   return Boolean(token && revokedTokens.has(token));
 }
 
+function readCookie(req, name) {
+  const header = req.headers && req.headers.cookie;
+  if (!header) return null;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx > 0 && part.slice(0, idx).trim() === name) {
+      return decodeURIComponent(part.slice(idx + 1).trim());
+    }
+  }
+  return null;
+}
+
 /**
- * Extract token from Authorization header, x-auth-token, query, or body
+ * Extract token from the Authorization header, x-auth-token header, or the session cookie
  * @param {import('express').Request} req
  * @returns {string|null}
  */
 function extractToken(req) {
   if (!req) return null;
 
-  const authHeader = req.headers && (req.headers.authorization || req.headers.Authorization);
+  const authHeader = req.headers && req.headers.authorization;
   if (typeof authHeader === 'string' && authHeader.trim()) {
     const parts = authHeader.trim().split(/\s+/);
-    if (parts.length === 2 && /^Bearer$/i.test(parts[0])) {
-      return parts[1].trim();
-    }
-    if (parts.length === 1 && parts[0].startsWith(TOKEN_PREFIX)) {
-      return parts[0];
-    }
+    if (parts.length === 2 && /^Bearer$/i.test(parts[0])) return parts[1].trim();
+    if (parts.length === 1 && parts[0].startsWith(TOKEN_PREFIX)) return parts[0];
   }
 
-  const headerToken = req.headers && (req.headers['x-auth-token'] || req.headers['X-Auth-Token']);
-  if (typeof headerToken === 'string' && headerToken.trim()) {
-    return headerToken.trim();
-  }
+  const headerToken = req.headers && req.headers['x-auth-token'];
+  if (typeof headerToken === 'string' && headerToken.trim()) return headerToken.trim();
 
-  if (req.query && typeof req.query.token === 'string' && req.query.token.trim()) {
-    return req.query.token.trim();
-  }
-
-  if (req.body && typeof req.body.token === 'string' && req.body.token.trim()) {
-    return req.body.token.trim();
-  }
-
-  return null;
+  return readCookie(req, SESSION_COOKIE);
 }
 
 /**
- * Decode and validate an issued token string
+ * Verify signature, expiry and revocation of a token
  * @param {string|null} token
- * @returns {{ id: string, email: string, role?: string, iat?: number } | null}
+ * @returns {{ id: string, iat: number, exp: number } | null}
  */
 function verifyToken(token) {
-  if (!token || typeof token !== 'string' || !token.startsWith(TOKEN_PREFIX)) {
-    return null;
-  }
-  if (isTokenRevoked(token)) {
-    return null;
-  }
+  if (!token || typeof token !== 'string' || !token.startsWith(TOKEN_PREFIX)) return null;
+  if (isTokenRevoked(token)) return null;
 
-  const rawPayload = token.slice(TOKEN_PREFIX.length);
-  if (!rawPayload) return null;
+  const body = token.slice(TOKEN_PREFIX.length);
+  const dot = body.lastIndexOf('.');
+  if (dot <= 0) return null;
 
-  try {
-    const decoded = Buffer.from(rawPayload, 'base64url').toString('utf8');
-    if (decoded.startsWith('{')) {
-      const parsed = JSON.parse(decoded);
-      if (parsed && (parsed.id || parsed.email)) {
-        return {
-          id: parsed.id ? String(parsed.id) : null,
-          email: parsed.email ? String(parsed.email) : null,
-          role: parsed.role ? String(parsed.role).toUpperCase() : undefined,
-          iat: parsed.iat
-        };
-      }
-    }
-  } catch (err) {
-    // Fallback to base64 colon format below
-  }
+  const payloadB64 = body.slice(0, dot);
+  const expected = Buffer.from(sign(payloadB64));
+  const actual = Buffer.from(body.slice(dot + 1));
+  if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) return null;
 
   try {
-    const decodedLegacy = Buffer.from(rawPayload, 'base64').toString('utf8');
-    if (decodedLegacy.startsWith('{')) {
-      const parsed = JSON.parse(decodedLegacy);
-      if (parsed && (parsed.id || parsed.email)) {
-        return {
-          id: parsed.id ? String(parsed.id) : null,
-          email: parsed.email ? String(parsed.email) : null,
-          role: parsed.role ? String(parsed.role).toUpperCase() : undefined,
-          iat: parsed.iat
-        };
-      }
-    }
-    const sepIdx = decodedLegacy.indexOf(':');
-    if (sepIdx > 0) {
-      const id = decodedLegacy.slice(0, sepIdx);
-      const email = decodedLegacy.slice(sepIdx + 1);
-      if (id && email) {
-        return { id: String(id), email: String(email) };
-      }
-    }
+    const claims = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+    if (!claims || !claims.id || !claims.exp || Date.now() > claims.exp) return null;
+    return { id: String(claims.id), iat: claims.iat, exp: claims.exp };
   } catch (err) {
     return null;
   }
+}
 
-  return null;
+/**
+ * Set / clear the HttpOnly session cookie (lets same-origin pages and forms authenticate)
+ */
+function setSessionCookie(res, token) {
+  res.cookie(SESSION_COOKIE, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.COOKIE_SECURE === 'true',
+    maxAge: TOKEN_TTL_MS,
+    path: '/'
+  });
+}
+
+function clearSessionCookie(res) {
+  res.clearCookie(SESSION_COOKIE, { path: '/' });
 }
 
 /**
@@ -183,23 +180,10 @@ async function authMiddleware(req, res, next) {
       return next();
     }
 
-    let user = null;
-    if (claims.id) {
-      user = await UserModel.findById(claims.id).catch(() => null);
-    }
-    if (!user && claims.email) {
-      user = await UserModel.findByEmail(claims.email).catch(() => null);
-    }
-
+    // The token only carries the user id; role and identity always come from the database.
+    const user = await UserModel.findById(claims.id).catch(() => null);
     if (user) {
       req.user = user;
-      req.auth = { isAuthenticated: true, token, claims };
-    } else if (claims.id && claims.email) {
-      req.user = {
-        id: String(claims.id),
-        email: String(claims.email),
-        role: (claims.role || 'STUDENT').toUpperCase()
-      };
       req.auth = { isAuthenticated: true, token, claims };
     }
   } catch (err) {
@@ -322,12 +306,48 @@ function requireOwnershipOrAdmin(paramKey = 'id') {
   };
 }
 
+/**
+ * Allow ADMIN, or the user who owns the resource. `getOwnerId(req)` resolves the owning user id
+ * (or null when the resource does not exist, which lets the controller return 404).
+ * @param {(req: import('express').Request) => Promise<string|null>} getOwnerId
+ * @returns {import('express').RequestHandler}
+ */
+function requireOwnerOrAdmin(getOwnerId) {
+  return async (req, res, next) => {
+    if (!req.user) await authMiddleware(req, res, () => {});
+    if (!req.user) {
+      return res.status(401).json({ success: false, status: 401, error: 'Unauthorized', reason: 'Please sign in.' });
+    }
+    if (String(req.user.role).toUpperCase() === 'ADMIN') return next();
+
+    let ownerId = null;
+    try {
+      ownerId = await getOwnerId(req);
+    } catch (err) {
+      ownerId = null;
+    }
+    if (ownerId === undefined) return next(); // resource not found: let the controller answer 404
+    const owners = Array.isArray(ownerId) ? ownerId : [ownerId];
+    if (owners.some((o) => o !== null && o !== undefined && String(o) === String(req.user.id))) return next();
+
+    return res.status(403).json({
+      success: false,
+      status: 403,
+      error: 'Forbidden',
+      reason: 'You can only change your own records.'
+    });
+  };
+}
+
 module.exports = authMiddleware;
 module.exports.authMiddleware = authMiddleware;
 module.exports.requireAuth = requireAuth;
 module.exports.requireRole = requireRole;
 module.exports.requireOwnershipOrAdmin = requireOwnershipOrAdmin;
+module.exports.requireOwnerOrAdmin = requireOwnerOrAdmin;
 module.exports.issueToken = issueToken;
+module.exports.setSessionCookie = setSessionCookie;
+module.exports.clearSessionCookie = clearSessionCookie;
 module.exports.verifyToken = verifyToken;
 module.exports.extractToken = extractToken;
 module.exports.revokeToken = revokeToken;

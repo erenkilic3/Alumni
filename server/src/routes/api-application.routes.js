@@ -1,5 +1,15 @@
 const express = require('express');
 const router = express.Router();
+const { signedIn, admin, alumniOrAdmin, actAsSelf, scopeToSelf, stripRoleUnlessAdmin, ownsAlumni, ownsJob, ownsApplication, ownsApplicationJob, inApplication, isSelfOrAdmin } = require('../middlewares/guards');
+
+// Reviewers may change an application's status/notes, never who applied or to which job.
+function lockApplication(req, res, next) {
+  const isAdmin = req.user && String(req.user.role).toUpperCase() === 'ADMIN';
+  if (req.body && !isAdmin) {
+    ['userId', 'user_id', 'jobId', 'job_id', 'applicantName', 'applicant_name', 'applicantEmail', 'applicant_email'].forEach((k) => delete req.body[k]);
+  }
+  next();
+}
 const { ApiApplicationController } = require('../controllers');
 
 /**
@@ -18,23 +28,23 @@ const { ApiApplicationController } = require('../controllers');
  */
 
 // Count endpoint (must precede /:id)
-router.get('/api/applications/count', ApiApplicationController.count);
+router.get('/api/applications/count', signedIn, scopeToSelf, ApiApplicationController.count);
 
 // Direct collection endpoints
-router.get('/api/applications', ApiApplicationController.getAll);
-router.post('/api/applications', ApiApplicationController.create);
+router.get('/api/applications', signedIn, scopeToSelf, ApiApplicationController.getAll);
+router.post('/api/applications', signedIn, actAsSelf, ApiApplicationController.create);
 
 // Direct single resource endpoints (both plural and singular aliases)
-router.get('/api/applications/:id', ApiApplicationController.getById);
-router.get('/api/application/:id', ApiApplicationController.getById);
+router.get('/api/applications/:id', inApplication, ApiApplicationController.getById);
+router.get('/api/application/:id', inApplication, ApiApplicationController.getById);
 
-router.put('/api/applications/:id', ApiApplicationController.update);
-router.put('/api/application/:id', ApiApplicationController.update);
+router.put('/api/applications/:id', ownsApplicationJob, lockApplication, ApiApplicationController.update);
+router.put('/api/application/:id', ownsApplicationJob, lockApplication, ApiApplicationController.update);
 
-router.patch('/api/applications/:id', ApiApplicationController.patch);
-router.patch('/api/application/:id', ApiApplicationController.patch);
+router.patch('/api/applications/:id', ownsApplicationJob, lockApplication, ApiApplicationController.patch);
+router.patch('/api/application/:id', ownsApplicationJob, lockApplication, ApiApplicationController.patch);
 
-router.delete('/api/applications/:id', ApiApplicationController.delete);
-router.delete('/api/application/:id', ApiApplicationController.delete);
+router.delete('/api/applications/:id', ownsApplication, ApiApplicationController.delete);
+router.delete('/api/application/:id', ownsApplication, ApiApplicationController.delete);
 
 module.exports = router;

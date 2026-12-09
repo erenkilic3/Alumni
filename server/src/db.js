@@ -89,6 +89,8 @@ async function initDb() {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
     `);
+    // Hashed passwords (scrypt). Accounts without a hash cannot sign in with a password.
+    await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT');
 
     // 2. Announcements Table
     await pool.query(`

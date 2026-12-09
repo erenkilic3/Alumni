@@ -295,16 +295,21 @@ function guardian5xxMiddleware(err, req, res, next) {
     req.query?.format !== 'json' &&
     !route.startsWith('/api/');
 
+  // Internal reasons (file paths, SQL errors) stay in the server log; in production clients only get the incident id.
+  const publicReason = process.env.NODE_ENV === 'production'
+    ? 'An unexpected error occurred. Please try again later.'
+    : reason;
+
   if (isBrowserHtml) {
-    return res.status(statusCode).send(render5xxHtml(statusCode, errorName, method, route, reason, incidentId));
+    return res.status(statusCode).send(render5xxHtml(statusCode, errorName, method, route, publicReason, incidentId));
   }
 
   const responsePayload = {
     success: false,
     status: statusCode,
     error: errorName,
-    reason,
-    message: reason,
+    reason: publicReason,
+    message: publicReason,
     incidentId,
     method,
     route,
