@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <title>Job — AlumniSphere</title>
+  <meta name="description" content="A job or internship shared by an alumnus on AlumniSphere.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    .job-page { flex: 1 0 auto; padding: 32px 0 72px; }
+    .back-link { display: inline-flex; gap: 6px; color: var(--muted); font-size: 14px; text-decoration: none; margin-bottom: 20px; }
+    .back-link:hover { color: var(--ink); }
+
+    .job-head { display: flex; gap: 20px; align-items: flex-start; padding-bottom: 28px; border-bottom: 1px solid var(--line); }
+    .company-mark { width: 64px; height: 64px; flex: none; border-radius: 14px; display: grid; place-items: center; background: var(--surface-tint, #f1f3f2); font-size: 22px; font-weight: 700; }
+    .job-head h1 { margin: 0; font-size: clamp(24px, 3vw, 32px); letter-spacing: -0.02em; }
+    .job-company { margin: 4px 0 12px; font-size: 16px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; color: var(--ink-soft, var(--ink)); background: var(--surface, #fff); }
+    .chip.warn { border-color: #f0c36d; background: #fff8e6; color: #8a5a00; }
+    .chip.closed { border-color: var(--line-strong); color: var(--muted); }
+    [data-theme="dark"] .chip.warn { background: #3a2f12; color: #f5d389; border-color: #6b5420; }
+    .job-head-actions { margin-left: auto; display: flex; gap: 8px; }
+
+    .job-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 32px; margin-top: 28px; align-items: start; }
+    .job-section { margin-bottom: 32px; }
+    .job-section h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
+    .job-description { margin: 0; font-size: 15px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .req-list { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 15px; }
+
+    .side-card { border: 1px solid var(--line); border-radius: var(--radius, 12px); padding: 20px; background: var(--surface, #fff); margin-bottom: 20px; }
+    .side-card h2 { margin: 0 0 6px; font-size: 16px; }
+    .side-card > p { margin: 0 0 14px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+    .side-card label { display: block; margin: 12px 0 6px; font-size: 13px; font-weight: 500; }
+    .side-card textarea, .side-card input, .side-card select {
+      width: 100%; font: inherit; font-size: 14px; padding: 9px 12px; border: 1px solid var(--line-strong, var(--line));
+      border-radius: 8px; background: var(--surface-raised, #fff); color: var(--ink);
+    }
+    .side-card textarea { min-height: 130px; resize: vertical; }
+    .form-msg { margin-top: 10px; font-size: 14px; }
+    .form-msg.error { color: var(--danger, #b42318); }
+    .sticky { position: sticky; top: 84px; }
+
+    /* Application progress */
+    .tracker { list-style: none; margin: 16px 0; padding: 0; display: grid; gap: 0; }
+    .tracker li { position: relative; display: flex; gap: 12px; padding-bottom: 18px; font-size: 14px; color: var(--muted); }
+    .tracker li:last-child { padding-bottom: 0; }
+    .tracker li::before { content: ''; position: absolute; left: 10px; top: 22px; bottom: 0; width: 2px; background: var(--line); }
+    .tracker li:last-child::before { display: none; }
+    .tracker .dot { position: relative; z-index: 1; flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line-strong, var(--line)); background: var(--surface, #fff); display: grid; place-items: center; font-size: 12px; }
+    .tracker li.done { color: var(--ink); }
+    .tracker li.done .dot { background: var(--ink); border-color: var(--ink); color: var(--paper, #fff); }
+    .tracker li.done::before { background: var(--ink); }
+    .tracker li.current { color: var(--ink); font-weight: 600; }
+    .tracker li.current .dot { border-color: var(--ink); }
+    .tracker li.accepted .dot { background: var(--green, #0b7a5f); border-color: var(--green, #0b7a5f); color: #fff; }
+    .tracker li.rejected .dot { background: var(--danger, #b42318); border-color: var(--danger, #b42318); color: #fff; }
+    .tracker small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+    /* Applicants (poster view) */
+    .applicant { padding: 14px 0; border-top: 1px solid var(--line); }
+    .applicant:first-of-type { border-top: 0; padding-top: 0; }
+    .applicant-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+    .applicant-head strong { font-size: 14px; }
+    .applicant-head span { font-size: 12px; color: var(--muted); }
+    .applicant details { margin: 8px 0; font-size: 14px; }
+    .applicant summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+    .applicant details p { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+    .applicant-actions { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+    .applicant-actions select { width: auto; flex: 1; padding: 6px 10px; }
+    .applicant-actions a { font-size: 13px; }
+
+    .poster { display: flex; gap: 12px; align-items: center; }
+    .poster .avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-tint, #f1f3f2); font-weight: 600; font-size: 14px; flex: none; }
+    .poster strong { display: block; font-size: 14px; }
+    .poster a { font-size: 13px; }
+
+    .skeleton { background: linear-gradient(90deg, var(--surface-tint, #eee) 25%, var(--line, #e5e5e5) 50%, var(--surface-tint, #eee) 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite; border-radius: 6px; }
+    @keyframes shimmer { to { background-position: -200% 0; } }
+    @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+
+    @media (max-width: 900px) {
+      .job-layout { grid-template-columns: 1fr; }
+      .job-layout aside { order: -1; }
+      .sticky { position: static; }
+      .job-head { flex-wrap: wrap; }
+      .job-head-actions { margin-left: 0; width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="job-page">
+    <div class="container" id="jobRoot" aria-live="polite">
+      <a class="back-link" href="/#jobs">&larr; All jobs</a>
+      <div class="job-head" aria-hidden="true">
+        <div class="company-mark skeleton"></div>
+        <div style="flex:1">
+          <div class="skeleton" style="height:30px;width:340px;max-width:85%"></div>
+          <div class="skeleton" style="height:16px;width:180px;margin-top:12px"></div>
+          <div class="skeleton" style="height:26px;width:300px;max-width:90%;margin-top:14px"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const LOCALE = document.documentElement.lang || 'en';
+      const API = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const root = document.getElementById('jobRoot');
+      const jobId = decodeURIComponent(location.pathname.split('/').filter(Boolean)[1] || '');
+      let user = null;
+      try { user = JSON.parse(localStorage.getItem('alumni_auth_user') || 'null'); } catch (_) {}
+      const role = user ? String(user.role || '').toUpperCase() : 'GUEST';
+
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '');
+      const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((p) => p[0] || '').join('').toUpperCase() || '?';
+      const dateText = (iso) => new Date(iso).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
+
+      function ago(iso) {
+        const days = Math.floor((Date.now() - new Date(iso)) / 86400000);
+        if (days <= 0) return 'Posted today';
+        if (days === 1) return 'Posted yesterday';
+        if (days < 30) return `Posted ${days} days ago`;
+        return 'Posted ' + dateText(iso);
+      }
+      function deadlineChip(deadline, closed) {
+        if (closed) return '<span class="chip closed">Closed</span>';
+        if (!deadline) return '';
+        // Whole calendar days between today and the deadline (inclusive of the deadline day).
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        const days = Math.round((new Date(deadline + 'T00:00:00') - today) / 86400000);
+        if (days < 0) return '<span class="chip closed">Deadline passed</span>';
+        if (days === 0) return '<span class="chip warn">Closes today</span>';
+        if (days <= 7) return `<span class="chip warn">Closes in ${days} day${days === 1 ? '' : 's'}</span>`;
+        return `<span class="chip">Apply by ${esc(dateText(deadline))}</span>`;
+      }
+
+      async function api(path, opts) {
+        const res = await fetch(API + path, opts);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) throw Object.assign(new Error(data.error || 'Something went wrong.'), { status: res.status });
+        return data;
+      }
+
+      const STEPS = [
+        { key: 'PENDING', label: 'Applied', hint: 'Your application was sent.' },
+        { key: 'REVIEWING', label: 'In review', hint: 'The poster is looking at applications.' },
+        { key: 'SHORTLISTED', label: 'Shortlisted', hint: "You're on the shortlist." },
+        { key: 'DECISION', label: 'Decision', hint: 'You will hear back here and by email.' }
+      ];
+      function trackerHtml(app) {
+        const status = String(app.status || 'PENDING').toUpperCase();
+        const decided = status === 'ACCEPTED' || status === 'REJECTED';
+        const currentIndex = decided ? 3 : Math.max(0, STEPS.findIndex((s) => s.key === status));
+        return `<ol class="tracker">${STEPS.map((s, i) => {
+          let cls = i < currentIndex ? 'done' : i === currentIndex ? 'current' : '';
+          let label = s.label, hint = s.hint, mark = i < currentIndex ? '✓' : '';
+          if (i === 3 && decided) {
+            cls = status === 'ACCEPTED' ? 'current accepted' : 'current rejected';
+            label = status === 'ACCEPTED' ? 'Accepted' : 'Not selected';
+            hint = status === 'ACCEPTED' ? 'Congratulations! The poster will be in touch.' : 'Not this time — keep applying, new roles come up often.';
+            mark = status === 'ACCEPTED' ? '✓' : '✕';
+          }
+          if (i === 0) hint = 'Sent ' + dateText(app.createdAt);
+          return `<li class="${cls}"><span class="dot" aria-hidden="true">${mark}</span><div>${label}<small>${esc(hint)}</small></div></li>`;
+        }).join('')}</ol>`;
+      }
+
+      function applyCard(job, myApp, isOwner, closed) {
+        if (isOwner) return '';
+        if (myApp) {
+          return `
+            <section class="side-card">
+              <h2>Your application</h2>
+              ${trackerHtml(myApp)}
+              <button class="btn btn-ghost btn-sm" type="button" id="withdrawBtn" data-id="${esc(myApp.id)}">Withdraw application</button>
+            </section>`;
+        }
+        if (closed) {
+          return `<section class="side-card"><h2>No longer accepting applications</h2><p>This role has closed. Browse other openings shared by alumni.</p><a class="btn btn-secondary btn-sm" href="/#jobs">See open jobs</a></section>`;
+        }
+        if (!user) {
+          return `<section class="side-card"><h2>Interested?</h2><p>Sign in to apply. You can follow your application's progress here.</p><a class="btn btn-primary btn-sm" href="/login?next=${encodeURIComponent(location.pathname)}">Log in to apply</a></section>`;
+        }
+        if (role === 'ADMIN') return '';
+        return `
+          <section class="side-card">
+            <h2>Apply</h2>
+            <p>Applying as <strong>${esc(user.name)}</strong> · ${esc(user.email)}</p>
+            <form id="applyForm" novalidate>
+              <label for="coverLetter">Why are you a good fit?</label>
+              <textarea id="coverLetter" maxlength="4000" placeholder="A few sentences about your experience and why this role interests you."></textarea>
+              <label for="resumeUrl">CV / portfolio link <span style="color:var(--muted);font-weight:400">(optional)</span></label>
+              <input id="resumeUrl" type="url" placeholder="https://…">
+              <button class="btn btn-primary btn-sm" type="submit" id="applyBtn" style="margin-top:14px;width:100%">Submit application</button>
+              <div class="form-msg" id="applyMsg" role="status"></div>
+            </form>
+          </section>`;
+      }
+
+      function applicantsCard(apps) {
+        const options = [['PENDING', 'New'], ['REVIEWING', 'In review'], ['SHORTLISTED', 'Shortlisted'], ['ACCEPTED', 'Accepted'], ['REJECTED', 'Not selected']];
+        return `
+          <section class="side-card">
+            <h2>Applicants (${apps.length})</h2>
+            ${apps.length ? '<p>Changing a status emails the applicant.</p>' : '<p>No one has applied yet. Share the link with students who might be a fit.</p>'}
+            ${apps.map((a) => `
+              <div class="applicant">
+                <div class="applicant-head"><strong>${esc(a.applicantName)}</strong><span>${esc(dateText(a.createdAt))}</span></div>
+                ${a.coverLetter ? `<details><summary>Read their note</summary><p>${esc(a.coverLetter)}</p></details>` : ''}
+                <div class="applicant-actions">
+                  <select data-app="${esc(a.id)}" aria-label="Status for ${esc(a.applicantName)}">
+                    ${options.map(([v, l]) => `<option value="${v}" ${String(a.status || 'PENDING').toUpperCase() === v ? 'selected' : ''}>${l}</option>`).join('')}
+                  </select>
+                  ${safeUrl(a.resumeUrl) ? `<a href="${esc(safeUrl(a.resumeUrl))}" target="_blank" rel="noopener noreferrer">CV</a>` : ''}
+                  <a href="mailto:${esc(a.applicantEmail)}">Email</a>
+                </div>
+              </div>`).join('')}
+          </section>`;
+      }
+
+      function render(job, { myApp, apps, isOwner, poster }) {
+        const closed = String(job.status || 'ACTIVE').toUpperCase() !== 'ACTIVE';
+        const reqs = Array.isArray(job.requirements) ? job.requirements.filter(Boolean) : [];
+        document.title = `${job.title} at ${job.company} — AlumniSphere`;
+
+        root.innerHTML = `
+          <a class="back-link" href="/#jobs">&larr; All jobs</a>
+          <div class="job-head">
+            <div class="company-mark" aria-hidden="true">${esc(initials(job.company))}</div>
+            <div>
+              <h1>${esc(job.title)}</h1>
+              <p class="job-company">${esc(job.company)}</p>
+              <div class="chips">
+                ${job.type ? `<span class="chip">${esc(job.type)}</span>` : ''}
+                ${job.location ? `<span class="chip">${esc(job.location)}</span>` : ''}
+                ${job.salaryRange ? `<span class="chip">${esc(job.salaryRange)}</span>` : ''}
+                ${deadlineChip(job.deadline, closed)}
+                <span class="chip">${esc(ago(job.createdAt))}</span>
+              </div>
+            </div>
+            <div class="job-head-actions">
+              ${isOwner ? `<button class="btn btn-secondary btn-sm" type="button" id="toggleJob">${closed ? 'Reopen' : 'Close job'}</button>` : ''}
+              <button class="btn btn-secondary btn-sm" type="button" id="shareBtn">Copy link</button>
+            </div>
+          </div>
+
+          <div class="job-layout">
+            <div>
+              <section class="job-section">
+                <h2>About the role</h2>
+                <p class="job-description">${esc(job.description)}</p>
+              </section>
+              ${reqs.length ? `<section class="job-section"><h2>What they're looking for</h2><ul class="req-list">${reqs.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></section>` : ''}
+              ${job.contactEmail ? `<section class="job-section"><h2>Questions?</h2><p class="job-description">Contact <a href="mailto:${esc(job.contactEmail)}">${esc(job.contactEmail)}</a></p></section>` : ''}
+            </div>
+            <aside>
+              <div class="sticky">
+                ${applyCard(job, myApp, isOwner, closed)}
+                ${isOwner ? applicantsCard(apps) : ''}
+                <section class="side-card">
+                  <h2>Shared by</h2>
+                  <div class="poster">
+                    <span class="avatar" aria-hidden="true">${esc(initials(job.postedBy))}</span>
+                    <div>
+                      <strong>${esc(job.postedBy || 'An alumnus')}</strong>
+                      ${poster ? `<a href="/people/${encodeURIComponent(poster.id)}">View profile${isOwner ? '' : ' · ask a question'}</a>` : ''}
+                    </div>
+                  </div>
+                </section>
+              </div>
+            </aside>
+          </div>`;
+
+        bind(job, { myApp, isOwner, closed });
+      }
+
+      function bind(job, { myApp, isOwner, closed }) {
+        document.getElementById('shareBtn').addEventListener('click', async (e) => {
+          try { await navigator.clipboard.writeText(location.href); e.target.textContent = 'Link copied'; } catch (_) { e.target.textContent = location.href; }
+          setTimeout(() => { e.target.textContent = 'Copy link'; }, 2000);
+        });
+
+        const toggle = document.getElementById('toggleJob');
+        if (toggle) toggle.addEventListener('click', async () => {
+          if (!closed && !confirm('Close this job? Students will no longer be able to apply.')) return;
+          toggle.disabled = true;
+          try {
+            await api(`/api/jobs/${encodeURIComponent(job.id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: closed ? 'ACTIVE' : 'CLOSED' }) });
+            load();
+          } catch (err) { alert(err.message); toggle.disabled = false; }
+        });
+
+        const form = document.getElementById('applyForm');
+        if (form) form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const msg = document.getElementById('applyMsg');
+          const btn = document.getElementById('applyBtn');
+          const coverLetter = document.getElementById('coverLetter').value.trim();
+          const resumeUrl = document.getElementById('resumeUrl').value.trim();
+          msg.className = 'form-msg'; msg.textContent = '';
+          if (coverLetter.length < 20) { msg.classList.add('error'); msg.textContent = 'Write at least a couple of sentences (20+ characters).'; return; }
+          if (resumeUrl && !safeUrl(resumeUrl)) { msg.classList.add('error'); msg.textContent = 'The CV link should start with https://'; return; }
+          btn.disabled = true; btn.textContent = 'Submitting…';
+          try {
+            await api('/api/applications', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jobId: job.id, coverLetter, resumeUrl: resumeUrl || undefined }) });
+            load();
+          } catch (err) {
+            msg.classList.add('error'); msg.textContent = err.message;
+            btn.disabled = false; btn.textContent = 'Submit application';
+          }
+        });
+
+        const withdraw = document.getElementById('withdrawBtn');
+        if (withdraw) withdraw.addEventListener('click', async () => {
+          if (!confirm('Withdraw your application? This cannot be undone.')) return;
+          try { await api(`/api/applications/${encodeURIComponent(withdraw.dataset.id)}`, { method: 'DELETE' }); load(); }
+          catch (err) { alert(err.message); }
+        });
+
+        root.querySelectorAll('select[data-app]').forEach((sel) => {
+          let previous = sel.value;
+          sel.addEventListener('change', async () => {
+            sel.disabled = true;
+            try {
+              await api(`/api/applications/${encodeURIComponent(sel.dataset.app)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: sel.value }) });
+              previous = sel.value;
+            } catch (err) { alert(err.message); sel.value = previous; }
+            sel.disabled = false;
+          });
+        });
+      }
+
+      function notFound() {
+        document.title = 'Job not found — AlumniSphere';
+        root.innerHTML = `<a class="back-link" href="/#jobs">&larr; All jobs</a>
+          <div class="empty-state" role="status"><h3>This job isn't available</h3><p>It may have been removed, or the link is incomplete.</p><a class="btn btn-primary btn-sm empty-cta" href="/#jobs">See open jobs</a></div>`;
+      }
+
+      async function load() {
+        if (!jobId) return notFound();
+        let job;
+        try {
+          job = (await api(`/api/jobs/${encodeURIComponent(jobId)}`)).job;
+        } catch (err) {
+          if (err.status === 404) return notFound();
+          root.innerHTML = '<div class="empty-state"><h3>Couldn\'t load this job</h3><p>Please refresh the page in a moment.</p></div>';
+          return;
+        }
+        if (!job) return notFound();
+
+        const isOwner = Boolean(user && (String(user.id) === String(job.userId) || role === 'ADMIN'));
+        const [myApp, apps, poster] = await Promise.all([
+          user && !isOwner ? api('/api/applications').then((d) => (d.applications || []).find((a) => String(a.jobId) === String(job.id)) || null).catch(() => null) : null,
+          isOwner ? api(`/api/jobs/${encodeURIComponent(job.id)}/applications`).then((d) => d.applications || []).catch(() => []) : [],
+          job.alumniId ? api(`/api/alumni/${encodeURIComponent(job.alumniId)}`).then((d) => d.alumni).catch(() => null)
+            : job.userId ? api(`/api/users/${encodeURIComponent(job.userId)}/alumni`).then((d) => d.alumni || (d.profiles || [])[0] || null).catch(() => null) : null
+        ]);
+        render(job, { myApp, apps, isOwner, poster });
+      }
+      load();
+    })();
+  </script>
+</body>
+</html>

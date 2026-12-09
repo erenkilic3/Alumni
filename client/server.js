@@ -65,6 +65,12 @@ Object.entries(PAGES).forEach(([route, file]) => {
   });
 });
 
+// Job detail: /jobs/<job id>
+app.get('/jobs/:id', (req, res) => {
+  res.set('Cache-Control', 'no-cache');
+  res.sendFile(path.join(PUBLIC_DIR, 'job.html'));
+});
+
 // Public alumni profile: /people/<alumni id>
 app.get('/people/:id', (req, res) => {
   res.set('Cache-Control', 'no-cache');

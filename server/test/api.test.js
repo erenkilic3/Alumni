@@ -304,6 +304,8 @@ test('alumni can post jobs, students can apply once, only the owner manages them
   const jobData = job.json.data || job.json.job || job.json;
   const jobId = jobData.id;
   assert.ok(jobId, 'job id returned');
+  assert.equal(jobData.postedBy, users.alumna.user.name, 'job is credited to the poster');
+  assert.equal(jobData.alumniId, users.alumna.alumni.id, 'job links to the poster\'s profile');
 
   const studentPost = await api('POST', '/api/jobs', { token: users.student.token, body: { title: 'x', company: 'y', description: 'z' } });
   assert.equal(studentPost.status, 403);
@@ -313,6 +315,14 @@ test('alumni can post jobs, students can apply once, only the owner manages them
     body: { jobId, coverLetter: 'I would love to join the team for the summer.' }
   });
   assert.ok(apply.status === 201 || apply.status === 200, apply.text);
+  const appId = (apply.json.application || apply.json.data || apply.json).id;
+  const review = await api('PATCH', `/api/applications/${appId}`, { token: users.alumna.token, body: { status: 'SHORTLISTED' } });
+  assert.equal(review.status, 200, review.text);
+  const mine = await api('GET', '/api/applications', { token: users.student.token });
+  assert.equal(mine.json.applications.find((a) => a.id === appId).status, 'SHORTLISTED');
+  const selfPromote = await api('PATCH', `/api/applications/${appId}`, { token: users.student.token, body: { status: 'ACCEPTED' } });
+  assert.equal(selfPromote.status, 403, 'applicants cannot set their own status');
+
   const twice = await api('POST', '/api/applications', { token: users.student.token, body: { jobId, coverLetter: 'Applying a second time.' } });
   assert.ok(twice.status >= 400 && twice.status < 500, `duplicate application should be refused, got ${twice.status}`);
 

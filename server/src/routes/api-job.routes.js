@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { signedIn, admin, alumniOrAdmin, actAsSelf, scopeToSelf, stripRoleUnlessAdmin, ownsAlumni, ownsJob, ownsApplication, ownsApplicationJob, inApplication, isSelfOrAdmin } = require('../middlewares/guards');
+const { signedIn, admin, alumniOrAdmin, actAsSelf, fillPoster, scopeToSelf, stripRoleUnlessAdmin, ownsAlumni, ownsJob, ownsApplication, ownsApplicationJob, inApplication, isSelfOrAdmin } = require('../middlewares/guards');
 const { ApiJobController } = require('../controllers');
 
 /**
@@ -23,7 +23,7 @@ router.get('/api/jobs/count', ApiJobController.count);
 
 // Direct collection endpoints
 router.get('/api/jobs', ApiJobController.getAll);
-router.post('/api/jobs', alumniOrAdmin, actAsSelf, ApiJobController.create);
+router.post('/api/jobs', alumniOrAdmin, actAsSelf, fillPoster, ApiJobController.create);
 
 // Direct single resource endpoints (both plural and singular aliases)
 router.get('/api/jobs/:id', ApiJobController.getById);

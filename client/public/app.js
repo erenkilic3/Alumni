@@ -144,6 +144,7 @@ async function loadStats() {
 // ==========================================================================
 // Job Board & Applications Management
 // ==========================================================================
+let jobsLoaded = false;
 async function loadJobs() {
   try {
     const res = await fetch(`${API_BASE_URL}/jobs`);
@@ -158,8 +159,11 @@ async function loadJobs() {
   } catch (e) {
     console.warn('Backend API not responding for jobs, using local store.');
   }
+  jobsLoaded = true;
   updateJobDropdowns();
   renderJobs();
+  // Application cards show job titles, so refresh them once jobs are known.
+  if (applicationsData.length) renderApplications();
 }
 
 function updateJobDropdowns() {
@@ -229,7 +233,7 @@ function renderJobs() {
       <article class="job-card" data-job-id="${h(job.id)}">
         <div class="job-card-header">
           <div class="job-title-group">
-            <h3>${h(job.title)}</h3>
+            <h3><a class="job-title-link" href="/jobs/${encodeURIComponent(job.id)}">${h(job.title)}</a></h3>
             <div class="job-company-badge">${h(job.company)} · ${h(job.location || 'Remote')}</div>
           </div>
           <div class="job-badges">
@@ -258,10 +262,12 @@ function renderJobs() {
             Posted by <strong>${h(job.postedBy || 'AlumniSphere')}</strong>
           </div>
           <div class="job-card-actions">
-            ${canManageJob(job) ? `<button class="btn btn-outline btn-sm" onclick="window.openJobAppsModal(${h(JSON.stringify(String(job.id)))})">Applicants</button>` : ''}
+            ${canManageJob(job) ? `<a class="btn btn-outline btn-sm" href="/jobs/${encodeURIComponent(job.id)}">Manage applicants</a>` : ''}
             ${statusClass !== 'status-active'
               ? '<span class="job-closed-note">No longer accepting applications</span>'
-              : (isOwnJob(job) ? '' : `<button class="btn btn-primary btn-sm" onclick="window.openApplyModal(${h(JSON.stringify(String(job.id)))})">Apply</button>`)}
+              : (isOwnJob(job) ? '' : (applicationsData.some(a => String(a.jobId) === String(job.id))
+                  ? `<a class="btn btn-secondary btn-sm" href="/jobs/${encodeURIComponent(job.id)}">Applied · track</a>`
+                  : `<a class="btn btn-primary btn-sm" href="/jobs/${encodeURIComponent(job.id)}">View &amp; apply</a>`))}
           </div>
         </div>
       </article>
@@ -291,6 +297,8 @@ async function loadApplications() {
     console.warn('Backend API not responding for applications, using local store.');
   }
   renderApplications();
+  // Job cards show "Applied" once we know which jobs this user applied to.
+  if (jobsData.length) renderJobs();
 }
 
 function getFilteredApplications() {
@@ -336,23 +344,26 @@ function renderApplications() {
 
   list.innerHTML = filtered.map(app => {
     const job = jobsData.find(j => String(j.id) === String(app.jobId));
-    const jobTitle = job ? `${job.title} (${job.company})` : 'Job no longer listed';
+    const jobTitle = job ? `${job.title} (${job.company})` : (jobsLoaded ? 'Job no longer listed' : 'Loading job…');
     const statusKey = (app.status || 'PENDING').toLowerCase();
+    const mine = isOwnApplication(app);
+    const jobLink = job ? `<a href="/jobs/${encodeURIComponent(job.id)}">${h(mine ? job.title : jobTitle)}</a>` : h(jobTitle);
 
     return `
       <article class="application-card" data-app-id="${h(app.id)}">
         <div class="app-card-header">
           <div class="applicant-info">
-            <h4>${h(app.applicantName)}</h4>
-            <div class="applicant-email">
-              ${h(app.applicantEmail)}
-            </div>
+            ${mine
+              ? `<h4 class="app-target-job">${jobLink}</h4><div class="applicant-email">${h(job ? [job.company, job.location].filter(Boolean).join(' · ') : '')}</div>`
+              : `<h4>${h(app.applicantName)}</h4><div class="applicant-email">${h(app.applicantEmail)}</div>`}
           </div>
           <div class="application-meta">
-            <span class="app-target-job">${h(jobTitle)}</span>
+            ${mine ? '' : `<span class="app-target-job">${jobLink}</span>`}
             <span class="app-status-badge status-badge-${h(statusKey)}">${formatStatus(app.status)}</span>
           </div>
         </div>
+
+        ${isOwnApplication(app) ? applicationProgress(app.status) : ''}
 
         ${app.coverLetter ? `
           <div class="app-cover-letter">${h(app.coverLetter)}</div>
@@ -363,7 +374,7 @@ function renderApplications() {
             ${app.resumeUrl ? `
               <a href="${h(safeUrl(app.resumeUrl))}" target="_blank" rel="noopener noreferrer" class="resume-btn-link">Resume</a>
             ` : '<span class="no-resume">No resume</span>'}
-            <span class="app-submitted">Submitted ${new Date(app.createdAt).toLocaleDateString()}</span>
+            <span class="app-submitted">Submitted ${new Date(app.createdAt).toLocaleDateString(document.documentElement.lang || 'en', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
           </div>
 
           <div class="app-action-buttons">
@@ -378,6 +389,18 @@ function renderApplications() {
       </article>
     `;
   }).join('');
+}
+
+/** Four-step progress bar for an applicant's own application. */
+function applicationProgress(status) {
+  const s = String(status || 'PENDING').toUpperCase();
+  const steps = ['Applied', 'In review', 'Shortlisted', s === 'ACCEPTED' ? 'Accepted' : s === 'REJECTED' ? 'Not selected' : 'Decision'];
+  const reached = { PENDING: 0, REVIEWING: 1, SHORTLISTED: 2, ACCEPTED: 3, REJECTED: 3 }[s] ?? 0;
+  const tone = s === 'ACCEPTED' ? 'accepted' : s === 'REJECTED' ? 'rejected' : '';
+  return `
+    <div class="app-progress ${tone}" role="img" aria-label="Progress: ${h(steps[reached])}">
+      ${steps.map((label, i) => `<div class="app-progress-step ${i <= reached ? 'reached' : ''} ${i === reached ? 'current' : ''}"><span></span>${h(label)}</div>`).join('')}
+    </div>`;
 }
 
 // --------------------------------------------------------------------------

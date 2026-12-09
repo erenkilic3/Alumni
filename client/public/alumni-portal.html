@@ -362,7 +362,7 @@
           const items = data.conversations || [];
           badge.hidden = !data.unread;
           badge.textContent = data.unread ? data.unread + ' new' : '';
-          const ago = (iso) => new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+          const ago = (iso) => new Date(iso).toLocaleString(document.documentElement.lang || 'en', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
           listEl.innerHTML = items.length
             ? items.slice(0, 5).map(c => `
               <a class="message-item ${c.unread ? 'unread' : ''}" href="/messages?c=${encodeURIComponent(c.id)}">

@@ -119,6 +119,7 @@
   <script src="/nav-role.js"></script>
   <script>
     (function () {
+      const LOCALE = document.documentElement.lang || 'en';
       const API = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
       const inbox = document.getElementById('inbox');
       const listEl = document.getElementById('convoList');
@@ -134,17 +135,17 @@
 
       function shortTime(iso) {
         const d = new Date(iso); const now = new Date();
-        if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
         const diffDays = (now - d) / 86400000;
-        if (diffDays < 6) return d.toLocaleDateString([], { weekday: 'short' });
-        return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+        if (diffDays < 6) return d.toLocaleDateString(LOCALE, { weekday: 'short' });
+        return d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' });
       }
       const dayLabel = (iso) => {
         const d = new Date(iso); const now = new Date();
         const y = new Date(now); y.setDate(now.getDate() - 1);
         if (d.toDateString() === now.toDateString()) return 'Today';
         if (d.toDateString() === y.toDateString()) return 'Yesterday';
-        return d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+        return d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
       };
 
       async function api(path, opts) {
@@ -199,7 +200,7 @@
           const day = new Date(m.createdAt).toDateString();
           const sep = day !== lastDay ? `<div class="day-sep">${esc(dayLabel(m.createdAt))}</div>` : '';
           lastDay = day;
-          return `${sep}<div class="bubble ${m.mine ? 'mine' : 'theirs'}">${esc(m.body)}<time datetime="${esc(m.createdAt)}">${esc(new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</time></div>`;
+          return `${sep}<div class="bubble ${m.mine ? 'mine' : 'theirs'}">${esc(m.body)}<time datetime="${esc(m.createdAt)}">${esc(new Date(m.createdAt).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }))}</time></div>`;
         }).join('');
 
         threadEl.innerHTML = `
@@ -265,7 +266,7 @@
             });
             text.value = ''; grow();
             const m = res.message;
-            box.insertAdjacentHTML('beforeend', `<div class="bubble mine">${esc(m.body)}<time datetime="${esc(m.createdAt)}">${esc(new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</time></div>`);
+            box.insertAdjacentHTML('beforeend', `<div class="bubble mine">${esc(m.body)}<time datetime="${esc(m.createdAt)}">${esc(new Date(m.createdAt).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }))}</time></div>`);
             box.scrollTop = box.scrollHeight;
             lastRenderedCount += 1;
             loadList();

@@ -105,6 +105,26 @@ async function checkApplication(req, res, next) {
   }
 }
 
+/** A new job is credited to the person posting it and linked to their alumni profile. */
+async function fillPoster(req, res, next) {
+  try {
+    if (req.user && req.body) {
+      const posterId = String(req.body.userId || req.user.id);
+      if (!isAdmin(req) || !req.body.postedBy) {
+        const poster = posterId === String(req.user.id) ? req.user : await models().UserModel.findById(posterId);
+        if (poster && poster.name) req.body.postedBy = poster.name;
+      }
+      if (!req.body.alumniId) {
+        const profile = await models().AlumniModel.findByUserId(posterId);
+        if (profile) req.body.alumniId = profile.id;
+      }
+    }
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
 /** A signed-in applicant need not retype their name and email. */
 function fillApplicant(req, res, next) {
   if (req.user && req.body) {
@@ -139,6 +159,7 @@ module.exports = {
   alumniOrAdmin,
   actAsSelf,
   fillApplicant,
+  fillPoster,
   checkApplication,
   scopeToSelf,
   stripRoleUnlessAdmin,
