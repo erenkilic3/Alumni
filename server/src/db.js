@@ -5,7 +5,11 @@ require('dotenv').config();
 function createPool() {
   const dbUrl = process.env.DATABASE_URL;
   if (dbUrl) {
-    return new Pool({ connectionString: dbUrl });
+    const requiresSsl = /sslmode=require/i.test(dbUrl) || process.env.DB_SSL === 'true';
+    return new Pool({
+      connectionString: dbUrl,
+      ...(requiresSsl ? { ssl: { rejectUnauthorized: false } } : {})
+    });
   }
 
   return new Pool({
@@ -14,6 +18,7 @@ function createPool() {
     host: process.env.DB_HOST || 'localhost',
     port: parseInt(process.env.DB_PORT || '5432', 10),
     database: process.env.DB_NAME || 'alumni_db',
+    ...(process.env.DB_SSL === 'true' ? { ssl: { rejectUnauthorized: false } } : {})
   });
 }
 

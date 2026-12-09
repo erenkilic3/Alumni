@@ -8,10 +8,13 @@
 (function (global) {
   'use strict';
 
-  const BACKEND_ORIGIN =
-    typeof window !== 'undefined' && window.location && window.location.port === '5001'
-      ? ''
-      : 'http://localhost:5001';
+  const IS_LOCAL_CLIENT_DEV =
+    typeof window !== 'undefined' &&
+    window.location &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+    window.location.port === '3000';
+
+  const BACKEND_ORIGIN = IS_LOCAL_CLIENT_DEV ? 'http://localhost:5001' : '';
 
   const MENU_BY_ROLE = {
     GUEST: [
@@ -144,6 +147,14 @@
 
     // 4. Render dynamic nav bars on standalone pages (login, register, admin)
     renderDynamicNavContainers(role);
+
+    // 5. Resolve backend-hosted links cleanly across localhost:3000 and production domains
+    document.querySelectorAll('a[data-backend-path]').forEach(function (link) {
+      const targetPath = link.getAttribute('data-backend-path');
+      if (targetPath) {
+        link.setAttribute('href', BACKEND_ORIGIN + targetPath);
+      }
+    });
 
     return { user: user, role: role };
   }

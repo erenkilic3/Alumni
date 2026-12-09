@@ -2,7 +2,11 @@
 // Alumni Tracking System - Frontend Client Logic
 // ==========================================================================
 
-const API_BASE_URL = 'http://localhost:5001/api';
+const IS_LOCAL_CLIENT_DEV =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+  window.location.port === '3000';
+const API_BASE_URL = IS_LOCAL_CLIENT_DEV ? 'http://localhost:5001/api' : '/api';
 
 // Fallback seed data in case API server is starting up
 const fallbackAlumni = [

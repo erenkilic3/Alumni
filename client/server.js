@@ -23,7 +23,8 @@ app.get(['/api/health', '/health'], (req, res) => {
 app.get(['/api/swagger', '/swagger', '/api/docs'], (req, res) => {
   const backendPort = process.env.BACKEND_PORT || 5001;
   const queryString = req.url.includes('?') ? req.url.substring(req.url.indexOf('?')) : '';
-  res.redirect(`http://localhost:${backendPort}/api/swagger${queryString}`);
+  const targetOrigin = process.env.BACKEND_PUBLIC_URL || `http://localhost:${backendPort}`;
+  res.redirect(`${targetOrigin.replace(/\/$/, '')}/api/swagger${queryString}`);
 });
 
 // Dedicated Register & Login page routes

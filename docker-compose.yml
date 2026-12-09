@@ -10,7 +10,8 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-alumni_secure_password}
       POSTGRES_DB: ${DB_NAME:-alumni_db}
     ports:
-      - "${DB_PORT:-5432}:5432"
+      # Bound to loopback so PostgreSQL is never exposed to the public internet on a VPS/Droplet
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./server/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -23,7 +24,7 @@ services:
     networks:
       - alumni_network
 
-  # 2. Node.js Backend API Service (Controller & Model Layer)
+  # 2. Node.js Backend API Service (Controller, Service & Model Layer)
   # Connects to PostgreSQL via server/src/db.js with persistent CRUD & auto-seeding
   server:
     build:
@@ -33,16 +34,52 @@ services:
     restart: always
     environment:
       PORT: 5001
-      NODE_ENV: development
+      NODE_ENV: ${NODE_ENV:-production}
       DATABASE_URL: postgresql://${DB_USER:-alumni_admin}:${DB_PASSWORD:-alumni_secure_password}@db:5432/${DB_NAME:-alumni_db}?schema=public
       DB_USER: ${DB_USER:-alumni_admin}
       DB_PASSWORD: ${DB_PASSWORD:-alumni_secure_password}
       DB_NAME: ${DB_NAME:-alumni_db}
       DB_HOST: db
       DB_PORT: 5432
-      CLIENT_URL: http://localhost:3000
+      CLIENT_URL: ${CLIENT_URL:-http://localhost:3000}
+      # Outbound Mailtrap Email API
+      MAILTRAP_MODE: ${MAILTRAP_MODE:-sandbox}
+      MAILTRAP_API_TOKEN: ${MAILTRAP_API_TOKEN:-}
+      MAILTRAP_INBOX_ID: ${MAILTRAP_INBOX_ID:-}
+      MAILTRAP_FROM_EMAIL: ${MAILTRAP_FROM_EMAIL:-noreply@alumni.edu}
+      MAILTRAP_FROM_NAME: ${MAILTRAP_FROM_NAME:-AlumniSphere}
+      # Google OAuth & LinkedIn OpenID Connect & GitHub REST
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      LINKEDIN_CLIENT_ID: ${LINKEDIN_CLIENT_ID:-}
+      LINKEDIN_CLIENT_SECRET: ${LINKEDIN_CLIENT_SECRET:-}
+      LINKEDIN_REDIRECT_URI: ${LINKEDIN_REDIRECT_URI:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      # Email Automation (Resend / Brevo)
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-AlumniSphere <onboarding@resend.dev>}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      BREVO_FROM_EMAIL: ${BREVO_FROM_EMAIL:-noreply@alumni.edu}
+      BREVO_FROM_NAME: ${BREVO_FROM_NAME:-AlumniSphere}
+      # Events & Mentorship (Google Calendar & Zoom / Calendly)
+      GOOGLE_CALENDAR_ACCESS_TOKEN: ${GOOGLE_CALENDAR_ACCESS_TOKEN:-}
+      ZOOM_ACCOUNT_ID: ${ZOOM_ACCOUNT_ID:-}
+      ZOOM_CLIENT_ID: ${ZOOM_CLIENT_ID:-}
+      ZOOM_CLIENT_SECRET: ${ZOOM_CLIENT_SECRET:-}
+      CALENDLY_BOOKING_URL: ${CALENDLY_BOOKING_URL:-}
+      # Location & Alumni Map (Google Maps / Mapbox)
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+      MAPBOX_ACCESS_TOKEN: ${MAPBOX_ACCESS_TOKEN:-}
+      # Media & File Management (Cloudinary)
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      CLOUDINARY_FOLDER: ${CLOUDINARY_FOLDER:-alumnisphere}
+      # Smart AI Features (Google Gemini API)
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
     ports:
-      - "5001:5001"
+      - "127.0.0.1:${PORT:-5001}:5001"
     depends_on:
       db:
         condition: service_healthy
@@ -68,10 +105,12 @@ services:
     restart: always
     environment:
       PORT: 3000
-      VITE_API_URL: http://localhost:5001/api
-      API_URL: http://localhost:5001/api
+      NODE_ENV: ${NODE_ENV:-production}
+      BACKEND_PUBLIC_URL: ${CLIENT_URL:-http://localhost:5001}
+      VITE_API_URL: ${VITE_API_URL:-/api}
+      API_URL: ${API_URL:-/api}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:${CLIENT_PORT:-3000}:3000"
     depends_on:
       server:
         condition: service_healthy

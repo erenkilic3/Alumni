@@ -675,8 +675,8 @@
       <div class="footer-links">
         <a href="/">directory</a>
         <a href="/register">register</a>
-        <a href="http://localhost:5001/homepage" target="_blank" rel="noopener noreferrer">homepage</a>
-        <a href="http://localhost:5001/api/swagger" target="_blank" rel="noopener noreferrer">swagger</a>
+        <a href="/homepage" data-backend-path="/homepage" target="_blank" rel="noopener noreferrer">homepage</a>
+        <a href="/api/swagger" data-backend-path="/api/swagger" target="_blank" rel="noopener noreferrer">swagger</a>
       </div>
     </div>
   </footer>
@@ -685,7 +685,7 @@
   <script src="/google-auth.js"></script>
   <script>
     (function () {
-      const API_BASE = window.location.port === '5001' ? '' : 'http://localhost:5001';
+      const API_BASE = ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && window.location.port === '3000') ? 'http://localhost:5001' : '';
       const root = document.documentElement;
       const themeToggleBtn = document.getElementById('themeToggleBtn');
       const themeLabel = document.getElementById('themeLabel');
