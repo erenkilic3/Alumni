@@ -68,6 +68,7 @@
     ];
     if (role !== 'GUEST') items.push({ label: 'Applications', href: '/#applications', tab: 'applications' });
     items.push({ label: 'Alumni map', href: '/integrations' });
+    if (role !== 'GUEST') items.push({ label: 'Messages', href: '/messages', badge: 'unread' });
     if (DASHBOARD_BY_ROLE[role]) items.push(DASHBOARD_BY_ROLE[role]);
     return items;
   }
@@ -150,8 +151,50 @@
       if (isActive(item, pathname)) a.setAttribute('aria-current', 'page');
       a.setAttribute('data-chrome-link', '');
       a.textContent = item.label;
+      if (item.badge) {
+        const badge = document.createElement('span');
+        badge.className = 'nav-badge';
+        badge.setAttribute('data-unread', '');
+        badge.hidden = true;
+        a.appendChild(badge);
+      }
       nav.appendChild(a);
     });
+    setUnread(lastUnread);
+  }
+
+  /* Unread conversations badge ------------------------------------------- */
+  let lastUnread = 0;
+  let unreadTimer = null;
+
+  function setUnread(count) {
+    lastUnread = Number(count) || 0;
+    if (typeof document === 'undefined') return;
+    document.querySelectorAll('[data-unread]').forEach(function (el) {
+      el.hidden = lastUnread === 0;
+      el.textContent = lastUnread > 9 ? '9+' : String(lastUnread);
+      el.setAttribute('aria-label', lastUnread + ' unread');
+    });
+    const toggle = document.querySelector('.nav-menu-toggle');
+    if (toggle) toggle.classList.toggle('has-unread', lastUnread > 0);
+  }
+
+  function pollUnread(role) {
+    if (unreadTimer) { clearInterval(unreadTimer); unreadTimer = null; }
+    if (role === 'GUEST') return setUnread(0);
+    const check = function () {
+      if (document.hidden) return;
+      fetch(BACKEND_ORIGIN + '/api/me/unread')
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) { if (d) setUnread(d.unread); })
+        .catch(function () { /* offline: keep the last value */ });
+    };
+    check();
+    unreadTimer = setInterval(check, 60000);
+    if (!pollUnread.listening) {
+      pollUnread.listening = true;
+      document.addEventListener('visibilitychange', function () { if (!document.hidden && unreadTimer) check(); });
+    }
   }
 
   async function logout() {
@@ -323,6 +366,7 @@
 
     // 4. Render dynamic nav bars on standalone pages (login, register, admin)
     renderChrome(user, role);
+    pollUnread(role);
 
     // 5. Resolve backend-hosted links cleanly across localhost:3000 and production domains
     document.querySelectorAll('a[data-backend-path]').forEach(function (link) {
@@ -342,6 +386,7 @@
     getMenuItemsForRole: getMenuItemsForRole,
     isRoleAllowed: isRoleAllowed,
     refresh: applyRoleNavigation,
+    setUnread: setUnread,
     logout: logout
   };
 

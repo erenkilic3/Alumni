@@ -356,46 +356,27 @@
         const listEl = document.getElementById('messagesList');
         const badge = document.getElementById('unreadBadge');
         try {
-          const res = await fetch(API_BASE + '/api/me/messages');
+          const res = await fetch(API_BASE + '/api/me/conversations');
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || 'Could not load messages.');
-          const items = data.messages || [];
+          const items = data.conversations || [];
           badge.hidden = !data.unread;
           badge.textContent = data.unread ? data.unread + ' new' : '';
+          const ago = (iso) => new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
           listEl.innerHTML = items.length
-            ? items.map(m => `
-              <div class="message-item ${m.isRead ? '' : 'unread'}">
+            ? items.slice(0, 5).map(c => `
+              <a class="message-item ${c.unread ? 'unread' : ''}" href="/messages?c=${encodeURIComponent(c.id)}">
                 <div class="message-head">
-                  <strong>${esc(m.fromName)}</strong>
-                  <span class="muted">${esc(new Date(m.createdAt).toLocaleString())}</span>
+                  <strong>${esc(c.withName)}</strong>
+                  <span class="muted">${esc(ago(c.lastMessageAt))}</span>
                 </div>
-                <p class="message-body">${esc(m.message)}</p>
-                <div class="message-actions">
-                  <a class="btn btn-primary btn-sm" href="mailto:${esc(encodeURIComponent(m.fromEmail).replace(/%40/g, '@'))}?subject=${esc(encodeURIComponent('Re: your message on AlumniSphere'))}">Reply by email</a>
-                  ${m.isRead ? '' : `<button type="button" class="btn btn-outline btn-sm" onclick="window.__markMessage(${esc(JSON.stringify(String(m.id)))})">Mark as read</button>`}
-                  <button type="button" class="btn btn-outline btn-sm" onclick="window.__deleteMessage(${esc(JSON.stringify(String(m.id)))})">Delete</button>
-                </div>
-              </div>`).join('')
-            : '<div class="empty-note">No messages yet. Students can reach you from the directory.</div>';
+                <p class="message-body">${c.lastFromMe ? 'You: ' : ''}${esc(c.lastMessage)}</p>
+              </a>`).join('') + `<div class="message-actions"><a class="btn btn-outline btn-sm" href="/messages">Open messages${items.length > 5 ? ` (${items.length})` : ''}</a></div>`
+            : '<div class="empty-note">No messages yet. Students can reach you from the directory or your profile page.</div>';
         } catch (err) {
           listEl.innerHTML = '<div class="empty-note">' + esc(err.message) + '</div>';
         }
       }
-
-      window.__markMessage = async (id) => {
-        await fetch(API_BASE + '/api/me/messages/' + encodeURIComponent(id), {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ isRead: true })
-        });
-        loadMessages();
-      };
-
-      window.__deleteMessage = async (id) => {
-        if (!confirm('Delete this message?')) return;
-        await fetch(API_BASE + '/api/me/messages/' + encodeURIComponent(id), { method: 'DELETE' });
-        loadMessages();
-      };
 
       loadMessages();
       loadAlumniData();

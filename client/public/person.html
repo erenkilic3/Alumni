@@ -139,7 +139,7 @@
           return `
             <section class="side-card">
               <h2>${verb}</h2>
-              <p>Sign in to message ${esc(p.name.split(' ')[0])}. Your name and email are shared so they can reply.</p>
+              <p>Sign in to message ${esc(p.name.split(' ')[0])}. Replies arrive in your Messages.</p>
               <a class="btn btn-primary btn-sm" href="/login?next=${encodeURIComponent(location.pathname)}">Log in to message</a>
             </section>`;
         }
@@ -154,7 +154,7 @@
         return `
           <section class="side-card">
             <h2>${verb}</h2>
-            <p>${p.isMentor ? `${esc(p.name.split(' ')[0])} is open to mentoring.` : 'Introduce yourself and say why you are reaching out.'} They'll get your name and email to reply.</p>
+            <p>${p.isMentor ? `${esc(p.name.split(' ')[0])} is open to mentoring.` : 'Introduce yourself and say why you are reaching out.'} You can continue the conversation in Messages.</p>
             <form id="contactForm" novalidate>
               <label class="visually-hidden" for="contactText">Message</label>
               <textarea id="contactText" maxlength="2000" placeholder="Hi ${esc(p.name.split(' ')[0])}, I'm a ${esc(user.department || 'student')} student and…"></textarea>
@@ -255,7 +255,7 @@
               });
               const data = await res.json().catch(() => ({}));
               if (!res.ok || !data.success) throw new Error(data.error || 'The message could not be sent.');
-              form.innerHTML = `<p class="form-msg success">Sent. ${esc(first)} will reply to your email.</p>`;
+              form.innerHTML = `<p class="form-msg success">Sent. ${esc(first)}'s reply will show up in your messages.</p><a class="btn btn-secondary btn-sm" href="/messages?c=${encodeURIComponent(data.conversationId || '')}">Open conversation</a>`;
             } catch (err) {
               msg.classList.add('error'); msg.textContent = err.message;
               btn.disabled = false; btn.textContent = 'Send';

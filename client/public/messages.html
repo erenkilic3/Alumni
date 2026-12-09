@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <title>Messages — AlumniSphere</title>
+  <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>
+    document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');
+    if (!localStorage.getItem('alumni_auth_token')) location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search));
+  </script>
+  <style>
+    .inbox-page { flex: 1 0 auto; padding: 28px 0 48px; }
+    .inbox-page h1 { margin: 0 0 18px; font-size: 26px; letter-spacing: -0.02em; }
+    .inbox {
+      display: grid; grid-template-columns: 320px minmax(0, 1fr);
+      height: min(72vh, 720px); min-height: 460px;
+      border: 1px solid var(--line); border-radius: var(--radius, 12px); overflow: hidden;
+      background: var(--surface, #fff);
+    }
+
+    .convo-list { border-right: 1px solid var(--line); overflow-y: auto; }
+    .convo-item {
+      display: flex; gap: 12px; width: 100%; padding: 14px 16px; text-align: left;
+      border: 0; border-bottom: 1px solid var(--line); background: transparent; color: inherit; font: inherit; cursor: pointer;
+    }
+    .convo-item:hover { background: var(--surface-tint, #f6f7f8); }
+    .convo-item[aria-current="true"] { background: var(--surface-tint, #f1f3f2); }
+    .convo-item .avatar { flex: none; }
+    .convo-body { display: block; min-width: 0; flex: 1; }
+    .convo-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+    .convo-top strong { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .convo-top time { font-size: 12px; color: var(--muted); flex: none; }
+    .convo-snippet { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .convo-item.unread strong { font-weight: 700; }
+    .convo-item.unread .convo-snippet { color: var(--ink); }
+    .convo-item.unread .convo-top time::before {
+      content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%;
+      background: var(--green, #0b7a5f); vertical-align: middle;
+    }
+
+    .avatar {
+      width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+      background: var(--surface-tint, #f1f3f2); font-size: 14px; font-weight: 600; color: var(--ink);
+    }
+
+    .thread { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+    .thread-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+    .thread-head h2 { margin: 0; font-size: 16px; }
+    .thread-head a { font-size: 13px; color: var(--muted); }
+    .thread-delete { margin-left: auto; color: var(--muted); }
+    .thread-back { display: none; border: 0; background: none; font: inherit; font-size: 20px; padding: 0 6px 0 0; cursor: pointer; color: var(--ink); }
+
+    .thread-messages { flex: 1; overflow-y: auto; padding: 20px 18px; display: flex; flex-direction: column; gap: 6px; }
+    .day-sep { align-self: center; margin: 12px 0 6px; font-size: 12px; color: var(--muted); }
+    .bubble { max-width: min(72%, 560px); padding: 10px 14px; border-radius: 16px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .bubble time { display: block; margin-top: 4px; font-size: 11px; opacity: .7; }
+    .bubble.theirs { align-self: flex-start; background: var(--surface-tint, #f1f3f2); border-bottom-left-radius: 4px; }
+    .bubble.mine { align-self: flex-end; background: var(--ink, #111418); color: var(--paper, #fff); border-bottom-right-radius: 4px; }
+
+    .composer { display: flex; gap: 10px; align-items: flex-end; padding: 12px 14px; border-top: 1px solid var(--line); }
+    .composer textarea {
+      flex: 1; resize: none; max-height: 160px; min-height: 42px; padding: 10px 12px; font: inherit; font-size: 14px;
+      border: 1px solid var(--line-strong, var(--line)); border-radius: 10px; background: var(--surface-raised, #fff); color: var(--ink);
+    }
+    .composer-hint { padding: 0 14px 10px; font-size: 12px; color: var(--muted); }
+    .composer-error { padding: 0 14px 10px; font-size: 13px; color: var(--danger, #b42318); }
+
+    .inbox-empty { display: grid; place-items: center; text-align: center; padding: 40px 24px; color: var(--muted); height: 100%; }
+    .inbox-empty h3 { margin: 0 0 6px; color: var(--ink); font-size: 17px; }
+    .inbox-empty p { margin: 0 0 16px; font-size: 14px; max-width: 360px; }
+    .inbox-full-empty { grid-column: 1 / -1; }
+
+    @media (max-width: 760px) {
+      .inbox { grid-template-columns: 1fr; height: calc(100vh - 170px); }
+      .inbox .thread { display: none; }
+      .inbox.show-thread .convo-list { display: none; }
+      .inbox.show-thread .thread { display: flex; }
+      .thread-back { display: inline-block; }
+      .bubble { max-width: 85%; }
+    }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="inbox-page">
+    <div class="container">
+      <h1>Messages</h1>
+      <div class="inbox" id="inbox">
+        <div class="convo-list" id="convoList" role="list" aria-label="Conversations">
+          <div class="inbox-empty"><p>Loading…</p></div>
+        </div>
+        <section class="thread" id="thread" aria-live="polite">
+          <div class="inbox-empty"><div><h3>Select a conversation</h3><p>Pick someone on the left to read and reply.</p></div></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const API = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const inbox = document.getElementById('inbox');
+      const listEl = document.getElementById('convoList');
+      const threadEl = document.getElementById('thread');
+      let conversations = [];
+      let activeId = new URLSearchParams(location.search).get('c');
+      let lastRenderedCount = 0;
+      let user = null;
+      try { user = JSON.parse(localStorage.getItem('alumni_auth_user') || 'null'); } catch (_) {}
+
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((p) => p[0] || '').join('').toUpperCase() || '?';
+
+      function shortTime(iso) {
+        const d = new Date(iso); const now = new Date();
+        if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const diffDays = (now - d) / 86400000;
+        if (diffDays < 6) return d.toLocaleDateString([], { weekday: 'short' });
+        return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+      }
+      const dayLabel = (iso) => {
+        const d = new Date(iso); const now = new Date();
+        const y = new Date(now); y.setDate(now.getDate() - 1);
+        if (d.toDateString() === now.toDateString()) return 'Today';
+        if (d.toDateString() === y.toDateString()) return 'Yesterday';
+        return d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+      };
+
+      async function api(path, opts) {
+        const res = await fetch(API + path, opts);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) throw Object.assign(new Error(data.error || 'Something went wrong.'), { status: res.status });
+        return data;
+      }
+
+      let shownEmpty = false;
+      function renderList() {
+        if (conversations.length && shownEmpty) return location.reload();
+        if (!conversations.length) {
+          shownEmpty = true;
+          inbox.innerHTML = `
+            <div class="inbox-empty inbox-full-empty">
+              <div>
+                <h3>No conversations yet</h3>
+                ${String(user && user.role).toUpperCase() === 'ALUMNI'
+                  ? '<p>When students message you from the directory, the conversation shows up here and you can reply right away.</p><a class="btn btn-secondary btn-sm" href="/alumni-portal">Review your profile</a>'
+                  : '<p>Find a graduate in the directory and send them a message. Mentors are happy to give career advice.</p><a class="btn btn-primary btn-sm" href="/">Find a mentor</a>'}
+              </div>
+            </div>`;
+          return;
+        }
+        listEl.innerHTML = conversations.map((c) => `
+          <button type="button" role="listitem" class="convo-item ${c.unread ? 'unread' : ''}" data-id="${esc(c.id)}" ${c.id === activeId ? 'aria-current="true"' : ''}>
+            <span class="avatar" aria-hidden="true">${esc(initials(c.withName))}</span>
+            <span class="convo-body">
+              <span class="convo-top"><strong>${esc(c.withName)}</strong><time datetime="${esc(c.lastMessageAt)}">${esc(shortTime(c.lastMessageAt))}</time></span>
+              <span class="convo-snippet">${c.lastFromMe ? 'You: ' : ''}${esc(c.lastMessage)}</span>
+            </span>
+          </button>`).join('');
+      }
+
+      async function loadList() {
+        try {
+          const data = await api('/api/me/conversations');
+          conversations = data.conversations || [];
+          renderList();
+          if (window.AlumniNav && window.AlumniNav.setUnread) window.AlumniNav.setUnread(data.unread || 0);
+        } catch (err) {
+          if (err.status !== 401) listEl.innerHTML = `<div class="inbox-empty"><p>${esc(err.message)}</p></div>`;
+        }
+      }
+
+      function renderThread(data, keepDraft) {
+        const c = data.conversation;
+        const draft = keepDraft ? (document.getElementById('replyText') || {}).value || '' : '';
+        let lastDay = '';
+        const bubbles = data.messages.map((m) => {
+          const day = new Date(m.createdAt).toDateString();
+          const sep = day !== lastDay ? `<div class="day-sep">${esc(dayLabel(m.createdAt))}</div>` : '';
+          lastDay = day;
+          return `${sep}<div class="bubble ${m.mine ? 'mine' : 'theirs'}">${esc(m.body)}<time datetime="${esc(m.createdAt)}">${esc(new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</time></div>`;
+        }).join('');
+
+        threadEl.innerHTML = `
+          <div class="thread-head">
+            <button class="thread-back" type="button" aria-label="Back to conversations">&larr;</button>
+            <span class="avatar" aria-hidden="true">${esc(initials(c.withName))}</span>
+            <div>
+              <h2>${esc(c.withName)}</h2>
+              ${c.withAlumniId ? `<a href="/people/${encodeURIComponent(c.withAlumniId)}">View profile</a>` : '<span class="muted" style="font-size:13px;color:var(--muted)">Wrote to you from the directory</span>'}
+            </div>
+            ${c.role === 'owner' ? '<button type="button" class="btn btn-ghost btn-sm thread-delete" id="deleteConvo">Delete</button>' : ''}
+          </div>
+          <div class="thread-messages" id="threadMessages">${bubbles}</div>
+          <form class="composer" id="replyForm">
+            <label class="visually-hidden" for="replyText">Reply</label>
+            <textarea id="replyText" rows="1" maxlength="2000" placeholder="Write a reply…"></textarea>
+            <button class="btn btn-primary btn-sm" type="submit" id="replyBtn">Send</button>
+          </form>
+          <div class="composer-error" id="replyError" hidden></div>
+          <div class="composer-hint">Enter to send · Shift + Enter for a new line</div>`;
+
+        const box = document.getElementById('threadMessages');
+        box.scrollTop = box.scrollHeight;
+        lastRenderedCount = data.messages.length;
+
+        const text = document.getElementById('replyText');
+        text.value = draft;
+        const grow = () => { text.style.height = 'auto'; text.style.height = Math.min(text.scrollHeight, 160) + 'px'; };
+        text.addEventListener('input', grow);
+        text.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); document.getElementById('replyForm').requestSubmit(); }
+        });
+        if (!keepDraft && window.matchMedia('(min-width: 761px)').matches) text.focus();
+        const del = document.getElementById('deleteConvo');
+        if (del) del.addEventListener('click', async () => {
+          if (!confirm(`Delete your conversation with ${c.withName}? This removes it for both of you.`)) return;
+          try {
+            await api(`/api/me/messages/${encodeURIComponent(c.id)}`, { method: 'DELETE' });
+            activeId = null;
+            history.replaceState(null, '', '/messages');
+            inbox.classList.remove('show-thread');
+            threadEl.innerHTML = '<div class="inbox-empty"><div><h3>Conversation deleted</h3><p>Pick another conversation on the left.</p></div></div>';
+            loadList();
+          } catch (err) { alert(err.message); }
+        });
+        threadEl.querySelector('.thread-back').addEventListener('click', () => {
+          inbox.classList.remove('show-thread');
+          activeId = null;
+          history.replaceState(null, '', '/messages');
+          renderList();
+        });
+
+        document.getElementById('replyForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const message = text.value.trim();
+          if (!message) return;
+          const btn = document.getElementById('replyBtn');
+          const errEl = document.getElementById('replyError');
+          btn.disabled = true; errEl.hidden = true;
+          try {
+            const res = await api(`/api/me/conversations/${encodeURIComponent(c.id)}/messages`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message })
+            });
+            text.value = ''; grow();
+            const m = res.message;
+            box.insertAdjacentHTML('beforeend', `<div class="bubble mine">${esc(m.body)}<time datetime="${esc(m.createdAt)}">${esc(new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</time></div>`);
+            box.scrollTop = box.scrollHeight;
+            lastRenderedCount += 1;
+            loadList();
+          } catch (err) {
+            errEl.textContent = err.message; errEl.hidden = false;
+          } finally {
+            btn.disabled = false; text.focus();
+          }
+        });
+      }
+
+      async function openConversation(id, { quiet } = {}) {
+        activeId = id;
+        if (!quiet) {
+          history.replaceState(null, '', '/messages?c=' + encodeURIComponent(id));
+          inbox.classList.add('show-thread');
+          listEl.querySelectorAll('.convo-item').forEach((b) => b.toggleAttribute('aria-current', b.dataset.id === id));
+        }
+        try {
+          const data = await api(`/api/me/conversations/${encodeURIComponent(id)}`);
+          if (quiet && data.messages.length === lastRenderedCount) return;
+          renderThread(data, quiet);
+          if (!quiet) loadList();
+        } catch (err) {
+          threadEl.innerHTML = `<div class="inbox-empty"><div><h3>Conversation not found</h3><p>${esc(err.message)}</p></div></div>`;
+        }
+      }
+
+      listEl.addEventListener('click', (e) => {
+        const item = e.target.closest('.convo-item');
+        if (item) openConversation(item.dataset.id);
+      });
+
+      // Keep things fresh while the tab is visible.
+      setInterval(() => {
+        if (document.hidden) return;
+        loadList();
+        if (activeId) openConversation(activeId, { quiet: true });
+      }, 10000);
+
+      (async () => {
+        await loadList();
+        if (activeId) openConversation(activeId);
+        else if (conversations.length && window.matchMedia('(min-width: 761px)').matches) openConversation(conversations[0].id);
+      })();
+    })();
+  </script>
+</body>
+</html>

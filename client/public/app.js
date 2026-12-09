@@ -808,7 +808,7 @@ function setupContactModal() {
       form.reset();
       counter.textContent = '0';
       closeContactModal();
-      showToast(data.message || 'Message sent.');
+      showToast((data.message || 'Message sent.') + ' Replies appear in Messages.');
     } catch (err) {
       errorEl.textContent = err.message;
       errorEl.hidden = false;

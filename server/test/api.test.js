@@ -242,7 +242,8 @@ test('contacting an alumnus: validation, delivery, inbox and privacy', async () 
   const sent = await api('POST', url, { token: users.student.token, body: { message: 'Could you share advice on <b>interviews</b>?' } });
   assert.equal(sent.status, 201, sent.text);
   const again = await api('POST', url, { token: users.student.token, body: { message: 'Second message within a day.' } });
-  assert.equal(again.status, 429);
+  assert.equal(again.status, 201, 'writing again continues the conversation');
+  assert.equal(again.json.conversationId, sent.json.conversationId);
 
   const inbox = await api('GET', '/api/me/messages', { token: users.alumna.token });
   assert.equal(inbox.status, 200);
@@ -259,6 +260,33 @@ test('contacting an alumnus: validation, delivery, inbox and privacy', async () 
   const read = await api('PATCH', `/api/me/messages/${msg.id}`, { token: users.alumna.token, body: { isRead: true } });
   assert.equal(read.status, 200);
   assert.equal((await api('GET', '/api/me/messages', { token: users.alumna.token })).json.unread, 0);
+
+  // Conversation: both sides read and reply in the app.
+  const convoUrl = `/api/me/conversations/${msg.id}`;
+  const thread = await api('GET', convoUrl, { token: users.alumna.token });
+  assert.equal(thread.status, 200);
+  assert.equal(thread.json.messages.length, 2);
+  assert.match(thread.json.messages[0].body, /<b>interviews<\/b>/, 'stored as typed; escaping is the client\'s job');
+
+  const reply = await api('POST', `${convoUrl}/messages`, { token: users.alumna.token, body: { message: 'Happy to help — when are you free?' } });
+  assert.equal(reply.status, 201);
+  assert.equal((await api('GET', '/api/me/unread', { token: users.student.token })).json.unread, 1);
+  const studentList = await api('GET', '/api/me/conversations', { token: users.student.token });
+  assert.equal(studentList.json.conversations[0].unread, true);
+  assert.equal(studentList.json.conversations[0].withName, users.alumna.user.name);
+  const studentView = await api('GET', convoUrl, { token: users.student.token });
+  assert.equal(studentView.json.messages.length, 3);
+  assert.equal(studentView.json.messages[2].mine, false);
+  assert.equal((await api('GET', '/api/me/unread', { token: users.student.token })).json.unread, 0);
+
+  await api('POST', `${convoUrl}/messages`, { token: users.student.token, body: { message: 'Thursday afternoon works.' } });
+  assert.equal((await api('GET', '/api/me/unread', { token: users.alumna.token })).json.unread, 1);
+  assert.equal((await api('POST', `${convoUrl}/messages`, { token: users.student.token, body: { message: '   ' } })).status, 400);
+
+  const stranger = await register('stranger', 'STUDENT');
+  assert.equal((await api('GET', convoUrl, { token: stranger.token })).status, 404);
+  assert.equal((await api('POST', `${convoUrl}/messages`, { token: stranger.token, body: { message: 'Let me in' } })).status, 404);
+  assert.equal((await api('GET', convoUrl)).status, 401);
 
   const del = await api('DELETE', `/api/me/messages/${msg.id}`, { token: users.alumna.token });
   assert.equal(del.status, 200);

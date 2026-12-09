@@ -252,6 +252,20 @@ async function initDb() {
       );
     `);
     await pool.query('CREATE INDEX IF NOT EXISTS idx_contact_requests_alumni ON contact_requests (alumni_id, created_at DESC)');
+    // Conversations: the first message lives in contact_requests, replies here.
+    await pool.query('ALTER TABLE contact_requests ADD COLUMN IF NOT EXISTS sender_unread BOOLEAN DEFAULT FALSE');
+    await pool.query('ALTER TABLE contact_requests ADD COLUMN IF NOT EXISTS last_message_at TIMESTAMPTZ DEFAULT NOW()');
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS contact_replies (
+        id VARCHAR(64) PRIMARY KEY,
+        contact_id VARCHAR(255) NOT NULL REFERENCES contact_requests(id) ON DELETE CASCADE,
+        from_user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        body TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_contact_replies_contact ON contact_replies (contact_id, created_at)');
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_contact_requests_from ON contact_requests (from_user_id)');
 
     // 7. Logged-out session tokens (kept until they would have expired anyway)
     await pool.query(`
