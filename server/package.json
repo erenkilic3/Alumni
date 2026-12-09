@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
+    "test": "node --test test/api.test.js",
     "db:generate": "node src/db/generate.js",
     "migrate": "node src/db/migrate.js up",
     "migrate:up": "node src/db/migrate.js up",
@@ -15,6 +16,7 @@
     "seed": "node src/db/seed.js",
     "seed:fresh": "node src/db/seed.js --clean",
     "seed:jobs": "node src/db/seed-jobs.js",
+    "db:cleanup-demo": "node src/db/cleanup-demo.js",
     "db:seed": "node src/db/seed.js"
   },
   "dependencies": {

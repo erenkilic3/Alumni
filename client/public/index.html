@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <title>AlumniSphere</title>
   <meta name="description" content="Alumni directory, mentoring and job board for graduates and students.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -329,7 +330,7 @@
       <div class="section-header-row">
         <div class="section-intro">
           <h2>Applications</h2>
-          <p>Review submitted applications and update their status.</p>
+          <p id="applicationsIntro">Jobs you've applied to and where each application stands.</p>
         </div>
         <button class="btn btn-primary" id="openDirectApplyModalBtn" data-roles="STUDENT,ALUMNI,ADMIN">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
@@ -708,6 +709,32 @@ npm run client</code></pre>
         <div class="modal-actions">
           <button type="button" class="btn btn-secondary" id="cancelApplyModalBtn">Cancel</button>
           <button type="submit" class="btn btn-primary" id="saveApplicationBtn">Submit application</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Message an alumni -->
+  <div class="modal-overlay" id="contactModalOverlay" role="dialog" aria-modal="true" aria-labelledby="contactModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h3 id="contactModalTitle">Send a message</h3>
+          <p id="contactModalSubtitle">They'll get your name and email so they can reply.</p>
+        </div>
+        <button class="modal-close" id="closeContactModalBtn" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="contactForm" class="modal-form" novalidate>
+        <input type="hidden" id="contactAlumniId" value="">
+        <div class="form-group">
+          <label for="contactMessage">Message</label>
+          <textarea id="contactMessage" rows="6" minlength="10" maxlength="2000" required placeholder="Introduce yourself and say what you'd like to ask."></textarea>
+          <div class="field-hint"><span id="contactCount">0</span> / 2000</div>
+        </div>
+        <div id="contactError" class="form-error" role="alert" hidden></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="cancelContactModalBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="sendContactBtn">Send message</button>
         </div>
       </form>
     </div>

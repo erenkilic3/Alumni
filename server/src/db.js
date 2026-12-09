@@ -24,6 +24,19 @@ function createPool() {
 
 let pool = createPool();
 let isDbConnected = false;
+const connectHooks = [];
+
+// Run callbacks (e.g. cache warm-up) every time the database (re)connects.
+function onConnect(cb) {
+  connectHooks.push(cb);
+  if (isDbConnected) Promise.resolve().then(cb).catch(() => {});
+}
+
+async function runConnectHooks() {
+  for (const cb of connectHooks) {
+    try { await cb(); } catch (err) { console.error('❌ Database connect hook failed:', err.message); }
+  }
+}
 
 // Query helper with error logging
 async function query(text, params) {
@@ -41,6 +54,7 @@ async function connectDb() {
     client.release();
     console.log('✅ Connected to PostgreSQL database successfully');
     await initDb();
+    await runConnectHooks();
     return true;
   } catch (err) {
     // If running on host machine with DATABASE_URL pointing to "db:5432", try localhost
@@ -54,22 +68,52 @@ async function connectDb() {
           port: parseInt(process.env.DB_PORT || '5432', 10),
           database: process.env.DB_NAME || 'alumni_db',
         });
+        watchPool(pool);
         const client = await pool.connect();
         isDbConnected = true;
         client.release();
         console.log('✅ Connected to PostgreSQL on localhost successfully');
         await initDb();
+        await runConnectHooks();
         return true;
       } catch (fallbackErr) {
         isDbConnected = false;
         console.log('ℹ️ PostgreSQL not immediately reachable:', fallbackErr.message);
+        scheduleReconnect();
         return false;
       }
     }
     isDbConnected = false;
     console.log('ℹ️ PostgreSQL not immediately reachable, using fallback in-memory seed store:', err.message);
+    scheduleReconnect();
     return false;
   }
+}
+
+// In production the API never serves data from memory: keep retrying until Postgres is back.
+let reconnectTimer = null;
+function scheduleReconnect() {
+  if (process.env.NODE_ENV !== 'production' || reconnectTimer) return;
+  reconnectTimer = setTimeout(async () => {
+    reconnectTimer = null;
+    console.log('ℹ️ Retrying PostgreSQL connection...');
+    await connectDb();
+  }, 5000);
+}
+
+function watchPool(p) {
+  p.on('error', (err) => {
+    console.error('❌ PostgreSQL connection error:', err.message);
+    isDbConnected = false;
+    scheduleReconnect();
+  });
+}
+watchPool(pool);
+
+function shouldSeedDemoData() {
+  if (process.env.SEED_DEMO_DATA === 'true') return true;
+  if (process.env.SEED_DEMO_DATA === 'false') return false;
+  return process.env.NODE_ENV !== 'production';
 }
 
 // Initialize tables and seed initial records ONLY if empty
@@ -172,6 +216,57 @@ async function initDb() {
         CONSTRAINT fk_applications_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       );
     `);
+
+    // 6. Messages from members to alumni ("Ask for advice" / "Connect")
+    // Databases created by older versions lack columns added since; bring them up to date.
+    const addColumns = [
+      ['announcements', 'user_id', 'VARCHAR(255)'],
+      ['alumni', 'user_id', 'VARCHAR(255)'],
+      ['alumni', 'avatar', 'TEXT'],
+      ['alumni', 'bio', 'TEXT'],
+      ['alumni', 'is_mentor', 'BOOLEAN DEFAULT FALSE'],
+      ['job_postings', 'user_id', 'VARCHAR(255)'],
+      ['job_postings', 'alumni_id', 'VARCHAR(255)'],
+      ['job_postings', 'deadline', 'DATE'],
+      ['job_postings', 'status', "VARCHAR(50) DEFAULT 'ACTIVE'"],
+      ['applications', 'resume_url', 'TEXT'],
+      ['applications', 'cover_letter', 'TEXT']
+    ];
+    for (const [table, column, type] of addColumns) {
+      await pool.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} ${type}`);
+    }
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_alumni_user_id ON alumni (user_id)');
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS contact_requests (
+        id VARCHAR(255) PRIMARY KEY,
+        alumni_id VARCHAR(255) NOT NULL,
+        from_user_id VARCHAR(255) NOT NULL,
+        from_name VARCHAR(255) NOT NULL,
+        from_email VARCHAR(255) NOT NULL,
+        message TEXT NOT NULL,
+        is_read BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        CONSTRAINT fk_contact_alumni FOREIGN KEY (alumni_id) REFERENCES alumni(id) ON DELETE CASCADE,
+        CONSTRAINT fk_contact_user FOREIGN KEY (from_user_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_contact_requests_alumni ON contact_requests (alumni_id, created_at DESC)');
+
+    // 7. Logged-out session tokens (kept until they would have expired anyway)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS revoked_tokens (
+        token_hash CHAR(64) PRIMARY KEY,
+        expires_at TIMESTAMPTZ NOT NULL
+      );
+    `);
+    await pool.query('DELETE FROM revoked_tokens WHERE expires_at < NOW()');
+
+    // Demo data is only for local development; production starts empty.
+    if (!shouldSeedDemoData()) {
+      console.log('✅ PostgreSQL schema verified (demo data seeding disabled).');
+      return;
+    }
 
     // Seed Users if table is empty
     const usersCountRes = await pool.query('SELECT COUNT(*) AS count FROM users');
@@ -350,5 +445,7 @@ module.exports = {
   get isDbConnected() { return isDbConnected; },
   query,
   connectDb,
-  initDb
+  initDb,
+  onConnect,
+  shouldSeedDemoData
 };

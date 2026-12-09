@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <title>Student Portal — AlumniSphere</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -229,7 +230,7 @@
 
         const mentors = mentorsData.alumni || [];
         document.getElementById('mentorsList').innerHTML = mentors.length
-          ? mentors.slice(0, 5).map(m => `<div class="row"><div><strong>${esc(m.name)}</strong><div class="muted">${esc(m.role)} at ${esc(m.company)}</div></div><span class="soft-tag">Class of ${esc(m.graduationYear)}</span></div>`).join('')
+          ? mentors.slice(0, 5).map(m => `<div class="row"><div><strong>${esc(m.name)}</strong><div class="muted">${esc([m.role, m.company].filter(Boolean).join(' at ') || m.department || '')}</div></div><span class="soft-tag">Class of ${esc(m.graduationYear)}</span></div>`).join('')
           : '<div class="empty-note">No mentors yet.</div>';
 
         const anns = annData.announcements || [];

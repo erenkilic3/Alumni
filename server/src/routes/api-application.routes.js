@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { signedIn, admin, alumniOrAdmin, actAsSelf, scopeToSelf, stripRoleUnlessAdmin, ownsAlumni, ownsJob, ownsApplication, ownsApplicationJob, inApplication, isSelfOrAdmin } = require('../middlewares/guards');
+const { signedIn, admin, alumniOrAdmin, actAsSelf, fillApplicant, checkApplication, scopeToSelf, stripRoleUnlessAdmin, ownsAlumni, ownsJob, ownsApplication, ownsApplicationJob, inApplication, isSelfOrAdmin } = require('../middlewares/guards');
 
 // Reviewers may change an application's status/notes, never who applied or to which job.
 function lockApplication(req, res, next) {
@@ -32,7 +32,7 @@ router.get('/api/applications/count', signedIn, scopeToSelf, ApiApplicationContr
 
 // Direct collection endpoints
 router.get('/api/applications', signedIn, scopeToSelf, ApiApplicationController.getAll);
-router.post('/api/applications', signedIn, actAsSelf, ApiApplicationController.create);
+router.post('/api/applications', signedIn, actAsSelf, fillApplicant, checkApplication, ApiApplicationController.create);
 
 // Direct single resource endpoints (both plural and singular aliases)
 router.get('/api/applications/:id', inApplication, ApiApplicationController.getById);

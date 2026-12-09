@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Page not found — AlumniSphere</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    .nf { flex: 1 0 auto; display: grid; place-items: center; padding: 96px 24px; text-align: center; }
+    .nf-code { font-size: 13px; font-weight: 600; letter-spacing: .08em; color: var(--muted, #6b7280); text-transform: uppercase; }
+    .nf h1 { margin: 10px 0 8px; font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.02em; }
+    .nf p { margin: 0 auto 28px; max-width: 440px; color: var(--muted, #6b7280); }
+    .nf-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="nf">
+    <div>
+      <div class="nf-code">Error 404</div>
+      <h1>We couldn't find that page</h1>
+      <p>The link may be broken or the page may have moved. Head back to the directory or browse open jobs.</p>
+      <div class="nf-actions">
+        <a class="btn btn-primary" href="/">Go to directory</a>
+        <a class="btn btn-outline" href="/#jobs">Browse jobs</a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+</body>
+</html>

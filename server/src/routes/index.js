@@ -11,6 +11,7 @@ const apiApplicationRoutes = require('./api-application.routes');
 const nestedRoutes = require('./nested.routes');
 const apiMailRoutes = require('./api-mail.routes');
 const apiIntegrationsRoutes = require('./api-integrations.routes');
+const apiContactRoutes = require('./api-contact.routes');
 
 router.use(userRoutes);
 router.use(apiUserRoutes);
@@ -23,6 +24,7 @@ router.use(apiApplicationRoutes);
 router.use(nestedRoutes);
 router.use(apiMailRoutes);
 router.use(apiIntegrationsRoutes);
+router.use(apiContactRoutes);
 
 module.exports = {
   router,

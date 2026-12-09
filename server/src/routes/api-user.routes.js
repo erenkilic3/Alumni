@@ -1,4 +1,5 @@
 const express = require('express');
+const { limits } = require('../middlewares/security');
 const path = require('path');
 const router = express.Router();
 const { signedIn, admin, alumniOrAdmin, actAsSelf, scopeToSelf, stripRoleUnlessAdmin, ownsAlumni, ownsJob, ownsApplication, ownsApplicationJob, inApplication, isSelfOrAdmin } = require('../middlewares/guards');
@@ -44,8 +45,8 @@ router.post('/api/users', admin, handleCreateUser);
 router.get('/register', (req, res) => {
   res.sendFile(path.resolve(__dirname, '../../../client/public/register.html'));
 });
-router.post('/api/register', ApiUserController.register);
-router.post('/register', ApiUserController.register);
+router.post('/api/register', limits.register, ApiUserController.register);
+router.post('/register', limits.register, ApiUserController.register);
 
 // Login, Logout & Password Reset endpoints
 router.get('/login', (req, res) => {
@@ -54,16 +55,16 @@ router.get('/login', (req, res) => {
 router.get('/reset-password', (req, res) => {
   res.sendFile(path.resolve(__dirname, '../../../client/public/reset-password.html'));
 });
-router.post('/api/login', ApiUserController.login);
-router.post('/login', ApiUserController.login);
+router.post('/api/login', limits.login, ApiUserController.login);
+router.post('/login', limits.login, ApiUserController.login);
 router.post('/api/logout', ApiUserController.logout);
 router.post('/logout', ApiUserController.logout);
-router.post('/api/forgot-password', ApiUserController.forgotPassword);
-router.post('/forgot-password', ApiUserController.forgotPassword);
-router.post('/api/reset-password', ApiUserController.resetPassword);
-router.post('/reset-password', ApiUserController.resetPassword);
+router.post('/api/forgot-password', limits.passwordReset, ApiUserController.forgotPassword);
+router.post('/forgot-password', limits.passwordReset, ApiUserController.forgotPassword);
+router.post('/api/reset-password', limits.passwordReset, ApiUserController.resetPassword);
+router.post('/reset-password', limits.passwordReset, ApiUserController.resetPassword);
 router.get('/api/auth/google/config', ApiUserController.googleAuthConfig);
-router.post('/api/auth/google', ApiUserController.googleAuth);
+router.post('/api/auth/google', limits.login, ApiUserController.googleAuth);
 router.get(['/api/me', '/api/auth/me'], requireAuth, ApiUserController.me);
 
 // Admin Panel & RBAC endpoints

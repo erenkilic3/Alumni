@@ -549,7 +549,19 @@ The app runs on a DigitalOcean Droplet and is publicly available at:
 - **Swagger API Documentation**: [http://143.198.77.124/api/swagger](http://143.198.77.124/api/swagger)
 - **System Health Check**: [http://143.198.77.124/api/health](http://143.198.77.124/api/health)
 
-Every push to `main` is deployed automatically by GitHub Actions ([`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)): the workflow connects to the Droplet over SSH, pulls the latest code into `/opt/alumni`, rebuilds the `server` and `client` containers (the database container and its volume are left untouched), and checks that the API and the public site respond. It can also be run manually from **Actions → Deploy → Run workflow**.
+Every push to `main` is deployed automatically by GitHub Actions ([`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)): the workflow connects to the Droplet over SSH, pulls the latest code into `/opt/alumni`, rebuilds the `server` and `client` containers (the database container and its volume are left untouched), and checks that the API and the public site respond. It can also be run manually from **Actions → Deploy → Run workflow**. The deploy only starts after the API test suite passes.
+
+### 5. Tests & Maintenance
+
+```bash
+cd server
+npm test                                   # API tests on the in-memory store
+TEST_DATABASE_URL=postgres://… npm test    # the same tests against a scratch PostgreSQL database
+npm run db:cleanup-demo                    # list leftover demo/seed rows (dry run)
+npm run db:cleanup-demo -- --apply         # remove them in one transaction
+```
+
+The tests boot the real server and cover security headers, CORS, sign-up and login, token tampering and logout, rate limiting, role-based access, alumni messaging, and the job application rules (no duplicate, closed or self applications).
 
 ---
 

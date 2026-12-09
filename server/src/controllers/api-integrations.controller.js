@@ -129,14 +129,14 @@ class ApiIntegrationsController {
             name: user.name,
             graduationYear: 2024,
             department: user.department,
-            company: 'LinkedIn Verified Member',
-            role: 'Alumni Member',
-            location: 'Istanbul, Turkey',
-            industry: 'Technology',
+            company: '',
+            role: '',
+            location: '',
+            industry: '',
             skills: '',
             avatar: profile.picture || undefined,
             isMentor: false,
-            bio: 'Registered via LinkedIn OpenID Connect.',
+            bio: '',
             userId: user.id
           }).catch(() => null);
         }

@@ -1,0 +1,292 @@
+/**
+ * End-to-end API tests. Boots the real server on a free port with the in-memory
+ * store (no database, no outgoing email) and exercises it over HTTP.
+ *
+ *   npm test
+ *   TEST_DATABASE_URL=postgres://user:pw@localhost:5432/scratch npm test   # against PostgreSQL
+ */
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const net = require('node:net');
+const path = require('node:path');
+
+let server;
+let BASE;
+
+const freePort = () => new Promise((resolve, reject) => {
+  const srv = net.createServer();
+  srv.unref();
+  srv.on('error', reject);
+  srv.listen(0, () => {
+    const { port } = srv.address();
+    srv.close(() => resolve(port));
+  });
+});
+
+async function api(method, url, { body, token, headers = {}, raw } = {}) {
+  const res = await fetch(BASE + url, {
+    method,
+    headers: {
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers
+    },
+    body: raw !== undefined ? raw : body !== undefined ? JSON.stringify(body) : undefined,
+    redirect: 'manual'
+  });
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch (_) { /* HTML or empty */ }
+  return { status: res.status, headers: res.headers, json, text };
+}
+
+const uid = Date.now().toString(36);
+const users = {};
+
+async function register(key, role, extra = {}) {
+  const email = `${key}.${uid}@test.local`;
+  const res = await api('POST', '/api/register', {
+    body: { name: `${key[0].toUpperCase()}${key.slice(1)} Tester`, email, password: 'password123', role, department: 'Computer Engineering', ...extra }
+  });
+  assert.equal(res.status, 201, `register ${key}: ${res.text}`);
+  users[key] = { email, token: res.json.token, user: res.json.user, alumni: res.json.alumniProfile };
+  return users[key];
+}
+
+before(async () => {
+  const port = await freePort();
+  BASE = `http://127.0.0.1:${port}`;
+  server = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'index.js')], {
+    env: {
+      ...process.env,
+      PORT: String(port),
+      NODE_ENV: 'test',
+      DATABASE_URL: process.env.TEST_DATABASE_URL || 'postgres://invalid:invalid@127.0.0.1:1/none',
+      DB_HOST: '127.0.0.1',
+      DB_PORT: '1',
+      SEED_DEMO_DATA: 'false',
+      AUTH_SECRET: 'test-secret-for-node-test',
+      MAIL_PROVIDER: 'none',
+      MAILTRAP_API_TOKEN: '',
+      RESEND_API_KEY: '',
+      BREVO_API_KEY: '',
+      CLIENT_URL: 'http://allowed.example'
+    },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  let log = '';
+  server.stdout.on('data', (d) => { log += d; });
+  server.stderr.on('data', (d) => { log += d; });
+
+  for (let i = 0; i < 100; i += 1) {
+    try {
+      const res = await fetch(BASE + '/api/health');
+      if (res.ok) return;
+    } catch (_) { /* not up yet */ }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server did not start:\n' + log);
+});
+
+after(() => { if (server) server.kill(); });
+
+// ---------------------------------------------------------------- platform
+
+test('health check answers 200', async () => {
+  const res = await api('GET', '/api/health');
+  assert.equal(res.status, 200);
+  assert.equal(res.json.status, 'ok');
+});
+
+test('security headers are set and the framework is not advertised', async () => {
+  const res = await api('GET', '/api/health');
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(res.headers.get('x-frame-options'), 'SAMEORIGIN');
+  assert.equal(res.headers.get('x-powered-by'), null);
+  assert.match(res.headers.get('cache-control') || '', /no-store/);
+});
+
+test('CORS allows the configured client and refuses other origins', async () => {
+  const ok = await api('GET', '/api/health', { headers: { Origin: 'http://allowed.example' } });
+  assert.equal(ok.headers.get('access-control-allow-origin'), 'http://allowed.example');
+  const evil = await api('GET', '/api/health', { headers: { Origin: 'https://evil.example' } });
+  assert.notEqual(evil.headers.get('access-control-allow-origin'), 'https://evil.example');
+});
+
+test('unknown API routes return 404 JSON', async () => {
+  const res = await api('GET', '/api/definitely-not-here');
+  assert.equal(res.status, 404);
+  assert.equal(res.json.success, false);
+});
+
+test('malformed JSON is a 400, an oversized body is a 413', async () => {
+  const bad = await api('POST', '/api/login', { raw: '{not json', headers: { 'Content-Type': 'application/json' } });
+  assert.equal(bad.status, 400);
+  const big = await api('POST', '/api/login', { body: { email: 'x@y.z', password: 'a'.repeat(2 * 1024 * 1024) } });
+  assert.equal(big.status, 413);
+});
+
+test('favicon is served', async () => {
+  const res = await api('GET', '/favicon.ico');
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /svg/);
+});
+
+// ---------------------------------------------------------------- auth
+
+test('registration validates input and never returns the password hash', async () => {
+  const weak = await api('POST', '/api/register', { body: { name: 'W', email: `weak.${uid}@test.local`, password: '1', role: 'STUDENT' } });
+  assert.equal(weak.status, 400);
+
+  const student = await register('student', 'STUDENT');
+  assert.ok(student.token.startsWith('as_tok_'));
+  assert.equal(student.user.password, undefined);
+  assert.equal(student.user.passwordHash, undefined);
+
+  const dup = await api('POST', '/api/register', { body: { name: 'Dup', email: student.email, password: 'password123', role: 'STUDENT' } });
+  assert.ok(dup.status === 409 || dup.status === 400, `duplicate email should be rejected, got ${dup.status}`);
+});
+
+test('nobody can register themselves as an admin', async () => {
+  const res = await api('POST', '/api/register', { body: { name: 'Sneaky', email: `sneaky.${uid}@test.local`, password: 'password123', role: 'ADMIN' } });
+  if (res.status === 201) assert.notEqual(String(res.json.user.role).toUpperCase(), 'ADMIN');
+});
+
+test('login works with the right password and fails with the wrong one', async () => {
+  await register('alumna', 'ALUMNI', { graduationYear: 2019, company: 'Acme', jobTitle: 'Engineer', isMentor: true });
+  const ok = await api('POST', '/api/login', { body: { email: users.alumna.email, password: 'password123' } });
+  assert.equal(ok.status, 200);
+  assert.ok(ok.json.token);
+  const bad = await api('POST', '/api/login', { body: { email: users.alumna.email, password: 'wrong-password' } });
+  assert.equal(bad.status, 401);
+});
+
+test('forged and tampered tokens are rejected', async () => {
+  const forged = await api('GET', '/api/me/messages', { token: 'as_tok_eyJpZCI6IjEifQ.fake' });
+  assert.equal(forged.status, 401);
+  const t = users.student.token;
+  const tampered = t.slice(0, -2) + (t.endsWith('A') ? 'BB' : 'AA');
+  const res = await api('GET', '/api/me/messages', { token: tampered });
+  assert.equal(res.status, 401);
+});
+
+test('logout revokes the token', async () => {
+  const temp = await register('temp', 'STUDENT');
+  const before = await api('GET', '/api/me/messages', { token: temp.token });
+  assert.equal(before.status, 200);
+  const out = await api('POST', '/api/logout', { token: temp.token });
+  assert.equal(out.status, 200);
+  const after = await api('GET', '/api/me/messages', { token: temp.token });
+  assert.equal(after.status, 401);
+});
+
+test('repeated failed logins for one account are rate limited', async () => {
+  const email = `bruteforce.${uid}@test.local`;
+  let last;
+  for (let i = 0; i < 11; i += 1) {
+    last = await api('POST', '/api/login', { body: { email, password: 'wrong' } });
+  }
+  assert.equal(last.status, 429);
+  const other = await api('POST', '/api/login', { body: { email: users.alumna.email, password: 'password123' } });
+  assert.equal(other.status, 200, 'other accounts must not be locked out');
+});
+
+// ---------------------------------------------------------------- access control
+
+test('admin-only pages and writes are refused to others', async () => {
+  const guestUsers = await api('GET', '/users');
+  assert.equal(guestUsers.status, 401);
+  const studentPost = await api('POST', '/announcements', { token: users.student.token, body: { title: 'x', content: 'y' } });
+  assert.equal(studentPost.status, 403);
+  const guestDelete = await api('DELETE', `/api/alumni/${users.alumna.alumni.id}`);
+  assert.equal(guestDelete.status, 401);
+});
+
+test('public listings hide write controls from non-admins', async () => {
+  const res = await api('GET', '/announcements');
+  assert.equal(res.status, 200);
+  assert.match(res.text, /id="ssr-readonly"/);
+});
+
+test('users cannot edit someone else\'s account or promote themselves', async () => {
+  const other = await api('PATCH', `/api/user/${users.alumna.user.id}`, { token: users.student.token, body: { name: 'Hacked' } });
+  assert.equal(other.status, 403);
+  const self = await api('PATCH', `/api/user/${users.student.user.id}`, { token: users.student.token, body: { role: 'ADMIN' } });
+  assert.ok(self.status < 500);
+  const me = await api('POST', '/api/login', { body: { email: users.student.email, password: 'password123' } });
+  assert.notEqual(String(me.json.user.role).toUpperCase(), 'ADMIN');
+});
+
+// ---------------------------------------------------------------- contact
+
+test('contacting an alumnus: validation, delivery, inbox and privacy', async () => {
+  const alumniId = users.alumna.alumni.id;
+  const url = `/api/alumni/${encodeURIComponent(alumniId)}/contact`;
+
+  assert.equal((await api('POST', url, { body: { message: 'Hello there, long enough.' } })).status, 401);
+  assert.equal((await api('POST', url, { token: users.student.token, body: { message: 'short' } })).status, 400);
+  assert.equal((await api('POST', url, { token: users.alumna.token, body: { message: 'Messaging my own profile.' } })).status, 400);
+  assert.equal((await api('POST', '/api/alumni/does-not-exist/contact', { token: users.student.token, body: { message: 'Hello there, long enough.' } })).status, 404);
+
+  const sent = await api('POST', url, { token: users.student.token, body: { message: 'Could you share advice on <b>interviews</b>?' } });
+  assert.equal(sent.status, 201, sent.text);
+  const again = await api('POST', url, { token: users.student.token, body: { message: 'Second message within a day.' } });
+  assert.equal(again.status, 429);
+
+  const inbox = await api('GET', '/api/me/messages', { token: users.alumna.token });
+  assert.equal(inbox.status, 200);
+  assert.equal(inbox.json.unread, 1);
+  const msg = inbox.json.messages[0];
+  assert.equal(msg.fromEmail, users.student.email);
+
+  const studentInbox = await api('GET', '/api/me/messages', { token: users.student.token });
+  assert.equal(studentInbox.json.count, 0, 'the sender must not see the recipient\'s inbox');
+
+  const snoop = await api('PATCH', `/api/me/messages/${msg.id}`, { token: users.student.token, body: { isRead: true } });
+  assert.equal(snoop.status, 404);
+
+  const read = await api('PATCH', `/api/me/messages/${msg.id}`, { token: users.alumna.token, body: { isRead: true } });
+  assert.equal(read.status, 200);
+  assert.equal((await api('GET', '/api/me/messages', { token: users.alumna.token })).json.unread, 0);
+
+  const del = await api('DELETE', `/api/me/messages/${msg.id}`, { token: users.alumna.token });
+  assert.equal(del.status, 200);
+  assert.equal((await api('GET', '/api/me/messages', { token: users.alumna.token })).json.count, 0);
+});
+
+// ---------------------------------------------------------------- jobs
+
+test('alumni can post jobs, students can apply once, only the owner manages them', async () => {
+  const job = await api('POST', '/api/jobs', {
+    token: users.alumna.token,
+    body: { title: 'Backend Intern', company: 'Acme', location: 'Remote', type: 'Internship', description: 'Build APIs with us for the summer.' }
+  });
+  assert.ok(job.status === 201 || job.status === 200, job.text);
+  const jobData = job.json.data || job.json.job || job.json;
+  const jobId = jobData.id;
+  assert.ok(jobId, 'job id returned');
+
+  const studentPost = await api('POST', '/api/jobs', { token: users.student.token, body: { title: 'x', company: 'y', description: 'z' } });
+  assert.equal(studentPost.status, 403);
+
+  const apply = await api('POST', '/api/applications', {
+    token: users.student.token,
+    body: { jobId, coverLetter: 'I would love to join the team for the summer.' }
+  });
+  assert.ok(apply.status === 201 || apply.status === 200, apply.text);
+  const twice = await api('POST', '/api/applications', { token: users.student.token, body: { jobId, coverLetter: 'Applying a second time.' } });
+  assert.ok(twice.status >= 400 && twice.status < 500, `duplicate application should be refused, got ${twice.status}`);
+
+  const ownJob = await api('POST', '/api/applications', { token: users.alumna.token, body: { jobId, coverLetter: 'Applying to my own job.' } });
+  assert.equal(ownJob.status, 400);
+
+  const late = await register('late', 'STUDENT');
+  await api('PATCH', `/api/jobs/${jobId}`, { token: users.alumna.token, body: { status: 'CLOSED' } });
+  const closed = await api('POST', '/api/applications', { token: late.token, body: { jobId, coverLetter: 'Is it too late?' } });
+  assert.equal(closed.status, 409);
+
+  const outsider = await register('outsider', 'ALUMNI', { graduationYear: 2015 });
+  const hijack = await api('PATCH', `/api/jobs/${jobId}`, { token: outsider.token, body: { status: 'CLOSED' } });
+  assert.equal(hijack.status, 403);
+});

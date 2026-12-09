@@ -3,8 +3,23 @@ const path = require('path');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const PUBLIC_DIR = path.join(__dirname, 'public');
 
-app.use(express.static(path.join(__dirname, 'public')));
+app.disable('x-powered-by');
+app.set('trust proxy', 'loopback, linklocal, uniquelocal');
+
+app.use((req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self)'
+  });
+  next();
+});
+
+// HTML pages are served by the routes below; static assets get a short cache.
+app.use(express.static(PUBLIC_DIR, { index: false, extensions: false, maxAge: '1h' }));
 
 // Health check endpoint
 app.get(['/api/health', '/health'], (req, res) => {
@@ -27,45 +42,36 @@ app.get(['/api/swagger', '/swagger', '/api/docs'], (req, res) => {
   res.redirect(`${targetOrigin.replace(/\/$/, '')}/api/swagger${queryString}`);
 });
 
-// Dedicated Register & Login page routes
-app.get(['/register', '/register.html'], (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'register.html'));
+// Page routes: clean URL and legacy .html path both serve the page.
+const PAGES = {
+  '/': 'index.html',
+  '/register': 'register.html',
+  '/login': 'login.html',
+  '/reset-password': 'reset-password.html',
+  '/admin': 'admin.html',
+  '/admin/mail': 'admin-mail.html',
+  '/integrations': 'integrations.html',
+  '/profile': 'profile.html',
+  '/student': 'student.html',
+  '/alumni-portal': 'alumni-portal.html'
+};
+
+Object.entries(PAGES).forEach(([route, file]) => {
+  const paths = route === '/' ? ['/', '/index.html'] : [route, '/' + file];
+  app.get(paths, (req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    res.sendFile(path.join(PUBLIC_DIR, file));
+  });
 });
 
-app.get(['/login', '/login.html'], (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'login.html'));
-});
+app.get('/favicon.ico', (req, res) => res.redirect(301, '/favicon.svg'));
 
-app.get(['/reset-password', '/reset-password.html'], (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'reset-password.html'));
-});
-
-app.get(['/admin', '/admin.html'], (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'admin.html'));
-});
-
-app.get(['/admin/mail', '/admin-mail.html'], (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'admin-mail.html'));
-});
-
-app.get(['/integrations', '/integrations.html'], (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'integrations.html'));
-});
-
-app.get(['/profile', '/profile.html'], (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'profile.html'));
-});
-
-app.get(['/student', '/student.html'], (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'student.html'));
-});
-
-app.get(['/alumni-portal', '/alumni-portal.html'], (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'alumni-portal.html'));
-});
-
-app.get('*', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+// Anything else is a real 404, not a silent copy of the home page.
+app.use((req, res) => {
+  if (req.method === 'GET' && req.accepts('html')) {
+    return res.status(404).sendFile(path.join(PUBLIC_DIR, '404.html'));
+  }
+  res.status(404).json({ error: 'Not found' });
 });
 
 app.listen(PORT, () => {

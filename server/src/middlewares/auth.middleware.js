@@ -11,11 +11,12 @@
 
 const crypto = require('crypto');
 const UserModel = require('../models/user.model');
+const db = require('../db');
 
 const TOKEN_PREFIX = 'as_tok_';
 const SESSION_COOKIE = 'as_session';
 const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
-const revokedTokens = new Set();
+const revokedTokens = new Set(); // sha256 hashes of logged-out tokens
 
 // Tokens are HMAC-signed. Set AUTH_SECRET in the environment so sessions survive restarts;
 // without it a random per-process secret is used and everyone is signed out on restart.
@@ -50,9 +51,30 @@ function issueToken(user) {
  * @param {string|null} token
  * @returns {boolean}
  */
+function tokenHash(token) {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function tokenExpiry(token) {
+  try {
+    const body = token.slice(TOKEN_PREFIX.length);
+    const claims = JSON.parse(Buffer.from(body.slice(0, body.lastIndexOf('.')), 'base64url').toString('utf8'));
+    if (claims && claims.exp) return new Date(claims.exp);
+  } catch (err) { /* fall through */ }
+  return new Date(Date.now() + TOKEN_TTL_MS);
+}
+
 function revokeToken(token) {
   if (!token || typeof token !== 'string') return false;
-  revokedTokens.add(token);
+  const hash = tokenHash(token);
+  revokedTokens.add(hash);
+  // Persist so a logged-out token stays invalid after a restart.
+  if (db.isDbConnected) {
+    db.query(
+      'INSERT INTO revoked_tokens (token_hash, expires_at) VALUES ($1, $2) ON CONFLICT (token_hash) DO NOTHING',
+      [hash, tokenExpiry(token)]
+    ).catch((err) => console.error('❌ Could not persist revoked token:', err.message));
+  }
   return true;
 }
 
@@ -62,8 +84,13 @@ function revokeToken(token) {
  * @returns {boolean}
  */
 function isTokenRevoked(token) {
-  return Boolean(token && revokedTokens.has(token));
+  return Boolean(token && revokedTokens.has(tokenHash(token)));
 }
+
+db.onConnect(async () => {
+  const res = await db.query('SELECT token_hash FROM revoked_tokens WHERE expires_at > NOW()');
+  res.rows.forEach((row) => revokedTokens.add(String(row.token_hash).trim()));
+});
 
 function readCookie(req, name) {
   const header = req.headers && req.headers.cookie;

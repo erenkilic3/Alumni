@@ -181,7 +181,7 @@ function getFilteredJobs() {
   return jobsData.filter(j => {
     const matchesSearch = !search ||
       j.title.toLowerCase().includes(search) ||
-      j.company.toLowerCase().includes(search) ||
+      String(j.company || '').toLowerCase().includes(search) ||
       (j.description && j.description.toLowerCase().includes(search)) ||
       (Array.isArray(j.requirements) && j.requirements.some(r => r.toLowerCase().includes(search)));
 
@@ -244,11 +244,13 @@ function renderJobs() {
 
         <div class="job-card-footer">
           <div class="job-poster-info">
-            Posted by <strong>${job.postedBy || 'AlumniSphere'}</strong>
+            Posted by <strong>${h(job.postedBy || 'AlumniSphere')}</strong>
           </div>
           <div class="job-card-actions">
-            <button class="btn btn-outline btn-sm" onclick="window.openJobAppsModal(${h(JSON.stringify(String(job.id)))})">Applicants</button>
-            <button class="btn btn-primary btn-sm" onclick="window.openApplyModal(${h(JSON.stringify(String(job.id)))})">Apply</button>
+            ${canManageJob(job) ? `<button class="btn btn-outline btn-sm" onclick="window.openJobAppsModal(${h(JSON.stringify(String(job.id)))})">Applicants</button>` : ''}
+            ${statusClass !== 'status-active'
+              ? '<span class="job-closed-note">No longer accepting applications</span>'
+              : (isOwnJob(job) ? '' : `<button class="btn btn-primary btn-sm" onclick="window.openApplyModal(${h(JSON.stringify(String(job.id)))})">Apply</button>`)}
           </div>
         </div>
       </article>
@@ -302,6 +304,12 @@ function renderApplications() {
   const list = document.getElementById('applicationsList');
   const counter = document.getElementById('applicationsCount');
   if (!list) return;
+  const intro = document.getElementById('applicationsIntro');
+  if (intro) {
+    intro.textContent = isAdminUser()
+      ? 'Every application on the network. Update a status or remove spam.'
+      : "Jobs you've applied to. To review people who applied to your posts, open Jobs → Applicants.";
+  }
 
   const filtered = getFilteredApplications();
   if (counter) counter.textContent = formatCount(filtered.length, applicationsData.length, 'application', 'applications');
@@ -318,7 +326,7 @@ function renderApplications() {
 
   list.innerHTML = filtered.map(app => {
     const job = jobsData.find(j => String(j.id) === String(app.jobId));
-    const jobTitle = job ? `${h(job.title)} (${h(job.company)})` : `Job #${app.jobId}`;
+    const jobTitle = job ? `${job.title} (${job.company})` : 'Job no longer listed';
     const statusKey = (app.status || 'PENDING').toLowerCase();
 
     return `
@@ -349,11 +357,12 @@ function renderApplications() {
           </div>
 
           <div class="app-action-buttons">
+            ${job && canManageJob(job) ? `
             <button class="btn-tag" onclick="window.updateAppStatus(${h(JSON.stringify(String(app.id)))}, 'REVIEWING')">Reviewing</button>
             <button class="btn-tag" onclick="window.updateAppStatus(${h(JSON.stringify(String(app.id)))}, 'SHORTLISTED')">Shortlist</button>
             <button class="btn-tag btn-tag-accept" onclick="window.updateAppStatus(${h(JSON.stringify(String(app.id)))}, 'ACCEPTED')">Accept</button>
-            <button class="btn-tag btn-tag-reject" onclick="window.updateAppStatus(${h(JSON.stringify(String(app.id)))}, 'REJECTED')">Reject</button>
-            <button class="btn-tag btn-tag-danger" onclick="window.deleteApp(${h(JSON.stringify(String(app.id)))})">Delete</button>
+            <button class="btn-tag btn-tag-reject" onclick="window.updateAppStatus(${h(JSON.stringify(String(app.id)))}, 'REJECTED')">Reject</button>` : ''}
+            ${isAdminUser() || isOwnApplication(app) ? `<button class="btn-tag btn-tag-danger" onclick="window.deleteApp(${h(JSON.stringify(String(app.id)))})">${isOwnApplication(app) ? 'Withdraw' : 'Delete'}</button>` : ''}
           </div>
         </div>
       </article>
@@ -376,7 +385,7 @@ function getCurrentUser() {
 window.openApplyModal = function(jobId = null) {
   const user = getCurrentUser();
   if (!user) {
-    if (confirm('You need to log in to apply. Go to the login page?')) window.location.href = '/login';
+    window.location.href = '/login?next=' + encodeURIComponent('/#jobs');
     return;
   }
   const nameInput = document.getElementById('appFormName');
@@ -398,8 +407,8 @@ window.openApplyModal = function(jobId = null) {
     targetInput.value = jobId;
     if (jobSelect) jobSelect.value = jobId;
     if (job) {
-      title.textContent = `Apply: ${h(job.title)}`;
-      subtitle.textContent = `${h(job.company)} · ${h(job.location || 'Remote')}`;
+      title.textContent = `Apply: ${job.title}`;
+      subtitle.textContent = `${job.company} · ${job.location || 'Remote'}`;
     }
   } else {
     targetInput.value = '';
@@ -417,7 +426,7 @@ window.openJobAppsModal = async function(jobId) {
   const container = document.getElementById('jobSpecificAppsList');
 
   const job = jobsData.find(j => String(j.id) === String(jobId));
-  const jobName = job ? `${h(job.title)} (${h(job.company)})` : `Job #${jobId}`;
+  const jobName = job ? `${job.title} (${job.company})` : 'this job';
   title.textContent = `Applicants — ${jobName}`;
 
   container.innerHTML = '<div class="loading-state" role="status">Loading…</div>';
@@ -496,11 +505,11 @@ window.updateAppStatus = async function(appId, newStatus) {
     if (idx !== -1) applicationsData[idx].status = newStatus;
   }
   renderApplications();
-  alert(`Application status updated to: ${newStatus}`);
+  showToast(`Application marked as ${formatStatus(newStatus).toLowerCase()}.`);
 };
 
 window.deleteApp = async function(appId) {
-  if (!confirm('Are you sure you want to withdraw/delete this application?')) return;
+  if (!confirm('Remove this application? This cannot be undone.')) return;
   try {
     await fetch(`${API_BASE_URL}/applications/${appId}`, { method: 'DELETE' });
   } catch (e) {}
@@ -519,10 +528,8 @@ function getFilteredAlumni() {
 
   return alumniData.filter(item => {
     const matchesSearch = !search ||
-      item.name.toLowerCase().includes(search) ||
-      item.company.toLowerCase().includes(search) ||
-      item.role.toLowerCase().includes(search) ||
-      item.department.toLowerCase().includes(search) ||
+      [item.name, item.company, item.role, item.department, item.location]
+        .some(v => String(v || '').toLowerCase().includes(search)) ||
       (item.skills && item.skills.some(s => s.toLowerCase().includes(search)));
 
     const matchesDept = dept === 'All' || item.department === dept;
@@ -570,10 +577,10 @@ function renderAlumni() {
 
       <div class="alumni-meta">
         <span>${h(item.department)} · ${h(item.graduationYear)}</span>
-        <span>
+        ${item.location ? `<span>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
-          ${h(item.location || 'Remote')}
-        </span>
+          ${h(item.location)}
+        </span>` : ''}
       </div>
 
       ${item.bio && item.bio !== 'New alumni profile.' ? `<p class="alumni-bio">${h(item.bio)}</p>` : ''}
@@ -586,7 +593,7 @@ function renderAlumni() {
 
       <div class="card-footer">
         ${item.isMentor ? '<span class="mentor-status">Open to mentoring</span>' : '<span class="mentor-status mentor-status-muted">Alumni</span>'}
-        <button class="btn btn-secondary btn-sm" onclick="connectWithAlumni(${h(JSON.stringify(String(item.name)))})">${item.isMentor ? 'Ask for advice' : 'Connect'}</button>
+        ${isOwnProfile(item) ? '<span class="mentor-status mentor-status-muted">Your profile</span>' : `<button class="btn btn-secondary btn-sm" onclick="openContactModal(${h(JSON.stringify(String(item.id)))})">${item.isMentor ? 'Ask for advice' : 'Message'}</button>`}
       </div>
     </article>
   `).join('');
@@ -643,7 +650,7 @@ function renderMentorSpotlight() {
   if (realAvatar(mentor.avatar)) avatar.src = mentor.avatar; else { avatar.removeAttribute('src'); avatar.classList.add('image-unavailable'); }
   avatar.alt = '';
   name.textContent = mentor.name;
-  role.textContent = `${mentor.role} at ${mentor.company}`;
+  role.textContent = [mentor.role, mentor.company].filter(Boolean).join(' at ');
   meta.textContent = `${mentor.department} · Class of ${mentor.graduationYear}`;
 }
 
@@ -658,9 +665,114 @@ function exploreMentors() {
   document.getElementById('tab-directory')?.scrollIntoView({ block: 'start' });
 }
 
-window.connectWithAlumni = function(name) {
-  alert(`Request sent to ${name}.`);
+function isAdminUser() {
+  const user = getCurrentUser();
+  return Boolean(user && String(user.role).toUpperCase() === 'ADMIN');
+}
+function isOwnJob(job) {
+  const user = getCurrentUser();
+  return Boolean(user && job && job.userId && String(job.userId) === String(user.id));
+}
+function canManageJob(job) {
+  return isAdminUser() || isOwnJob(job);
+}
+function isOwnApplication(app) {
+  const user = getCurrentUser();
+  return Boolean(user && app && String(app.userId) === String(user.id));
+}
+
+function isOwnProfile(item) {
+  const user = getCurrentUser();
+  return Boolean(user && item.userId && String(item.userId) === String(user.id));
+}
+
+window.openContactModal = function(alumniId) {
+  const user = getCurrentUser();
+  if (!user) {
+    window.location.href = '/login?next=' + encodeURIComponent('/');
+    return;
+  }
+  const person = alumniData.find(a => String(a.id) === String(alumniId));
+  if (!person) return;
+  document.getElementById('contactAlumniId').value = person.id;
+  document.getElementById('contactModalTitle').textContent = person.isMentor ? `Ask ${person.name} for advice` : `Message ${person.name}`;
+  document.getElementById('contactModalSubtitle').textContent = `${person.name} will get your name and email (${user.email}) so they can reply.`;
+  document.getElementById('contactError').hidden = true;
+  document.getElementById('contactModalOverlay').classList.add('open');
+  setTimeout(() => document.getElementById('contactMessage').focus(), 50);
 };
+
+function closeContactModal() {
+  document.getElementById('contactModalOverlay').classList.remove('open');
+}
+
+function setupContactModal() {
+  const form = document.getElementById('contactForm');
+  if (!form) return;
+  const textarea = document.getElementById('contactMessage');
+  const counter = document.getElementById('contactCount');
+  const errorEl = document.getElementById('contactError');
+  const sendBtn = document.getElementById('sendContactBtn');
+  textarea.addEventListener('input', () => { counter.textContent = textarea.value.length; });
+  document.getElementById('closeContactModalBtn').addEventListener('click', closeContactModal);
+  document.getElementById('cancelContactModalBtn').addEventListener('click', closeContactModal);
+  document.getElementById('contactModalOverlay').addEventListener('click', (e) => {
+    if (e.target.id === 'contactModalOverlay') closeContactModal();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && document.getElementById('contactModalOverlay').classList.contains('open')) closeContactModal();
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const message = textarea.value.trim();
+    if (message.length < 10) {
+      errorEl.textContent = 'Please write at least 10 characters.';
+      errorEl.hidden = false;
+      return;
+    }
+    errorEl.hidden = true;
+    sendBtn.disabled = true;
+    sendBtn.textContent = 'Sending…';
+    try {
+      const id = document.getElementById('contactAlumniId').value;
+      const res = await fetch(`${API_BASE_URL}/alumni/${encodeURIComponent(id)}/contact`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'The message could not be sent.');
+      form.reset();
+      counter.textContent = '0';
+      closeContactModal();
+      showToast(data.message || 'Message sent.');
+    } catch (err) {
+      errorEl.textContent = err.message;
+      errorEl.hidden = false;
+    } finally {
+      sendBtn.disabled = false;
+      sendBtn.textContent = 'Send message';
+    }
+  });
+}
+
+function showToast(text, type = 'success') {
+  let toast = document.getElementById('appToast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'appToast';
+    toast.className = 'app-toast';
+    toast.setAttribute('role', 'status');
+    document.body.appendChild(toast);
+  }
+  toast.textContent = text;
+  toast.classList.toggle('error', type === 'error');
+  toast.classList.add('visible');
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => toast.classList.remove('visible'), 3500);
+}
 
 // ==========================================================================
 // Event Listeners & UI Binding
@@ -847,14 +959,14 @@ function setupEventListeners() {
       if (!res.ok) throw new Error(saved.error || saved.message || `HTTP ${res.status}`);
       alumniData.unshift(saved.profile || saved.alumni || saved);
     } catch (err) {
-      alert(`The profile could not be saved. ${err.message}`);
+      showToast(`The profile could not be saved. ${err.message}`, 'error');
       return;
     }
 
     form.reset();
     closeModal();
     renderAlumni();
-    alert(`${newProfile.name} was added to the directory.`);
+    showToast(`${newProfile.name} was added to the directory.`);
   });
 
   // Job Form Submission
@@ -885,7 +997,7 @@ function setupEventListeners() {
       if (!res.ok) throw new Error(saved.error || saved.message || `HTTP ${res.status}`);
       jobsData.unshift(saved.job || saved);
     } catch (err) {
-      alert(`The job could not be posted. ${err.message}`);
+      showToast(`The job could not be posted. ${err.message}`, 'error');
       return;
     }
 
@@ -893,7 +1005,7 @@ function setupEventListeners() {
     closeJobModal();
     updateJobDropdowns();
     renderJobs();
-    alert(`"${newJob.title}" was posted.`);
+    showToast(`"${newJob.title}" was posted.`);
   });
 
   // Application Form Submission
@@ -929,7 +1041,7 @@ function setupEventListeners() {
       if (!res.ok) throw new Error(saved.error || saved.message || `HTTP ${res.status}`);
       applicationsData.unshift(saved.application || saved);
     } catch (err) {
-      alert(`Your application could not be submitted. ${err.message}`);
+      showToast(`Your application could not be submitted. ${err.message}`, 'error');
       return;
     }
 
@@ -937,7 +1049,7 @@ function setupEventListeners() {
     document.getElementById('appTargetJobId').value = '';
     applyModal?.classList.remove('open');
     renderApplications();
-    alert('Your application was submitted.');
+    showToast('Your application was submitted.');
   });
 }
 
@@ -1002,6 +1114,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initTheme();
   initAuthSession();
   setupEventListeners();
+  setupContactModal();
   loadAlumni();
   loadJobs();
   loadApplications();

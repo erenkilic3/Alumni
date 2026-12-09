@@ -71,6 +71,49 @@ function actAsSelf(req, res, next) {
   next();
 }
 
+/**
+ * Rules for a new application: the job must exist and be open, you cannot apply
+ * to your own posting or apply twice, and only admins may choose the status.
+ */
+async function checkApplication(req, res, next) {
+  try {
+    const body = req.body || {};
+    const jobId = req.params.jobId || body.jobId;
+    if (!jobId) return next();
+    const { JobPostingModel, ApplicationModel } = models();
+    const job = await JobPostingModel.findById(jobId);
+    if (!job) return next();
+
+    if (!isAdmin(req)) {
+      delete body.status;
+      if (String(job.status || 'ACTIVE').toUpperCase() !== 'ACTIVE') {
+        return res.status(409).json({ success: false, error: 'This job is no longer accepting applications.' });
+      }
+      if (job.userId && String(job.userId) === String(req.user.id)) {
+        return res.status(400).json({ success: false, error: 'You cannot apply to your own job posting.' });
+      }
+    }
+
+    const applicantId = String(body.userId || req.user.id);
+    const existing = await ApplicationModel.findByUserId(applicantId);
+    if ((existing || []).some((a) => String(a.jobId) === String(jobId))) {
+      return res.status(409).json({ success: false, error: 'You have already applied to this job.' });
+    }
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+/** A signed-in applicant need not retype their name and email. */
+function fillApplicant(req, res, next) {
+  if (req.user && req.body) {
+    if (!req.body.applicantName && req.user.name) req.body.applicantName = req.user.name;
+    if (!req.body.applicantEmail && req.user.email) req.body.applicantEmail = req.user.email;
+  }
+  next();
+}
+
 /** Non-admins may only list their own records. */
 function scopeToSelf(req, res, next) {
   if (req.user && !isAdmin(req)) {
@@ -95,6 +138,8 @@ module.exports = {
   admin,
   alumniOrAdmin,
   actAsSelf,
+  fillApplicant,
+  checkApplication,
   scopeToSelf,
   stripRoleUnlessAdmin,
   ownsAlumni: requireOwnerOrAdmin(alumniOwner),

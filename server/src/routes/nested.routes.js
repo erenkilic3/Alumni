@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { signedIn, admin, alumniOrAdmin, actAsSelf, scopeToSelf, stripRoleUnlessAdmin, ownsAlumni, ownsJob, ownsApplication, ownsApplicationJob, inApplication, isSelfOrAdmin } = require('../middlewares/guards');
+const { signedIn, admin, alumniOrAdmin, actAsSelf, fillApplicant, checkApplication, scopeToSelf, stripRoleUnlessAdmin, ownsAlumni, ownsJob, ownsApplication, ownsApplicationJob, inApplication, isSelfOrAdmin } = require('../middlewares/guards');
 const { NestedController } = require('../controllers');
 
 /**
@@ -66,8 +66,8 @@ router.post('/api/users/:userId/applications', isSelfOrAdmin, NestedController.c
 // 8. Job -> Applications (1:N)
 router.get('/api/jobs/:jobId/applications', ownsJob, NestedController.getJobApplications);
 router.get('/api/job/:jobId/applications', ownsJob, NestedController.getJobApplications);
-router.post('/api/jobs/:jobId/applications', signedIn, actAsSelf, NestedController.createJobApplication);
-router.post('/api/job/:jobId/applications', signedIn, actAsSelf, NestedController.createJobApplication);
+router.post('/api/jobs/:jobId/applications', signedIn, actAsSelf, fillApplicant, checkApplication, NestedController.createJobApplication);
+router.post('/api/job/:jobId/applications', signedIn, actAsSelf, fillApplicant, checkApplication, NestedController.createJobApplication);
 
 // 9. Application -> User & Job (N:1)
 router.get('/api/applications/:applicationId/user', inApplication, NestedController.getApplicationUser);

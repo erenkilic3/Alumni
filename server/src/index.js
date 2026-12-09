@@ -1,24 +1,43 @@
 const path = require('path');
 const express = require('express');
-const cors = require('cors');
 require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
 require('dotenv').config();
 
 const { Pool } = require('pg');
 const { loggerMiddleware, guardian404Middleware, handle404Page, guardian5xxMiddleware, authMiddleware } = require('./middlewares');
 
+const { securityHeaders, corsMiddleware, limits, requireDatabaseInProduction } = require('./middlewares/security');
+
 const app = express();
 const PORT = process.env.PORT || 5001;
 
+app.disable('x-powered-by');
+// Behind nginx / docker: trust private-network proxies so req.ip is the real client address.
+app.set('trust proxy', 'loopback, linklocal, uniquelocal');
+
 app.use(loggerMiddleware);
-app.use(cors());
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
-app.use(authMiddleware);
+app.use(securityHeaders);
+app.use(corsMiddleware);
+
+const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#111418"/><g fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" transform="translate(4 4)"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></g></svg>';
+app.get(['/favicon.ico', '/favicon.svg'], (req, res) => {
+  res.type('image/svg+xml').set('Cache-Control', 'public, max-age=86400').send(FAVICON_SVG);
+});
+
+// Small JSON bodies everywhere except file uploads (base64 images / PDFs).
+const UPLOAD_PATHS = new Set(['/api/integrations/cloudinary/upload']);
+const jsonSmall = express.json({ limit: '1mb' });
+const jsonLarge = express.json({ limit: '10mb' });
+app.use((req, res, next) => (UPLOAD_PATHS.has(req.path) ? jsonLarge : jsonSmall)(req, res, next));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 // Centralized PostgreSQL Database Module
 const db = require('./db');
 db.connectDb();
+
+app.use(requireDatabaseInProduction);
+app.use('/api/', limits.api);
+app.use(authMiddleware);
 
 // In-memory alumni used only when PostgreSQL is unavailable. No placeholder profiles.
 let mockAlumni = [];
@@ -392,9 +411,11 @@ app.get('/', (req, res) => {
 
 // Health Check Endpoint
 const handleHealth = (req, res) => {
-  res.json({
-    status: 'ok',
-    message: 'healthy',
+  // In production the API is only healthy when it can reach PostgreSQL.
+  const healthy = process.env.NODE_ENV !== 'production' || db.isDbConnected;
+  res.status(healthy ? 200 : 503).json({
+    status: healthy ? 'ok' : 'degraded',
+    message: healthy ? 'healthy' : 'database unavailable',
     online: true,
     timestamp: new Date().toISOString(),
     postgresConnected: db.isDbConnected,
@@ -423,6 +444,9 @@ const {
   nestedRoutes
 } = require('./routes');
 const { JobPostingModel, ApplicationModel } = require('./models');
+
+// Non-admins see the server-rendered listings without write controls.
+app.use(require('./middlewares/ssr-readonly').ssrReadonly);
 
 // Mount Web UI User routes (/users, /users/:id, etc.)
 app.use(userRoutes);
@@ -456,6 +480,9 @@ app.use(apiIntegrationsRoutes);
 
 // Mount REST API Nested Relational routes (/api/users/:userId/..., /api/alumni/:alumniId/..., /api/jobs/:jobId/..., /api/applications/:applicationId/...)
 app.use(nestedRoutes);
+
+// Member → alumni messages
+app.use(require('./routes/api-contact.routes'));
 
 // ==========================================================================
 // Swagger / OpenAPI 3.0 Documentation Module
@@ -2228,6 +2255,17 @@ app.get(['/404', '/not-found'], handle404Page);
 app.use(guardian404Middleware);
 
 // 5xx Guardian Middleware: Intercepts unhandled exceptions and returns structured 5xx with reason
+// Client errors raised by body parsing (malformed JSON, oversized body) are 4xx, not server faults.
+app.use((err, req, res, next) => {
+  const status = err && (err.status || err.statusCode);
+  if (!status || status >= 500 || res.headersSent) return next(err);
+  const messages = {
+    400: 'The request body could not be read. Please send valid JSON.',
+    413: 'The request is too large.'
+  };
+  return res.status(status).json({ success: false, error: messages[status] || 'The request could not be processed.' });
+});
+
 app.use(guardian5xxMiddleware);
 
 if (require.main === module) {

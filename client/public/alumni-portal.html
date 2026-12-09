@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <title>Alumni Portal — AlumniSphere</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -211,7 +212,14 @@
 
         <section class="panel">
           <h2>Your job posts</h2>
-          <div id="myJobsList"><div class="muted">Loading your postings...</div></div>
+          <div id="myJobsList"><div class="muted">Loading…</div></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Messages <span id="unreadBadge" class="count-badge" hidden></span></h2>
+          </div>
+          <div id="messagesList"><div class="muted">Loading…</div></div>
         </section>
       </div>
     </div>
@@ -344,6 +352,52 @@
         }
       });
 
+      async function loadMessages() {
+        const listEl = document.getElementById('messagesList');
+        const badge = document.getElementById('unreadBadge');
+        try {
+          const res = await fetch(API_BASE + '/api/me/messages');
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Could not load messages.');
+          const items = data.messages || [];
+          badge.hidden = !data.unread;
+          badge.textContent = data.unread ? data.unread + ' new' : '';
+          listEl.innerHTML = items.length
+            ? items.map(m => `
+              <div class="message-item ${m.isRead ? '' : 'unread'}">
+                <div class="message-head">
+                  <strong>${esc(m.fromName)}</strong>
+                  <span class="muted">${esc(new Date(m.createdAt).toLocaleString())}</span>
+                </div>
+                <p class="message-body">${esc(m.message)}</p>
+                <div class="message-actions">
+                  <a class="btn btn-primary btn-sm" href="mailto:${esc(encodeURIComponent(m.fromEmail).replace(/%40/g, '@'))}?subject=${esc(encodeURIComponent('Re: your message on AlumniSphere'))}">Reply by email</a>
+                  ${m.isRead ? '' : `<button type="button" class="btn btn-outline btn-sm" onclick="window.__markMessage(${esc(JSON.stringify(String(m.id)))})">Mark as read</button>`}
+                  <button type="button" class="btn btn-outline btn-sm" onclick="window.__deleteMessage(${esc(JSON.stringify(String(m.id)))})">Delete</button>
+                </div>
+              </div>`).join('')
+            : '<div class="empty-note">No messages yet. Students can reach you from the directory.</div>';
+        } catch (err) {
+          listEl.innerHTML = '<div class="empty-note">' + esc(err.message) + '</div>';
+        }
+      }
+
+      window.__markMessage = async (id) => {
+        await fetch(API_BASE + '/api/me/messages/' + encodeURIComponent(id), {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ isRead: true })
+        });
+        loadMessages();
+      };
+
+      window.__deleteMessage = async (id) => {
+        if (!confirm('Delete this message?')) return;
+        await fetch(API_BASE + '/api/me/messages/' + encodeURIComponent(id), { method: 'DELETE' });
+        loadMessages();
+      };
+
+      loadMessages();
       loadAlumniData();
     })();
   </script>

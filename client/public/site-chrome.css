@@ -635,3 +635,34 @@ main select, main input, main textarea { max-width: 100%; }
   .navbar .nav-right #openModalBtn { padding: 0 10px; }
   main .layout, main .grid, main .workspace, main .two-col { grid-template-columns: minmax(0, 1fr) !important; }
 }
+
+/* Messages (alumni dashboard) */
+.count-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  margin-left: 6px;
+  border-radius: 999px;
+  background: var(--green-wash);
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+.message-item { padding: 14px 0; border-top: 1px solid var(--line); }
+.message-item:first-child { border-top: 0; padding-top: 0; }
+.message-item.unread .message-head strong::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--green);
+  vertical-align: middle;
+}
+.message-head { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.message-head .muted { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.message-body { margin: 6px 0 10px; font-size: 14px; color: var(--ink-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.message-actions { display: flex; flex-wrap: wrap; gap: 8px; }

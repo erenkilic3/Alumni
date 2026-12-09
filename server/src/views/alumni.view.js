@@ -14,6 +14,16 @@ const db = require('../db');
 const mintlifyStyles = require('./mintlify.styles');
 
 class AlumniView {
+  /** Real photo when the profile has one, otherwise the person's initials. */
+  static avatarHtml(item, attrs) {
+    const url = String(item.avatar || '');
+    if (/^https?:\/\//i.test(url)) {
+      return `<img src="${this.escapeHtml(url)}" alt="${this.escapeHtml(item.name)}" ${attrs}>`;
+    }
+    const initials = String(item.name || '?').trim().split(/\s+/).slice(0, 2).map((p) => p[0] || '').join('').toUpperCase() || '?';
+    return `<span ${attrs} role="img" aria-label="${this.escapeHtml(item.name)}" data-initials>${this.escapeHtml(initials)}</span>`;
+  }
+
   static escapeHtml(str) {
     if (str === null || str === undefined) return '';
     return String(str)
@@ -296,6 +306,7 @@ class AlumniView {
     tr:hover td {
       background: rgba(255, 255, 255, 0.02);
     }
+    [data-initials] { display: inline-flex; align-items: center; justify-content: center; background: var(--surface-tint, #eef2ef); color: var(--accent, #245442); font-weight: 600; font-size: 14px; }
     .alumni-avatar {
       width: 42px;
       height: 42px;
@@ -521,7 +532,7 @@ class AlumniView {
               <tr>
                 <td>
                   <div style="display: flex; align-items: center; gap: 0.75rem;">
-                    <img src="${this.escapeHtml(item.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80')}" alt="${this.escapeHtml(item.name)}" class="alumni-avatar">
+                    ${this.avatarHtml(item, 'class="alumni-avatar"')}
                     <div>
                       <div class="alumni-name">${this.escapeHtml(item.name)}</div>
                       <div style="font-size: 0.75rem; color: var(--text-muted);">ID: #${this.escapeHtml(item.id)}</div>
@@ -602,7 +613,7 @@ class AlumniView {
 
     <div class="glass-card" style="padding: 2rem;">
       <div style="display: flex; align-items: center; gap: 1.25rem; margin-bottom: 1.5rem;">
-        <img src="${this.escapeHtml(alumni.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80')}" alt="${this.escapeHtml(alumni.name)}" style="width: 72px; height: 72px; border-radius: 50%; border: 3px solid var(--accent); object-fit: cover;">
+        ${this.avatarHtml(alumni, 'style="width: 72px; height: 72px; border-radius: 50%; border: 3px solid var(--accent); object-fit: cover; font-size: 24px;"')}
         <div>
           <h1 style="font-family: 'Outfit', sans-serif; font-size: 1.6rem; font-weight: 700;">${this.escapeHtml(alumni.name)}</h1>
           <p style="color: var(--text-muted); font-size: 0.95rem;">${this.escapeHtml(alumni.role)} @ <strong style="color: var(--text-main);">${this.escapeHtml(alumni.company)}</strong></p>
