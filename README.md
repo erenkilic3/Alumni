@@ -2,6 +2,8 @@
 
 A modern, containerized platform designed for universities and educational institutions to maintain lifelong connections with their graduates. The system enables career tracking, mentorship opportunities, networking, job postings, and institutional analytics.
 
+> **Live**: [http://143.198.77.124](http://143.198.77.124) • [API Docs](http://143.198.77.124/api/swagger) • [Health](http://143.198.77.124/api/health)
+>
 > **Documentation**: [Design System (`DESIGN.md`)](./DESIGN.md) • [Brand Kit (`brand.md`)](./brand.md) • [Layers & Outbound Services](#layers--outbound-services) • [Auth & RBAC](#authentication--authorization) • [Data Definition Document (`ddd.md`)](./ddd.md)
 
 ---
@@ -538,6 +540,16 @@ docker compose up --build
 - **User Management Interface**: [http://localhost:5001/api/users](http://localhost:5001/api/users)
 - **System Health Check**: [http://localhost:5001/api/health](http://localhost:5001/api/health)
 - **PostgreSQL Database**: `localhost:5432`
+
+### 4. Production (Live)
+The app runs on a DigitalOcean Droplet and is publicly available at:
+
+- **Web App**: [http://143.198.77.124](http://143.198.77.124)
+- **Server Homepage**: [http://143.198.77.124/homepage](http://143.198.77.124/homepage)
+- **Swagger API Documentation**: [http://143.198.77.124/api/swagger](http://143.198.77.124/api/swagger)
+- **System Health Check**: [http://143.198.77.124/api/health](http://143.198.77.124/api/health)
+
+Every push to `main` is deployed automatically by GitHub Actions ([`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)): the workflow connects to the Droplet over SSH, pulls the latest code into `/opt/alumni`, rebuilds the `server` and `client` containers (the database container and its volume are left untouched), and checks that the API and the public site respond. It can also be run manually from **Actions → Deploy → Run workflow**.
 
 ---
 
