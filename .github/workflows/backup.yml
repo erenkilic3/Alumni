@@ -1,0 +1,85 @@
+# Nightly PostgreSQL backup of the production database.
+#
+# 1. On the Droplet: pg_dump → $DROPLET_APP_DIR/backups/alumni-<date>.sql.gz, kept for 14 days.
+# 2. Off-site (optional): if the BACKUP_PASSPHRASE secret is set, the dump is copied here,
+#    encrypted with AES-256 and stored as a workflow artifact for 30 days. The repository
+#    is public, so a dump is never uploaded unencrypted.
+#
+# Restore: see README → "Backups".
+
+name: Backup
+
+on:
+  schedule:
+    - cron: '0 2 * * *'   # 02:00 UTC every day
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HOST: ${{ secrets.DROPLET_HOST }}
+      USER: ${{ secrets.DROPLET_USER }}
+      APP_DIR: ${{ secrets.DROPLET_APP_DIR }}
+      PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Set up SSH
+        env:
+          KEY: ${{ secrets.DROPLET_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Dump the database on the Droplet
+        id: dump
+        run: |
+          name="alumni-$(date -u +%Y-%m-%d-%H%M).sql.gz"
+          ssh -i ~/.ssh/id_deploy "$USER@$HOST" APP_DIR="$APP_DIR" NAME="$name" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          cd "$APP_DIR"
+          install -m 700 -d backups
+          docker compose exec -T db sh -c 'pg_dump -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-${POSTGRES_USER:-postgres}}" --no-owner --no-privileges' \
+            | gzip -9 > "backups/$NAME.partial"
+          gzip -t "backups/$NAME.partial"
+          size=$(stat -c %s "backups/$NAME.partial")
+          if [ "$size" -lt 200 ]; then echo "::error::Backup looks empty ($size bytes)"; exit 1; fi
+          mv "backups/$NAME.partial" "backups/$NAME"
+          chmod 600 "backups/$NAME"
+          find backups -name 'alumni-*.sql.gz' -mtime +14 -delete
+          echo "Saved backups/$NAME ($size bytes). On the server now:"
+          ls -lh backups | tail -n +2
+          REMOTE
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Copy an encrypted copy off the server
+        if: env.PASSPHRASE != ''
+        run: |
+          ssh -i ~/.ssh/id_deploy "$USER@$HOST" "cat '$APP_DIR/backups/${{ steps.dump.outputs.name }}'" > dump.sql.gz
+          gzip -t dump.sql.gz
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:PASSPHRASE \
+            -in dump.sql.gz -out "${{ steps.dump.outputs.name }}.enc"
+          shred -u dump.sql.gz
+
+      - name: Store the encrypted backup
+        if: env.PASSPHRASE != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.dump.outputs.name }}.enc
+          path: ${{ steps.dump.outputs.name }}.enc
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Note when off-site copies are off
+        if: env.PASSPHRASE == ''
+        run: echo "::notice::Backup kept on the Droplet only. Add a BACKUP_PASSPHRASE secret to also keep encrypted copies on GitHub."
+
+      - name: Clean up
+        if: always()
+        run: rm -f ~/.ssh/id_deploy

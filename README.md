@@ -563,6 +563,26 @@ npm run db:cleanup-demo -- --apply         # remove them in one transaction
 
 The tests boot the real server and cover security headers, CORS, sign-up and login, token tampering and logout, rate limiting, role-based access, alumni messaging, and the job application rules (no duplicate, closed or self applications).
 
+### 6. Backups
+
+[`.github/workflows/backup.yml`](./.github/workflows/backup.yml) runs every night at 02:00 UTC (or on demand from **Actions → Backup → Run workflow**):
+
+- A `pg_dump` is written on the Droplet to `/opt/alumni/backups/alumni-<date>.sql.gz` and kept for 14 days.
+- If the repository secret `BACKUP_PASSPHRASE` is set, an AES-256 encrypted copy is also stored as a workflow artifact for 30 days, so a backup survives even if the Droplet is lost. The repository is public, so dumps are never uploaded unencrypted.
+
+Restore (on the Droplet, from `/opt/alumni`):
+
+```bash
+# from an off-site copy: decrypt first
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in alumni-<date>.sql.gz.enc -out alumni-<date>.sql.gz
+
+# load it into a fresh database (stop the API first so nothing writes meanwhile)
+docker compose stop server
+docker compose exec -T db sh -c 'dropdb -U "${POSTGRES_USER:-postgres}" --force "${POSTGRES_DB:-${POSTGRES_USER:-postgres}}" && createdb -U "${POSTGRES_USER:-postgres}" "${POSTGRES_DB:-${POSTGRES_USER:-postgres}}"'
+gunzip -c backups/alumni-<date>.sql.gz | docker compose exec -T db sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-${POSTGRES_USER:-postgres}}" -v ON_ERROR_STOP=1'
+docker compose start server
+```
+
 ---
 
 ## 🗄️ Veritabanı Tabloları ve Şema Dokümantasyonu (Data Definition Document - DDD)
