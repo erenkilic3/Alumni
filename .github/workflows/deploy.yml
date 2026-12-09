@@ -1,0 +1,92 @@
+# Deploys AlumniSphere to the DigitalOcean Droplet on every push to main.
+#
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   DROPLET_HOST      Droplet IP or hostname, e.g. 143.198.77.124
+#   DROPLET_USER      SSH user on the Droplet, e.g. root
+#   DROPLET_SSH_KEY   Private key whose public half is in the user's ~/.ssh/authorized_keys
+#   DROPLET_APP_DIR   Absolute path of the project checkout on the Droplet, e.g. /root/Alumni
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check required secrets
+        env:
+          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
+          DROPLET_USER: ${{ secrets.DROPLET_USER }}
+          DROPLET_SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
+          DROPLET_APP_DIR: ${{ secrets.DROPLET_APP_DIR }}
+        run: |
+          missing=0
+          for name in DROPLET_HOST DROPLET_USER DROPLET_SSH_KEY DROPLET_APP_DIR; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing repository secret: $name"
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Pull latest code and rebuild containers
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          APP_DIR: ${{ secrets.DROPLET_APP_DIR }}
+          SHA: ${{ github.sha }}
+        with:
+          host: ${{ secrets.DROPLET_HOST }}
+          username: ${{ secrets.DROPLET_USER }}
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          envs: APP_DIR,SHA
+          command_timeout: 10m
+          script: |
+            set -euo pipefail
+            cd "$APP_DIR"
+
+            echo "Deploying $SHA"
+            git fetch --prune origin main
+            # Fast-forward only: refuses to overwrite commits made directly on the server.
+            git merge --ff-only origin/main
+
+            # Rebuild app containers; the database container and its volume are left as-is.
+            docker compose up -d --build --remove-orphans server client
+            docker image prune -f >/dev/null
+
+            echo "Waiting for the API to report healthy..."
+            for i in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1:5001/api/health >/dev/null; then
+                echo "API healthy"
+                docker compose ps
+                exit 0
+              fi
+              sleep 3
+            done
+            echo "API did not become healthy in time"
+            docker compose logs --tail=80 server
+            exit 1
+
+      - name: Smoke test public site
+        env:
+          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
+        run: |
+          for i in $(seq 1 10); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://$DROPLET_HOST/" || true)
+            if [ "$code" = "200" ]; then
+              echo "Site responded 200"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::Public site did not return 200 (last status: $code)"
+          exit 1
