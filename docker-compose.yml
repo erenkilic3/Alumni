@@ -86,6 +86,8 @@ services:
     volumes:
       - ./server:/app
       - /app/node_modules
+      # The API also serves a few client pages (e.g. /alumni-portal); it resolves them at /client/public.
+      - ./client/public:/client/public:ro
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:5001/api/health || exit 1"]
       interval: 5s

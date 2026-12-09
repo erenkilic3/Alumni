@@ -8,139 +8,11 @@ const IS_LOCAL_CLIENT_DEV =
   window.location.port === '3000';
 const API_BASE_URL = IS_LOCAL_CLIENT_DEV ? 'http://localhost:5001/api' : '/api';
 
-// Fallback seed data in case API server is starting up
-const fallbackAlumni = [
-  {
-    id: "1",
-    name: "Hakan Tosun",
-    graduationYear: 2021,
-    department: "Computer Engineering",
-    company: "Google",
-    role: "Senior Software Engineer",
-    location: "Zurich, Switzerland",
-    industry: "Technology",
-    skills: ["Go", "Kubernetes", "Distributed Systems", "Cloud"],
-    avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80",
-    isMentor: true,
-    bio: "Graduated with honors in 2021. Open for student mentorship in cloud infrastructure."
-  },
-  {
-    id: "2",
-    name: "Mehmet Raşid FamousHand",
-    graduationYear: 2019,
-    department: "Industrial Engineering",
-    company: "Amazon",
-    role: "Lead Product Manager",
-    location: "Çorum",
-    industry: "E-Commerce",
-    skills: ["Product Strategy", "Agile", "Data Analytics", "UX"],
-    avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80",
-    isMentor: true,
-    bio: "Passionate about building customer-centric products. Mentor for tech career transitions."
-  },
-  {
-    id: "3",
-    name: "Erenk3",
-    graduationYear: 2023,
-    department: "Software Engineering",
-    company: "Spotify",
-    role: "Full Stack Engineer",
-    location: "Stockholm, Sweden",
-    industry: "Streaming & Media",
-    skills: ["TypeScript", "Node.js", "React", "PostgreSQL"],
-    avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
-    isMentor: false,
-    bio: "Building audio discovery features. Alumni representative for Nordic region."
-  },
-  {
-    id: "4",
-    name: "Emre Çelik",
-    graduationYear: 2018,
-    department: "Electrical & Electronics Engineering",
-    company: "Tesla",
-    role: "Autopilot Firmware Engineer",
-    location: "Berlin, Germany",
-    industry: "Automotive & AI",
-    skills: ["C++", "Embedded Systems", "Robotics", "Computer Vision"],
-    avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80",
-    isMentor: true,
-    bio: "Working on automotive autonomy. Happy to connect with junior engineers."
-  },
-  {
-    id: "5",
-    name: "Selin Öztürk",
-    graduationYear: 2022,
-    department: "Business Administration",
-    company: "McKinsey & Company",
-    role: "Associate Consultant",
-    location: "Istanbul, Turkey",
-    industry: "Management Consulting",
-    skills: ["Financial Modeling", "Corporate Strategy", "Market Research"],
-    avatar: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80",
-    isMentor: false,
-    bio: "Consulting for energy and sustainability sectors."
-  }
-];
-
-const fallbackJobs = [
-  {
-    id: "job-1",
-    title: "Junior Backend Developer (Node.js / PostgreSQL)",
-    company: "Peak Tech",
-    location: "Remote / Istanbul",
-    type: "Full-Time",
-    description: "We are seeking a junior backend engineer to join our high-growth platform team working on scalable REST APIs and PostgreSQL databases.",
-    requirements: ["Node.js", "PostgreSQL", "Express", "Docker", "Git"],
-    salaryRange: "$40,000 - $55,000",
-    contactEmail: "careers@peaktech.example.com",
-    postedBy: "Burak Demir",
-    status: "ACTIVE",
-    deadline: "2026-10-15"
-  },
-  {
-    id: "job-2",
-    title: "Data Science Intern",
-    company: "FinAnalytica",
-    location: "Hybrid (Ankara)",
-    type: "Internship",
-    description: "Join our financial analytics lab to assist senior data scientists in predictive modeling, statistical reporting, and dashboard creation.",
-    requirements: ["Python", "Pandas", "SQL", "Data Visualization", "Machine Learning Basics"],
-    salaryRange: "Paid Internship",
-    contactEmail: "interns@finanalytica.example.com",
-    postedBy: "Selin Öztürk",
-    status: "ACTIVE",
-    deadline: "2026-11-01"
-  }
-];
-
-const fallbackApplications = [
-  {
-    id: "app-1",
-    jobId: "job-1",
-    userId: "3",
-    applicantName: "Burak Demir",
-    applicantEmail: "burak.demir@peak.com",
-    resumeUrl: "https://storage.alumni.edu/resumes/burak_demir_cv.pdf",
-    coverLetter: "I have 2 years of experience with Node.js and PostgreSQL. Excited to apply for the Junior Backend role.",
-    status: "REVIEWING",
-    createdAt: "2026-10-10T12:00:00.000Z"
-  },
-  {
-    id: "app-2",
-    jobId: "job-2",
-    userId: "5",
-    applicantName: "Fatma Kaya",
-    applicantEmail: "fatma@alumni.edu",
-    resumeUrl: "https://storage.alumni.edu/resumes/fatma_kaya_portfolio.pdf",
-    coverLetter: "Eager to contribute to predictive data models and statistical research dashboards.",
-    status: "PENDING",
-    createdAt: "2026-10-12T14:30:00.000Z"
-  }
-];
-
-let alumniData = [...fallbackAlumni];
-let jobsData = [...fallbackJobs];
-let applicationsData = [...fallbackApplications];
+// Data is loaded from the API; nothing is shown until it arrives.
+let alumniData = [];
+let jobsData = [];
+let applicationsData = [];
+let alumniLoadFailed = false;
 let activeTab = 'directory';
 
 // ==========================================================================
@@ -209,14 +81,13 @@ async function checkBackendHealth() {
 async function loadAlumni() {
   try {
     const res = await fetch(`${API_BASE_URL}/alumni`);
-    if (res.ok) {
-      const data = await res.json();
-      if (data.alumni && data.alumni.length > 0) {
-        alumniData = data.alumni;
-      }
-    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    alumniData = Array.isArray(data.alumni) ? data.alumni : [];
+    alumniLoadFailed = false;
   } catch (e) {
-    console.warn('Backend API not responding yet, showing interactive local state.');
+    console.warn('Could not load alumni:', e);
+    alumniLoadFailed = true;
   }
   renderAlumni();
 }
@@ -470,7 +341,26 @@ function renderApplications() {
 // --------------------------------------------------------------------------
 // Window Application Actions
 // --------------------------------------------------------------------------
+function getCurrentUser() {
+  try {
+    const user = JSON.parse(localStorage.getItem('alumni_auth_user') || 'null');
+    return user && user.id ? user : null;
+  } catch (e) {
+    return null;
+  }
+}
+
 window.openApplyModal = function(jobId = null) {
+  const user = getCurrentUser();
+  if (!user) {
+    if (confirm('You need to log in to apply. Go to the login page?')) window.location.href = '/login';
+    return;
+  }
+  const nameInput = document.getElementById('appFormName');
+  const emailInput = document.getElementById('appFormEmail');
+  if (nameInput && !nameInput.value) nameInput.value = user.name || '';
+  if (emailInput && !emailInput.value) emailInput.value = user.email || '';
+
   const modal = document.getElementById('applyModalOverlay');
   const targetInput = document.getElementById('appTargetJobId');
   const jobSelectGroup = document.getElementById('appJobSelectGroup');
@@ -485,13 +375,13 @@ window.openApplyModal = function(jobId = null) {
     targetInput.value = jobId;
     if (jobSelect) jobSelect.value = jobId;
     if (job) {
-      title.textContent = `Apply for: ${job.title}`;
-      subtitle.textContent = `Hiring at ${job.company} • ${job.location || 'Remote'}`;
+      title.textContent = `Apply: ${job.title}`;
+      subtitle.textContent = `${job.company} · ${job.location || 'Remote'}`;
     }
   } else {
     targetInput.value = '';
-    title.textContent = 'Submit Job Application';
-    subtitle.textContent = 'Choose an active opening and submit your qualifications';
+    title.textContent = 'Apply for a job';
+    subtitle.textContent = 'Choose an open job.';
   }
 
   modal.classList.add('open');
@@ -629,10 +519,15 @@ function renderAlumni() {
   counter.textContent = formatCount(filtered.length, alumniData.length, 'person', 'people');
 
   if (filtered.length === 0) {
+    const [heading, text] = alumniLoadFailed
+      ? ["Couldn't load the directory", 'Please refresh the page in a moment.']
+      : alumniData.length === 0
+        ? ['No alumni yet', 'Profiles will appear here as graduates join.']
+        : ['No one matches your filters', 'Try a different search or clear the filters.'];
     grid.innerHTML = `
       <div class="empty-state" role="status">
-        <h3>No one matches your filters</h3>
-        <p>Try a different search or clear the filters.</p>
+        <h3>${heading}</h3>
+        <p>${text}</p>
       </div>
     `;
     return;
@@ -704,6 +599,9 @@ function renderMentorSpotlight() {
   const role = document.getElementById('spotlightRole');
   const meta = document.getElementById('spotlightMeta');
   if (!avatar || !name || !role || !meta) return;
+
+  const card = avatar.closest('.mentor-feature');
+  if (card) card.hidden = !mentor;
 
   if (!mentor) {
     avatar.removeAttribute('src');
@@ -896,13 +794,12 @@ function setupEventListeners() {
       name: document.getElementById('formName').value.trim(),
       graduationYear: parseInt(document.getElementById('formYear').value, 10),
       department: document.getElementById('formDept').value,
-      company: document.getElementById('formCompany').value.trim() || 'Independent',
-      role: document.getElementById('formRole').value.trim() || 'Alumni Specialist',
-      location: document.getElementById('formLocation').value.trim() || 'Global',
+      company: document.getElementById('formCompany').value.trim(),
+      role: document.getElementById('formRole').value.trim(),
+      location: document.getElementById('formLocation').value.trim(),
       skills: document.getElementById('formSkills').value.split(',').map(s => s.trim()).filter(Boolean),
       bio: document.getElementById('formBio').value.trim(),
-      isMentor: document.getElementById('formIsMentor').checked,
-      avatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80"
+      isMentor: document.getElementById('formIsMentor').checked
     };
 
     try {
@@ -911,20 +808,18 @@ function setupEventListeners() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newProfile)
       });
-      if (res.ok) {
-        const saved = await res.json();
-        alumniData.unshift(saved.profile);
-      } else {
-        alumniData.unshift({ id: Date.now().toString(), ...newProfile });
-      }
+      const saved = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(saved.error || saved.message || `HTTP ${res.status}`);
+      alumniData.unshift(saved.profile || saved.alumni || saved);
     } catch (err) {
-      alumniData.unshift({ id: Date.now().toString(), ...newProfile });
+      alert(`The profile could not be saved. ${err.message}`);
+      return;
     }
 
     form.reset();
     closeModal();
     renderAlumni();
-    alert(`${newProfile.name} was added to the alumni network.`);
+    alert(`${newProfile.name} was added to the directory.`);
   });
 
   // Job Form Submission
@@ -938,7 +833,7 @@ function setupEventListeners() {
       type: document.getElementById('jobFormType').value,
       salaryRange: document.getElementById('jobFormSalary').value.trim(),
       contactEmail: document.getElementById('jobFormEmail').value.trim(),
-      postedBy: document.getElementById('jobFormPostedBy').value.trim() || 'Alumni Career Network',
+      postedBy: document.getElementById('jobFormPostedBy').value.trim(),
       deadline: document.getElementById('jobFormDeadline').value || null,
       requirements: document.getElementById('jobFormRequirements').value.split(',').map(s => s.trim()).filter(Boolean),
       description: document.getElementById('jobFormDescription').value.trim(),
@@ -951,21 +846,19 @@ function setupEventListeners() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newJob)
       });
-      if (res.ok) {
-        const saved = await res.json();
-        jobsData.unshift(saved.job);
-      } else {
-        jobsData.unshift({ id: `job-${Date.now()}`, ...newJob });
-      }
+      const saved = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(saved.error || saved.message || `HTTP ${res.status}`);
+      jobsData.unshift(saved.job || saved);
     } catch (err) {
-      jobsData.unshift({ id: `job-${Date.now()}`, ...newJob });
+      alert(`The job could not be posted. ${err.message}`);
+      return;
     }
 
     jobForm.reset();
     closeJobModal();
     updateJobDropdowns();
     renderJobs();
-    alert(`"${newJob.title}" was published successfully.`);
+    alert(`"${newJob.title}" was posted.`);
   });
 
   // Application Form Submission
@@ -974,13 +867,18 @@ function setupEventListeners() {
     e.preventDefault();
     const explicitJobId = document.getElementById('appTargetJobId').value;
     const selectedJobId = document.getElementById('appFormJobSelect').value;
-    const finalJobId = explicitJobId || selectedJobId || 'job-1';
+    const finalJobId = explicitJobId || selectedJobId;
+    const currentUser = getCurrentUser();
+    if (!currentUser) {
+      window.location.href = '/login';
+      return;
+    }
 
     const newApp = {
       jobId: finalJobId,
       applicantName: document.getElementById('appFormName').value.trim(),
       applicantEmail: document.getElementById('appFormEmail').value.trim(),
-      userId: document.getElementById('appFormUserId').value,
+      userId: String(currentUser.id),
       resumeUrl: document.getElementById('appFormResume').value.trim(),
       coverLetter: document.getElementById('appFormCoverLetter').value.trim(),
       status: 'PENDING'
@@ -992,21 +890,19 @@ function setupEventListeners() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newApp)
       });
-      if (res.ok) {
-        const saved = await res.json();
-        applicationsData.unshift(saved.application);
-      } else {
-        applicationsData.unshift({ id: `app-${Date.now()}`, createdAt: new Date().toISOString(), ...newApp });
-      }
+      const saved = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(saved.error || saved.message || `HTTP ${res.status}`);
+      applicationsData.unshift(saved.application || saved);
     } catch (err) {
-      applicationsData.unshift({ id: `app-${Date.now()}`, createdAt: new Date().toISOString(), ...newApp });
+      alert(`Your application could not be submitted. ${err.message}`);
+      return;
     }
 
     applicationForm.reset();
     document.getElementById('appTargetJobId').value = '';
     applyModal?.classList.remove('open');
     renderApplications();
-    alert(`Application submitted for ${newApp.applicantName}.`);
+    alert('Your application was submitted.');
   });
 }
 
