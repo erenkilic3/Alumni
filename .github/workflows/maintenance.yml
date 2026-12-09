@@ -1,0 +1,45 @@
+# Manual maintenance tasks on the production Droplet.
+# Run from GitHub: Actions → Maintenance → Run workflow.
+# Uses the same secrets as the deploy workflow.
+
+name: Maintenance
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Task to run
+        type: choice
+        options:
+          - cleanup-demo (dry run, lists only)
+          - cleanup-demo (apply, deletes demo rows)
+        default: cleanup-demo (dry run, lists only)
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Run on the Droplet
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          APP_DIR: ${{ secrets.DROPLET_APP_DIR }}
+          TASK: ${{ inputs.task }}
+        with:
+          host: ${{ secrets.DROPLET_HOST }}
+          username: ${{ secrets.DROPLET_USER }}
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          envs: APP_DIR,TASK
+          script: |
+            set -euo pipefail
+            cd "$APP_DIR"
+            case "$TASK" in
+              "cleanup-demo (apply, deletes demo rows)")
+                docker compose exec -T server node src/db/cleanup-demo.js --apply ;;
+              *)
+                docker compose exec -T server node src/db/cleanup-demo.js ;;
+            esac
