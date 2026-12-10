@@ -1,4 +1,5 @@
 const JobPostingModel = require('../models/job-posting.model');
+const { paginate } = require('../utils/paginate');
 
 /**
  * ApiJobController
@@ -28,10 +29,12 @@ class ApiJobController {
       const { type, company, status, search, userId, alumniId } = req.query;
       const jobs = await this.model.findAll({ type, company, status, search, userId, alumniId });
 
+      const { items, pagination } = paginate(jobs, req.query);
       return res.status(200).json({
         success: true,
-        count: jobs.length,
-        jobs
+        count: items.length,
+        jobs: items,
+        ...(pagination ? { pagination } : {})
       });
     } catch (err) {
       return res.status(500).json({

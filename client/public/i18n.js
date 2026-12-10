@@ -983,6 +983,8 @@
     [/^Resolved report #(\d+): (dismiss|remove|suspend)$/, function (m) { return 'Şikâyet #' + m[1] + ' sonuçlandı: ' + { dismiss: 'yoksayıldı', remove: 'içerik kaldırıldı', suspend: 'üye askıya alındı' }[m[2]]; }],
     [/^Suspended user (.+)$/, function (m) { return m[1] + ' askıya alındı'; }],
     [/^Lifted suspension of user (.+)$/, function (m) { return m[1] + ' için askı kaldırıldı'; }],
+    [/^Showing (\d+) of (\d+)$/, function (m) { return m[2] + ' sonuçtan ' + m[1] + ' tanesi gösteriliyor'; }],
+    [/^Show (\d+) more$/, function (m) { return m[1] + ' tane daha göster'; }],
     [/^New report to review: (.+)$/, function (m) { return 'İncelenecek yeni şikâyet: ' + m[1]; }],
     [/^Conversation with (.+)$/, function (m) { return m[1] + ' ile sohbet'; }],
     [/^We sent a confirmation link to (.+)\.$/, function (m) { return 'Doğrulama bağlantısını ' + m[1] + ' adresine gönderdik.'; }],

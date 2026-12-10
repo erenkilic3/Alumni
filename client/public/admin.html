@@ -465,6 +465,7 @@
     .viz-tip[hidden] { display: none; }
     @media (max-width: 860px) { .insights { grid-template-columns: 1fr; } }
     .tab-pane { display: none; }
+    .table-more { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 4px; font-size: 13px; color: var(--muted); }
     .tab-count { display: inline-block; min-width: 18px; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--danger, #b42318); color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
     .tab-count[hidden] { display: none; }
     .report-filter { display: flex; gap: 6px; margin-bottom: 14px; }
@@ -1191,6 +1192,26 @@
         apiMutate('/api/admin/users/' + encodeURIComponent(id) + '/suspension', 'PUT', { reason }, 'Suspended ' + btn.dataset.name);
       });
 
+      // Long tables show 50 rows at a time.
+      const TABLE_PAGE = 50;
+      const tableShown = {};
+      function pageTable(tbody) {
+        const rows = [...tbody.rows];
+        const shown = tableShown[tbody.id] || TABLE_PAGE;
+        rows.forEach((r, i) => { r.hidden = i >= shown; });
+        const wrap = tbody.closest('.ledger-table-wrap');
+        let more = document.getElementById(tbody.id + 'More');
+        if (rows.length <= shown) { if (more) more.remove(); return; }
+        if (!more) {
+          more = document.createElement('div');
+          more.id = tbody.id + 'More';
+          more.className = 'table-more';
+          wrap.insertAdjacentElement('afterend', more);
+        }
+        more.innerHTML = '<span>Showing ' + shown + ' of ' + rows.length + '</span><button type="button" class="btn btn-outline btn-sm">Show ' + Math.min(TABLE_PAGE, rows.length - shown) + ' more</button>';
+        more.querySelector('button').onclick = () => { tableShown[tbody.id] = shown + TABLE_PAGE; pageTable(tbody); };
+      }
+
       function renderUsers(users) {
         const tbody = document.getElementById('usersTableBody');
         tbody.innerHTML = users.map((u) => `
@@ -1212,6 +1233,7 @@
             </td>
           </tr>
         `).join('');
+        pageTable(tbody);
       }
 
       function renderAlumni(list) {
@@ -1231,6 +1253,7 @@
             </td>
           </tr>
         `).join('');
+        pageTable(tbody);
       }
 
       function renderAnnouncements(list) {
@@ -1256,6 +1279,7 @@
             </td>
           </tr>
         `).join('');
+        pageTable(tbody);
       }
 
       function renderJobs(list) {
@@ -1275,6 +1299,7 @@
             </td>
           </tr>
         `).join('');
+        pageTable(tbody);
       }
 
       function renderApplications(list) {
@@ -1298,6 +1323,7 @@
             </td>
           </tr>
         `).join('');
+        pageTable(tbody);
       }
 
       window.__saveUser = (id) => {

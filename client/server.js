@@ -75,6 +75,12 @@ Object.entries(PAGES).forEach(([route, file]) => {
 });
 
 // Job detail: /jobs/<job id>
+// Short links to the tabs of the home page.
+app.get(['/jobs', '/applications', '/directory'], (req, res) => {
+  const tab = req.path === '/directory' ? 'directory' : req.path.slice(1);
+  res.redirect(302, `/${tab === 'directory' ? '' : '#' + tab}`);
+});
+
 app.get('/jobs/:id', (req, res) => {
   res.set('Cache-Control', 'no-cache');
   res.sendFile(path.join(PUBLIC_DIR, 'job.html'));

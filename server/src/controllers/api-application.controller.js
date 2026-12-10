@@ -1,4 +1,5 @@
 const ApplicationModel = require('../models/application.model');
+const { paginate } = require('../utils/paginate');
 const JobPostingModel = require('../models/job-posting.model');
 const UserModel = require('../models/user.model');
 
@@ -32,10 +33,12 @@ class ApiApplicationController {
       const { status, jobId, userId, search } = req.query;
       const applications = await this.model.findAll({ status, jobId, userId, search });
 
+      const { items, pagination } = paginate(applications, req.query);
       return res.status(200).json({
         success: true,
-        count: applications.length,
-        applications
+        count: items.length,
+        applications: items,
+        ...(pagination ? { pagination } : {})
       });
     } catch (err) {
       return res.status(500).json({

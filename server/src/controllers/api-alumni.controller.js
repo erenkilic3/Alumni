@@ -1,4 +1,5 @@
 const AlumniModel = require('../models/alumni.model');
+const { paginate } = require('../utils/paginate');
 
 /**
  * ApiAlumniController
@@ -26,10 +27,12 @@ class ApiAlumniController {
     try {
       const { department, year, mentorOnly, search } = req.query;
       const alumni = await this.model.findAll({ department, year, mentorOnly, search });
+      const { items, pagination } = paginate(alumni, req.query);
       return res.status(200).json({
         success: true,
-        count: alumni.length,
-        alumni
+        count: items.length,
+        alumni: items,
+        ...(pagination ? { pagination } : {})
       });
     } catch (err) {
       return res.status(500).json({

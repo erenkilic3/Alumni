@@ -1,4 +1,5 @@
 const AnnouncementModel = require('../models/announcement.model');
+const { paginate } = require('../utils/paginate');
 
 /**
  * ApiAnnouncementController
@@ -30,10 +31,12 @@ class ApiAnnouncementController {
       const { category, priority, status, search, isPinned } = req.query;
       const announcements = await this.model.findAll({ category, priority, status, search, isPinned });
 
+      const { items, pagination } = paginate(announcements, req.query);
       return res.status(200).json({
         success: true,
-        count: announcements.length,
-        announcements
+        count: items.length,
+        announcements: items,
+        ...(pagination ? { pagination } : {})
       });
     } catch (err) {
       return res.status(500).json({

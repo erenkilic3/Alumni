@@ -544,6 +544,32 @@ scenario('pwa: installable, and visited pages still open offline', async (page) 
   }
 });
 
+scenario('paging: long lists show a page at a time with "Show more"', async (page) => {
+  const stamp = Date.now().toString(36);
+  for (let i = 1; i <= 14; i++) {
+    const r = await api('POST', '/api/announcements', { token: admin.token, body: { title: `Paging notice ${stamp} ${i}`, content: 'One of many notices to test paging.', category: 'GENERAL' } });
+    assert.ok([200, 201].includes(r.status), r.text);
+  }
+  await page.goto(`/news?q=${stamp}`);
+  await page.waitFor(`document.getElementById('newsMore')`, { message: 'news show more' });
+  assert.equal(await page.eval(`document.querySelectorAll('#newsList .news-item').length`), 12);
+  assert.equal(await page.text('#newsMore'), 'Show 2 more');
+  await page.click('#newsMore');
+  await page.waitFor(`!document.getElementById('newsMore') && document.querySelectorAll('#newsList .news-item').length === 14`, { message: 'all news' });
+
+  for (let i = 1; i <= 26; i++) {
+    const r = await api('POST', '/api/alumni', { token: admin.token, body: { name: `Paging Person ${stamp} ${String(i).padStart(2, '0')}`, graduationYear: 2000 + (i % 20), department: 'Physics', company: 'Lab', role: 'Researcher' } });
+    assert.ok([200, 201].includes(r.status), r.text);
+  }
+  await page.goto(`/?q=Paging%20Person%20${stamp}`);
+  await page.waitFor(`document.querySelector('#alumniGridMore [data-show-more]')`, { message: 'directory show more' });
+  assert.equal(await page.eval(`document.querySelectorAll('#alumniGrid .alumni-card').length`), 24);
+  assert.match(await page.text('#alumniGridMore'), /Showing 24 of 26/);
+  await page.click('#alumniGridMore [data-show-more]');
+  await page.waitFor(`document.querySelectorAll('#alumniGrid .alumni-card').length === 26 && !document.getElementById('alumniGridMore')`, { message: 'all people' });
+  assert.ok(await page.eval(`document.activeElement && document.activeElement.closest('#alumniGrid .alumni-card') === document.querySelectorAll('#alumniGrid .alumni-card')[24]`), 'focus moves to the first new card');
+});
+
 scenario('mobile: navigation and pages fit a phone screen', async (page) => {
   const student = verified(await member('STUDENT', { name: 'Ece Mobil' }));
   await page.signIn(student);

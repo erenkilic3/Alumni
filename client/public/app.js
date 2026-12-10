@@ -301,6 +301,7 @@ function renderJobs() {
   if (counter) counter.textContent = formatCount(filtered.length, jobsData.length, 'job', 'jobs');
 
   if (filtered.length === 0) {
+    renderMore('jobs', jobsList, 0);
     const role = userRole();
     if (jobsData.length > 0 && document.getElementById('savedFilter')?.checked && !savedJobIds.size) {
       jobsList.innerHTML = emptyState('No saved jobs yet', 'Tap the bookmark on a job to keep it here. We remind you two days before a saved job closes.');
@@ -316,7 +317,9 @@ function renderJobs() {
     return;
   }
 
-  jobsList.innerHTML = filtered.map(job => {
+  const visible = pageOf('jobs', filtered);
+  renderMore('jobs', jobsList, filtered.length);
+  jobsList.innerHTML = visible.map(job => {
     const reqs = Array.isArray(job.requirements) ? job.requirements : [];
     const statusClass = (job.status || 'ACTIVE').toUpperCase() === 'ACTIVE' ? 'status-active' : 'status-closed';
 
@@ -366,6 +369,55 @@ function renderJobs() {
     `;
   }).join('');
 }
+
+// --------------------------------------------------------------------------
+// Paging: long lists render a page at a time with a "Show more" button
+// --------------------------------------------------------------------------
+const PAGE_SIZE = { alumni: 24, jobs: 15, applications: 20 };
+const pageState = {};
+
+/** The slice of `filtered` to show. Changing the filters starts again from the first page. */
+function pageOf(kind, filtered) {
+  const key = filtered.length + ':' + (filtered[0] && filtered[0].id) + ':' + (filtered[filtered.length - 1] && filtered[filtered.length - 1].id);
+  const st = pageState[kind] || (pageState[kind] = { key: null, shown: PAGE_SIZE[kind] });
+  if (st.key !== key) { st.key = key; st.shown = PAGE_SIZE[kind]; }
+  return filtered.slice(0, st.shown);
+}
+
+/** Put (or clear) the "Show more" button right after the list container. */
+function renderMore(kind, container, total) {
+  const id = container.id + 'More';
+  let box = document.getElementById(id);
+  const shown = Math.min((pageState[kind] || {}).shown || total, total);
+  if (shown >= total) { if (box) box.remove(); return; }
+  if (!box) {
+    box = document.createElement('div');
+    box.id = id;
+    box.className = 'list-more';
+    container.insertAdjacentElement('afterend', box);
+  }
+  const step = Math.min(PAGE_SIZE[kind], total - shown);
+  box.innerHTML = `<p class="list-more-note">Showing ${shown} of ${total}</p>
+    <button type="button" class="btn btn-secondary" data-show-more="${kind}">Show ${step} more</button>`;
+}
+
+const RENDERERS = { alumni: () => renderAlumni(), jobs: () => renderJobs(), applications: () => renderApplications() };
+const CONTAINERS = { alumni: 'alumniGrid', jobs: 'jobsList', applications: 'applicationsList' };
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-show-more]');
+  if (!btn) return;
+  const kind = btn.dataset.showMore;
+  const st = pageState[kind];
+  if (!st) return;
+  const before = st.shown;
+  st.shown += PAGE_SIZE[kind];
+  RENDERERS[kind]();
+  // Move focus to the first new item so keyboard and screen reader users continue from there.
+  const container = document.getElementById(CONTAINERS[kind]);
+  const first = container && container.children[before];
+  const target = first && (first.querySelector('a, button') || first);
+  if (target) { if (!target.matches('a, button')) target.setAttribute('tabindex', '-1'); target.focus({ preventScroll: false }); }
+});
 
 // --------------------------------------------------------------------------
 // Applications Hub Engine
@@ -426,6 +478,7 @@ function renderApplications() {
   if (counter) counter.textContent = formatCount(filtered.length, applicationsData.length, 'application', 'applications');
 
   if (filtered.length === 0) {
+    renderMore('applications', list, 0);
     list.innerHTML = applicationsData.length > 0
       ? emptyState('No applications match', 'Nothing matches the current filters.')
       : isAdminUser()
@@ -434,7 +487,9 @@ function renderApplications() {
     return;
   }
 
-  list.innerHTML = filtered.map(app => {
+  const visible = pageOf('applications', filtered);
+  renderMore('applications', list, filtered.length);
+  list.innerHTML = visible.map(app => {
     const job = jobsData.find(j => String(j.id) === String(app.jobId));
     const jobTitle = job ? `${job.title} (${job.company})` : (jobsLoaded ? 'Job no longer listed' : 'Loading job…');
     const statusKey = (app.status || 'PENDING').toLowerCase();
@@ -758,6 +813,7 @@ function renderAlumni() {
   syncFiltersToUrl();
 
   if (filtered.length === 0) {
+    renderMore('alumni', grid, 0);
     const role = userRole();
     if (alumniLoadFailed) {
       grid.innerHTML = emptyState("Couldn't load the directory", 'Please refresh the page in a moment.');
@@ -773,7 +829,9 @@ function renderAlumni() {
     return;
   }
 
-  grid.innerHTML = filtered.map(item => `
+  const visible = pageOf('alumni', filtered);
+  renderMore('alumni', grid, filtered.length);
+  grid.innerHTML = visible.map(item => `
     <article class="alumni-card" role="listitem">
       <div class="card-top">
         <div class="avatar-wrapper" data-initials="${h(getInitials(item.name))}">

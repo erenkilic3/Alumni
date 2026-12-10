@@ -147,6 +147,9 @@
         if (!CATEGORIES.some(([k]) => k === cat)) cat = 'ALL';
         let q = params.get('q') || '';
         let all = null;
+        const PAGE = 12;
+        let limit = PAGE;
+        let pageKey = '';
 
         root.innerHTML = `
           <div class="news-head">
@@ -192,7 +195,19 @@
               sync(); draw();
             });
           } else {
-            list.innerHTML = shown.map(itemHtml).join('');
+            const key = cat + '|' + needle;
+            if (key !== pageKey) { pageKey = key; limit = PAGE; }
+            list.innerHTML = shown.slice(0, limit).map(itemHtml).join('')
+              + (shown.length > limit ? `<div class="list-more"><p class="list-more-note">Showing ${limit} of ${shown.length}</p><button type="button" class="btn btn-secondary" id="newsMore">Show ${Math.min(PAGE, shown.length - limit)} more</button></div>` : '');
+            const more = document.getElementById('newsMore');
+            if (more) more.addEventListener('click', () => {
+              const before = limit;
+              limit += PAGE;
+              draw();
+              const next = list.children[before];
+              const link = next && (next.matches('a') ? next : next.querySelector('a'));
+              if (link) link.focus();
+            });
           }
         }
 

@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { paginate } = require('../utils/paginate');
 const UserModel = require('../models/user.model');
 const AlumniModel = require('../models/alumni.model');
 const AnnouncementModel = require('../models/announcement.model');
@@ -50,10 +51,12 @@ class ApiUserController {
       const { role, department, search } = req.query;
       const users = await this.model.findAll({ role, department, search });
 
+      const { items, pagination } = paginate(users, req.query);
       return res.status(200).json({
         success: true,
-        count: users.length,
-        users
+        count: items.length,
+        users: items,
+        ...(pagination ? { pagination } : {})
       });
     } catch (err) {
       return res.status(500).json({

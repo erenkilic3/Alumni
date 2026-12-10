@@ -939,3 +939,29 @@ test('audit log: admin changes are recorded with who and what; members and perso
   const found = await api('GET', '/api/admin/audit?q=audit%20check', { token: adminTok });
   assert.ok(found.json.entries.length >= 2 && found.json.entries.every((e) => /audit check/i.test(e.summary)));
 });
+
+test('list endpoints page with ?limit and ?page/offset, and return everything without them', async () => {
+  const all = await api('GET', '/api/jobs');
+  assert.equal(all.json.pagination, undefined, 'unpaged by default');
+  const total = all.json.jobs.length;
+  assert.ok(total >= 2, 'needs a few jobs');
+
+  const p1 = await api('GET', '/api/jobs?limit=1&page=1');
+  assert.equal(p1.json.jobs.length, 1);
+  assert.deepEqual(
+    { total: p1.json.pagination.total, page: p1.json.pagination.page, pages: p1.json.pagination.pages, hasMore: p1.json.pagination.hasMore },
+    { total, page: 1, pages: total, hasMore: true }
+  );
+  const p2 = await api('GET', '/api/jobs?limit=1&offset=1');
+  assert.equal(p2.json.jobs[0].id, all.json.jobs[1].id);
+  assert.equal(p2.json.pagination.page, 2);
+  const last = await api('GET', `/api/jobs?limit=1&page=${total}`);
+  assert.equal(last.json.pagination.hasMore, false);
+  const capped = await api('GET', '/api/alumni?limit=100000');
+  assert.equal(capped.json.pagination.limit, 100);
+  const bad = await api('GET', '/api/alumni?limit=abc&page=-3');
+  assert.equal(bad.json.pagination.limit, 20);
+  assert.equal(bad.json.pagination.page, 1);
+  const anns = await api('GET', '/api/announcements?limit=2', { headers: { Accept: 'application/json' } });
+  assert.ok(anns.json.pagination && anns.json.announcements.length <= 2);
+});
