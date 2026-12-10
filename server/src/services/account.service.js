@@ -12,6 +12,7 @@ const ContactModel = require('../models/contact.model');
 const Notifications = require('../models/notification.model');
 const Events = require('../models/event.model');
 const Mentorships = require('../models/mentorship.model');
+const SavedJobs = require('../models/saved-job.model');
 
 async function jobsOf(user, alumni) {
   const byUser = await JobPostingModel.findByUserId(user.id).catch(() => []);
@@ -65,6 +66,7 @@ async function exportData(userId) {
   const eventsOrganised = await Events.findByCreator(user.id).catch(() => []);
   const eventsGoing = await Events.rsvpsOf(user.id).catch(() => []);
   const mentorships = await Mentorships.forUser(user.id).catch(() => ({ asMentor: [], asMentee: [] }));
+  const savedJobIds = await SavedJobs.idsFor(user.id).catch(() => []);
   const { avatar, ...profile } = alumni || {};
 
   return {
@@ -79,6 +81,7 @@ async function exportData(userId) {
     eventsGoing,
     mentorshipsAsMentor: mentorships.asMentor,
     mentorshipsAsMentee: mentorships.asMentee,
+    savedJobIds,
     notifications
   };
 }
@@ -110,6 +113,7 @@ async function deleteAccount(userId) {
   await Notifications.deleteForUser(user.id).catch(() => null);
   summary.events = await Events.deleteForUser(user.id).catch(() => 0);
   await Mentorships.deleteForUser(user.id).catch(() => 0);
+  await SavedJobs.deleteForUser(user.id).catch(() => null);
   await UserModel.delete(user.id);
   if (UserModel.passwordHashes) UserModel.passwordHashes.delete(String(user.id));
   return { deleted: true, ...summary, profile: Boolean(alumni) };

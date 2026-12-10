@@ -229,7 +229,7 @@ class JobPostingModel {
       }
     }
 
-    const id = data.id || `job-${Date.now()}`;
+    const id = data.id || `job-${Date.now()}-${require("crypto").randomBytes(3).toString("hex")}`;
     const newJob = {
       id,
       title: String(data.title).trim(),

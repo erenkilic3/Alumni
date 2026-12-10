@@ -54,6 +54,25 @@ async function register(key, role, extra = {}) {
   return users[key];
 }
 
+/**
+ * A token for an admin. The in-memory store ships one admin (password set through the
+ * development reset flow); on PostgreSQL a test member is promoted directly.
+ */
+async function adminToken() {
+  if (process.env.TEST_DATABASE_URL) {
+    const member = users.host; // promoted rather than registered: sign-ups are rate limited
+    const { Client } = require('pg');
+    const client = new Client({ connectionString: process.env.TEST_DATABASE_URL });
+    await client.connect();
+    await client.query(`UPDATE users SET role = 'ADMIN' WHERE id = $1`, [String(member.user.id)]);
+    await client.end();
+    return member.token;
+  }
+  const forgot = await api('POST', '/api/forgot-password', { body: { email: 'eren@alumni.edu' } });
+  await api('POST', '/api/reset-password', { body: { token: forgot.json.devResetToken, password: 'password123', confirmPassword: 'password123' } });
+  return (await api('POST', '/api/login', { body: { email: 'eren@alumni.edu', password: 'password123' } })).json.token;
+}
+
 before(async () => {
   const port = await freePort();
   BASE = `http://127.0.0.1:${port}`;
@@ -694,4 +713,49 @@ test('mentorship: request a mentor, accept into a conversation, decline, withdra
   // Exported with the rest of the member's data.
   const exp = JSON.parse((await api('GET', '/api/me/export', { token: mentee.token })).text);
   assert.ok(exp.mentorshipsAsMentee.length >= 2);
+});
+
+test('saved jobs, recommendations and deadline reminders', async () => {
+  const poster = users.alumna;   // Computer Engineering graduate
+  const student = users.student; // Computer Engineering student
+  const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const post = async (body) => {
+    const r = await api('POST', '/api/jobs', { token: poster.token, body: { company: 'Acme', location: 'Istanbul', ...body } });
+    assert.ok(r.status < 300, r.text);
+    return (r.json.data || r.json.job || r.json).id;
+  };
+  const intern = await post({ title: 'Software Intern', type: 'Internship', description: 'Build web software with our backend team.', deadline: day(1) });
+  const sales = await post({ title: 'Sales Lead', type: 'Full-Time', description: 'Grow our customer base in the region.', deadline: day(30) });
+
+  // Saving
+  assert.equal((await api('PUT', `/api/jobs/${intern}/save`)).status, 401);
+  assert.equal((await api('PUT', '/api/jobs/does-not-exist/save', { token: student.token })).status, 404);
+  assert.equal((await api('PUT', `/api/jobs/${intern}/save`, { token: student.token })).status, 200);
+  assert.equal((await api('PUT', `/api/jobs/${intern}/save`, { token: student.token })).status, 200, 'saving twice is fine');
+  assert.equal((await api('PUT', `/api/jobs/${sales}/save`, { token: student.token })).status, 200);
+  let saved = await api('GET', '/api/me/saved-jobs', { token: student.token });
+  assert.deepEqual(saved.json.ids.slice(0, 2).sort(), [intern, sales].sort());
+  assert.equal((await api('DELETE', `/api/jobs/${sales}/save`, { token: student.token })).status, 200);
+  saved = await api('GET', '/api/me/saved-jobs', { token: student.token });
+  assert.ok(saved.json.ids.includes(intern) && !saved.json.ids.includes(sales));
+
+  // Recommendations: the internship in the student's field ranks above the sales role, with reasons.
+  const rec = await api('GET', '/api/me/recommended-jobs', { token: student.token });
+  assert.equal(rec.status, 200, rec.text);
+  const ids = rec.json.recommendations.map((r) => r.job.id);
+  assert.ok(ids.indexOf(intern) !== -1 && (ids.indexOf(sales) === -1 || ids.indexOf(intern) < ids.indexOf(sales)), JSON.stringify(ids));
+  const reasons = rec.json.recommendations.find((r) => r.job.id === intern).reasons;
+  assert.ok(reasons.includes('Internship') && reasons.some((x) => /Computer Engineering/.test(x)), reasons.join(' | '));
+  const own = await api('GET', '/api/me/recommended-jobs', { token: poster.token });
+  assert.ok(!own.json.recommendations.some((r) => r.job.id === intern), 'own jobs are not recommended');
+
+  // Deadline reminder (admin can run the hourly check on demand)
+  const adminTok = await adminToken();
+  assert.equal((await api('POST', '/api/admin/job-reminders', { token: student.token })).status, 403);
+  const run = await api('POST', '/api/admin/job-reminders', { token: adminTok });
+  assert.equal(run.status, 200, run.text);
+  assert.ok(run.json.sent >= 1);
+  const n = await api('GET', '/api/me/notifications', { token: student.token });
+  assert.ok(n.json.notifications.some((x) => x.type === 'job_deadline' && x.data.jobId === intern));
+  assert.equal((await api('POST', '/api/admin/job-reminders', { token: adminTok })).json.sent, 0, 'reminded once');
 });

@@ -172,6 +172,63 @@ async function loadStats() {
 // Job Board & Applications Management
 // ==========================================================================
 let jobsLoaded = false;
+let savedJobIds = new Set();
+
+async function loadSavedJobs() {
+  const wrap = document.getElementById('savedFilterWrap');
+  if (!getCurrentUser()) { savedJobIds = new Set(); if (wrap) wrap.hidden = true; return; }
+  try {
+    const res = await fetch(`${API_BASE_URL}/me/saved-jobs`);
+    if (res.ok) savedJobIds = new Set(((await res.json()).ids || []).map(String));
+  } catch (e) { /* keep what we have */ }
+  if (wrap) wrap.hidden = false;
+  renderJobs();
+}
+
+async function toggleSavedJob(jobId, btn) {
+  const on = !savedJobIds.has(String(jobId));
+  btn.disabled = true;
+  try {
+    const res = await fetch(`${API_BASE_URL}/jobs/${encodeURIComponent(jobId)}/save`, { method: on ? 'PUT' : 'DELETE' });
+    if (res.ok) {
+      if (on) savedJobIds.add(String(jobId)); else savedJobIds.delete(String(jobId));
+      btn.setAttribute('aria-pressed', String(on));
+      btn.setAttribute('aria-label', on ? 'Remove from saved jobs' : 'Save job');
+      btn.title = on ? 'Saved' : 'Save';
+      if (!on && document.getElementById('savedFilter')?.checked) renderJobs();
+    }
+  } catch (e) { /* ignore */ }
+  btn.disabled = false;
+}
+
+const BOOKMARK_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
+
+async function loadJobRecommendations() {
+  const box = document.getElementById('jobRecs');
+  if (!box) return;
+  const role = userRole();
+  if (!getCurrentUser() || role === 'ADMIN') { box.hidden = true; return; }
+  try {
+    const res = await fetch(`${API_BASE_URL}/me/recommended-jobs?limit=3`);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const recs = ((await res.json()).recommendations || []).filter(r => r.score > 0);
+    if (!recs.length) { box.hidden = true; return; }
+    box.innerHTML = `
+      <h3 id="jobRecsTitle">Recommended for you</h3>
+      <div class="job-recs-grid">
+        ${recs.map(({ job, reasons }) => `
+          <a class="job-rec" href="/jobs/${encodeURIComponent(job.id)}">
+            <strong class="user-content">${h(job.title)}</strong>
+            <span class="job-rec-company user-content">${h(job.company)}${job.location ? ' · ' + h(job.location) : ''}</span>
+            <span class="job-rec-reasons">${reasons.slice(0, 3).map(r => `<span class="job-rec-reason">${h(r)}</span>`).join('')}</span>
+          </a>`).join('')}
+      </div>`;
+    box.hidden = false;
+  } catch (e) {
+    box.hidden = true;
+  }
+}
+
 async function loadJobs() {
   try {
     const res = await fetch(`${API_BASE_URL}/jobs`);
@@ -215,8 +272,10 @@ function getFilteredJobs() {
   const search = (document.getElementById('jobSearchInput')?.value || '').trim().toLowerCase();
   const type = document.getElementById('jobTypeFilter')?.value || 'All';
   const status = document.getElementById('jobStatusFilter')?.value || 'All';
+  const savedOnly = Boolean(document.getElementById('savedFilter')?.checked) && Boolean(getCurrentUser());
 
   return jobsData.filter(j => {
+    if (savedOnly && !savedJobIds.has(String(j.id))) return false;
     const matchesSearch = !search ||
       j.title.toLowerCase().includes(search) ||
       String(j.company || '').toLowerCase().includes(search) ||
@@ -243,7 +302,9 @@ function renderJobs() {
 
   if (filtered.length === 0) {
     const role = userRole();
-    if (jobsData.length > 0) {
+    if (jobsData.length > 0 && document.getElementById('savedFilter')?.checked && !savedJobIds.size) {
+      jobsList.innerHTML = emptyState('No saved jobs yet', 'Tap the bookmark on a job to keep it here. We remind you two days before a saved job closes.');
+    } else if (jobsData.length > 0) {
       jobsList.innerHTML = emptyState('No jobs match your filters', 'Try a different search or clear the filters.');
     } else if (role === 'ALUMNI' || role === 'ADMIN') {
       jobsList.innerHTML = emptyState('No openings yet', 'Know of a role at your company? Share it with students — it takes a minute.', { label: 'Post the first job', href: '/alumni-portal' });
@@ -267,6 +328,7 @@ function renderJobs() {
             <div class="job-company-badge">${h(job.company)} · ${h(job.location || 'Remote')}</div>
           </div>
           <div class="job-badges">
+            ${getCurrentUser() && !isOwnJob(job) ? `<button type="button" class="save-job-btn" data-save-job="${h(job.id)}" aria-pressed="${savedJobIds.has(String(job.id))}" aria-label="${savedJobIds.has(String(job.id)) ? 'Remove from saved jobs' : 'Save job'}" title="${savedJobIds.has(String(job.id)) ? 'Saved' : 'Save'}">${BOOKMARK_ICON}</button>` : ''}
             <span class="type-pill">${h(job.type || 'Full-Time')}</span>
             <span class="status-pill-badge ${statusClass}">${statusClass === 'status-active' ? 'Open' : 'Closed'}</span>
           </div>
@@ -621,7 +683,8 @@ const URL_FILTERS = [
   ['year', 'yearFilter', 'value'],
   ['mentor', 'mentorFilter', 'checked'],
   ['jq', 'jobSearchInput', 'value'],
-  ['type', 'jobTypeFilter', 'value']
+  ['type', 'jobTypeFilter', 'value'],
+  ['saved', 'savedFilter', 'checked']
 ];
 let filtersRestored = false;
 
@@ -988,6 +1051,11 @@ function setupEventListeners() {
     });
   }
   document.getElementById('jobTypeFilter')?.addEventListener('change', renderJobs);
+  document.getElementById('savedFilter')?.addEventListener('change', renderJobs);
+  document.getElementById('jobsList')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-save-job]');
+    if (btn) { e.preventDefault(); toggleSavedJob(btn.dataset.saveJob, btn); }
+  });
   document.getElementById('jobStatusFilter')?.addEventListener('change', renderJobs);
 
   // Application Filter Listeners
@@ -1284,6 +1352,8 @@ document.addEventListener('DOMContentLoaded', () => {
   restoreFiltersFromUrl();
   loadAlumni();
   loadJobs();
+  loadSavedJobs();
+  loadJobRecommendations();
   loadApplications();
   loadStats();
   checkBackendHealth();

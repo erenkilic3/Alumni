@@ -72,7 +72,7 @@ router.post('/api/alumni/:id/mentorship', signedIn, async (req, res, next) => {
 
     const created = await Mentorships.create({ mentorUserId: profile.userId, menteeUserId: req.user.id, alumniId: profile.id, topic, message });
     if (!created) return bad(res, 'You already have a request or mentorship with this mentor.', 409);
-    notify.mentorshipRequested(created, req.user);
+    await notify.mentorshipRequested(created, req.user);
     return res.status(201).json({ success: true, mentorship: await describe(created) });
   } catch (err) {
     return next(err);
@@ -129,7 +129,7 @@ router.post('/api/mentorships/:id/accept', signedIn, async (req, res, next) => {
 
     const updated = await Mentorships.transition(m.id, 'PENDING', 'ACCEPTED', { note, conversationId });
     if (!updated) return conflict(res);
-    notify.mentorshipAnswered(updated, req.user, 'accepted');
+    await notify.mentorshipAnswered(updated, req.user, 'accepted');
     return res.json({ success: true, mentorship: await describe(updated) });
   } catch (err) {
     return next(err);
@@ -142,7 +142,7 @@ router.post('/api/mentorships/:id/decline', signedIn, async (req, res, next) => 
     if (!m) return undefined;
     const updated = await Mentorships.transition(m.id, 'PENDING', 'DECLINED', { note: noteOf(req.body) });
     if (!updated) return conflict(res);
-    notify.mentorshipAnswered(updated, req.user, 'declined');
+    await notify.mentorshipAnswered(updated, req.user, 'declined');
     return res.json({ success: true, mentorship: await describe(updated) });
   } catch (err) {
     return next(err);
@@ -167,7 +167,7 @@ router.post('/api/mentorships/:id/end', signedIn, async (req, res, next) => {
     if (!m) return undefined;
     const updated = await Mentorships.transition(m.id, 'ACCEPTED', 'ENDED');
     if (!updated) return bad(res, 'Only an active mentorship can be ended.', 409);
-    notify.mentorshipEnded(updated, req.user);
+    await notify.mentorshipEnded(updated, req.user);
     return res.json({ success: true, mentorship: await describe(updated) });
   } catch (err) {
     return next(err);

@@ -492,6 +492,7 @@ app.use(require('./routes/api-notification.routes'));
 app.use(require('./routes/api-account.routes'));
 app.use(require('./routes/api-event.routes'));
 app.use(require('./routes/api-mentorship.routes'));
+app.use(require('./routes/api-saved-job.routes'));
 
 // ==========================================================================
 // Swagger / OpenAPI 3.0 Documentation Module
@@ -2280,6 +2281,7 @@ app.use(guardian5xxMiddleware);
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`🚀 Alumni API server listening on http://localhost:${PORT}`);
+    require('./services/job-match.service').startReminderSchedule();
   });
 }
 

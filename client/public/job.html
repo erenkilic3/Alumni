@@ -28,6 +28,8 @@
     .chip.closed { border-color: var(--line-strong); color: var(--muted); }
     [data-theme="dark"] .chip.warn { background: #3a2f12; color: #f5d389; border-color: #6b5420; }
     .job-head-actions { margin-left: auto; display: flex; gap: 8px; }
+    .save-btn { display: inline-flex; align-items: center; gap: 6px; }
+    .save-btn[aria-pressed="true"] svg { fill: currentColor; }
 
     .job-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 32px; margin-top: 28px; align-items: start; }
     .job-section { margin-bottom: 32px; }
@@ -243,6 +245,27 @@
           </section>`;
       }
 
+      const BOOKMARK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
+
+      async function bindSave(job) {
+        const btn = document.getElementById('saveJobBtn');
+        if (!btn) return;
+        const set = (on) => { btn.setAttribute('aria-pressed', String(on)); btn.querySelector('span').textContent = on ? 'Saved' : 'Save'; };
+        try {
+          const res = await fetch(`${API}/api/me/saved-jobs`);
+          const data = res.ok ? await res.json() : { ids: [] };
+          set((data.ids || []).includes(String(job.id)));
+          btn.hidden = false;
+        } catch (_) { return; }
+        btn.addEventListener('click', async () => {
+          const on = btn.getAttribute('aria-pressed') !== 'true';
+          btn.disabled = true;
+          const res = await fetch(`${API}/api/jobs/${encodeURIComponent(job.id)}/save`, { method: on ? 'PUT' : 'DELETE' }).catch(() => null);
+          btn.disabled = false;
+          if (res && res.ok) set(on);
+        });
+      }
+
       function render(job, { myApp, apps, isOwner, poster }) {
         const closed = String(job.status || 'ACTIVE').toUpperCase() !== 'ACTIVE';
         const reqs = Array.isArray(job.requirements) ? job.requirements.filter(Boolean) : [];
@@ -265,6 +288,7 @@
             </div>
             <div class="job-head-actions">
               ${isOwner ? `<button class="btn btn-secondary btn-sm" type="button" id="toggleJob">${closed ? 'Reopen' : 'Close job'}</button>` : ''}
+              ${!isOwner && localStorage.getItem('alumni_auth_token') ? `<button class="btn btn-secondary btn-sm save-btn" type="button" id="saveJobBtn" aria-pressed="false" hidden>${BOOKMARK}<span>Save</span></button>` : ''}
               <button class="btn btn-secondary btn-sm" type="button" id="shareBtn">Copy link</button>
             </div>
           </div>
@@ -300,6 +324,7 @@
       }
 
       function bind(job, { myApp, isOwner, closed }) {
+        bindSave(job);
         document.getElementById('shareBtn').addEventListener('click', async (e) => {
           try { await navigator.clipboard.writeText(location.href); e.target.textContent = 'Link copied'; } catch (_) { e.target.textContent = location.href; }
           setTimeout(() => { e.target.textContent = 'Copy link'; }, 2000);

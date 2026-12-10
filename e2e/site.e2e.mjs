@@ -156,6 +156,31 @@ scenario('student applies to a job; poster is notified and shortlists; student s
   await page.waitFor(`document.querySelector('.notif-count').hidden && !document.querySelector('.notif-item.unread')`, { message: 'mark all as read' });
 });
 
+scenario('saved jobs: bookmark from the list, filter to saved, recommendations, unsave on the job page', async (page) => {
+  const alumna = verified(await member('ALUMNI', { name: 'Burcu Poster', company: 'Initech', graduationYear: 2016 }));
+  const student = verified(await member('STUDENT', { name: 'Ece Arayan' }));
+  const intern = await postJob(alumna, 'Software Intern');
+  await postJob(alumna, 'Office Coordinator');
+
+  await page.signIn(student);
+  await page.goto('/#jobs');
+  await page.waitFor(`document.querySelector('[data-save-job="${intern}"]')`, { message: 'bookmark button' });
+  await page.waitFor(`!document.getElementById('jobRecs').hidden && document.querySelector('.job-rec')`, { message: 'recommendations' });
+  assert.match(await page.text('#jobRecs'), /Software Intern[\s\S]*Internship/);
+
+  await page.click(`[data-save-job="${intern}"]`);
+  await page.waitFor(`document.querySelector('[data-save-job="${intern}"]').getAttribute('aria-pressed') === 'true'`, { message: 'saved' });
+  await page.eval(`(() => { const c = document.getElementById('savedFilter'); c.checked = true; c.dispatchEvent(new Event('change')); return true; })()`);
+  await page.waitFor(`document.querySelectorAll('#jobsList .job-card').length === 1 && location.search.includes('saved=1')`, { message: 'saved filter' });
+
+  await page.goto(`/jobs/${intern}`);
+  await page.waitFor(`document.getElementById('saveJobBtn') && !document.getElementById('saveJobBtn').hidden && document.getElementById('saveJobBtn').getAttribute('aria-pressed') === 'true'`, { message: 'saved on the job page' });
+  await page.click('#saveJobBtn');
+  await page.waitFor(`document.getElementById('saveJobBtn').getAttribute('aria-pressed') === 'false'`, { message: 'unsaved' });
+  const saved = await api('GET', '/api/me/saved-jobs', { token: student.token });
+  assert.deepEqual(saved.json.ids, []);
+});
+
 /* ------------------------------------------------------------------ messaging */
 
 scenario('student contacts an alumna from her profile; she replies in Messages', async (page) => {

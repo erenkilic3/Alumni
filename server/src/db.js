@@ -325,6 +325,16 @@ async function initDb() {
     `);
     await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uniq_mentorship_open ON mentorships (mentor_user_id, mentee_user_id) WHERE status IN ('PENDING', 'ACCEPTED')`);
     await pool.query('CREATE INDEX IF NOT EXISTS idx_mentorships_mentee ON mentorships (mentee_user_id)');
+    // Jobs a member bookmarked; reminded_at is set once a deadline reminder was sent.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS saved_jobs (
+        user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        job_id VARCHAR(255) NOT NULL REFERENCES job_postings(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        reminded_at TIMESTAMPTZ,
+        PRIMARY KEY (user_id, job_id)
+      );
+    `);
     await pool.query(`
       CREATE TABLE IF NOT EXISTS avatars (
         alumni_id VARCHAR(255) PRIMARY KEY REFERENCES alumni(id) ON DELETE CASCADE,

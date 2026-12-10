@@ -786,3 +786,27 @@ a.message-item .message-body { display: -webkit-box; -webkit-line-clamp: 2; -web
 @media (max-width: 640px) {
   .notif-panel { position: fixed; left: 12px; right: 12px; top: 64px; width: auto; }
 }
+
+/* Saved jobs and recommendations (home → Jobs) */
+.job-badges { align-items: center; }
+.save-job-btn {
+  display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--muted); cursor: pointer;
+  transition: color var(--ease), border-color var(--ease);
+}
+.save-job-btn:hover { color: var(--ink); border-color: var(--ink); }
+.save-job-btn[aria-pressed="true"] { color: var(--ink); }
+.save-job-btn[aria-pressed="true"] svg { fill: currentColor; }
+.save-job-btn:disabled { opacity: .6; cursor: progress; }
+.job-recs { margin: 4px 0 24px; }
+.job-recs h3 { margin: 0 0 12px; font-size: 16px; }
+.job-recs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.job-rec {
+  display: flex; flex-direction: column; gap: 4px; padding: 16px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); color: inherit; text-decoration: none; transition: border-color var(--ease), box-shadow var(--ease);
+}
+.job-rec:hover { border-color: var(--ink); box-shadow: 0 4px 16px rgb(16 24 40 / 6%); }
+.job-rec strong { font-size: 15px; line-height: 1.35; }
+.job-rec-company { color: var(--muted); font-size: 14px; }
+.job-rec-reasons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.job-rec-reason { padding: 3px 8px; border-radius: 6px; line-height: 1.35; background: var(--surface-tint, #f1f3f2); font-size: 12px; font-weight: 500; color: var(--ink); }

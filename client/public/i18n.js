@@ -815,7 +815,19 @@
     'This graduate is not taking mentorship requests right now.': 'Bu mezun şu an mentorluk talebi kabul etmiyor.',
     'Choose what you would like help with.': 'Hangi konuda yardım istediğini seç.',
     'Only an active mentorship can be ended.': 'Yalnızca aktif bir mentorluk bitirilebilir.',
-    'Note': 'Not'
+    'Note': 'Not',
+
+    // ---- Saved jobs ----
+    'Save': 'Kaydet',
+    'Saved': 'Kaydedildi',
+    'Save job': 'İlanı kaydet',
+    'Remove from saved jobs': 'Kaydedilenlerden çıkar',
+    'Saved only': 'Yalnızca kaydedilenler',
+    'Recommended for you': 'Sana uygun ilanlar',
+    'No saved jobs yet': 'Henüz kaydedilmiş ilan yok',
+    'Tap the bookmark on a job to keep it here. We remind you two days before a saved job closes.': 'Bir ilanı burada tutmak için yer imine dokun. Kaydettiğin ilan kapanmadan iki gün önce sana hatırlatırız.',
+    'Part-time': 'Yarı zamanlı',
+    'New': 'Yeni'
   };
 
   // Strings that carry a value: [pattern, replacement builder].
@@ -834,6 +846,12 @@
     [/^(.+) applied to (.+)\.$/, function (m) { return m[1] + ', ' + m[2] + ' ilanına başvurdu.'; }],
     [/^New announcement: (.+)$/, function (m) { return 'Yeni duyuru: ' + m[1]; }],
     [/^New event: (.+)$/, function (m) { return 'Yeni etkinlik: ' + m[1]; }],
+    [/^Shared by an? (.+) graduate$/, function (m) { return tr(m[1]) + ' mezunu paylaştı'; }],
+    [/^Fits (.+)$/, function (m) { return tr(m[1]) + ' alanına uygun'; }],
+    [/^Mentions (.+)$/, function (m) { return m[1] + ' geçiyor'; }],
+    [/^(.+) closes today\.$/, function (m) { return m[1] + ' bugün kapanıyor.'; }],
+    [/^(.+) closes tomorrow\.$/, function (m) { return m[1] + ' yarın kapanıyor.'; }],
+    [/^(.+) closes in (\d+) days\.$/, function (m) { return m[1] + ' ' + m[2] + ' gün içinde kapanıyor.'; }],
     [/^(.+) asked you for mentorship\.$/, function (m) { return m[1] + ' senden mentorluk istedi.'; }],
     [/^(.+) accepted your mentorship request\.$/, function (m) { return m[1] + ' mentorluk talebini kabul etti.'; }],
     [/^(.+) declined your mentorship request\.$/, function (m) { return m[1] + ' mentorluk talebini reddetti.'; }],
@@ -859,6 +877,7 @@
     [/^Posted (\d+) weeks? ago$/, function (m) { return m[1] + ' hafta önce yayınlandı'; }],
     [/^Closes in (\d+) days?$/, function (m) { return m[1] + ' gün içinde kapanıyor'; }],
     [/^Closes tomorrow$/, function () { return 'Yarın kapanıyor'; }],
+    [/^Apply by (\d{4}-\d{2}-\d{2})$/, function (m) { return 'Son başvuru: ' + new Date(m[1] + 'T00:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }); }],
     [/^Closes (.+)$/, function (m) { return 'Son başvuru: ' + m[1]; }],
     [/^Closed (.+)$/, function (m) { return 'Kapandı: ' + m[1]; }],
     [/^Class of (\d{4})$/, function (m) { return m[1] + ' mezunu'; }],

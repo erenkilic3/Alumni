@@ -331,8 +331,16 @@
               <option value="CLOSED">Closed</option>
             </select>
           </div>
+
+          <label class="toggle-switch-label" id="savedFilterWrap" hidden>
+            <input type="checkbox" id="savedFilter">
+            <span class="custom-toggle"></span>
+            <span class="toggle-text">Saved only</span>
+          </label>
         </div>
       </div>
+
+      <section class="job-recs" id="jobRecs" aria-labelledby="jobRecsTitle" hidden></section>
 
       <!-- Results Header -->
       <div class="results-header" aria-live="polite">

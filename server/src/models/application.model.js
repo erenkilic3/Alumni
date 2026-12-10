@@ -178,7 +178,7 @@ class ApplicationModel {
       }
     }
 
-    const id = data.id || `app-${Date.now()}`;
+    const id = data.id || `app-${Date.now()}-${require("crypto").randomBytes(3).toString("hex")}`;
     const newApp = {
       id,
       jobId: String(rawJobId).trim(),

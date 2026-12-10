@@ -371,6 +371,7 @@
     if (n.type === 'event') return 'New event: ' + (d.title || '');
     if (n.type === 'event_changed') return 'Time or place changed: ' + (d.title || '');
     if (n.type === 'event_cancelled') return 'Event cancelled: ' + (d.title || '');
+    if (n.type === 'job_deadline') return (d.jobTitle || 'A saved job') + (Number(d.days) <= 0 ? ' closes today.' : Number(d.days) === 1 ? ' closes tomorrow.' : ' closes in ' + d.days + ' days.');
     if (n.type === 'mentorship_request') return (d.name || 'Someone') + ' asked you for mentorship.';
     if (n.type === 'mentorship_accepted') return (d.name || 'Your mentor') + ' accepted your mentorship request.';
     if (n.type === 'mentorship_declined') return (d.name || 'The mentor') + ' declined your mentorship request.';
@@ -385,6 +386,7 @@
     event: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
     event_changed: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
     event_cancelled: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M10 14l4 4M14 14l-4 4"/>',
+    job_deadline: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3"/>',
     mentorship_request: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
     mentorship_accepted: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
     mentorship_declined: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',

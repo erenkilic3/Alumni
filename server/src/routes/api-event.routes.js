@@ -157,7 +157,7 @@ router.post('/api/events', alumniOrAdmin, createLimit, async (req, res, next) =>
     const { value, error } = validate(req.body || {});
     if (error) return bad(res, error);
     const event = await Events.create({ ...value, createdBy: req.user.id, organizerName: req.user.name });
-    notify.event(event, req.user);
+    await notify.event(event, req.user);
     return res.status(201).json({ success: true, event: await decorate(req, event) });
   } catch (err) {
     return next(err);
@@ -176,7 +176,7 @@ router.patch('/api/events/:id', signedIn, async (req, res, next) => {
     }
     const event = await Events.update(current.id, value);
     const moved = ['startsAt', 'endsAt', 'location', 'onlineUrl'].some((k) => k in value && (value[k] || '') !== (current[k] || ''));
-    if (moved) notify.eventChanged(event, await Events.attendees(event.id), req.user);
+    if (moved) await notify.eventChanged(event, await Events.attendees(event.id), req.user);
     return res.json({ success: true, event: await decorate(req, event) });
   } catch (err) {
     return next(err);
@@ -190,7 +190,7 @@ router.delete('/api/events/:id', signedIn, async (req, res, next) => {
     if (!canManage(req, current)) return bad(res, 'Only the organiser can cancel this event.', 403);
     const attendees = await Events.attendees(current.id);
     await Events.delete(current.id);
-    if (!ended(current)) notify.eventCancelled(current, attendees, req.user);
+    if (!ended(current)) await notify.eventCancelled(current, attendees, req.user);
     return res.json({ success: true });
   } catch (err) {
     return next(err);
