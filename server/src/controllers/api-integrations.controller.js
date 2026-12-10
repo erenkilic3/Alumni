@@ -144,6 +144,9 @@ class ApiIntegrationsController {
         MailtrapService.sendWelcomeEmail(user).catch(() => {});
       }
 
+      if (profile.emailVerified) {
+        user = await require('../services/email-verification.service').markVerified(user);
+      }
       const token = issueToken(user);
       const returnPath = stateCtx.returnTo && stateCtx.returnTo.startsWith('/') ? stateCtx.returnTo : '/login';
       const redirectParams = new URLSearchParams({

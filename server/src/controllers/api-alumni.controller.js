@@ -54,9 +54,16 @@ class ApiAlumniController {
         });
       }
 
+      // Whether the member behind this profile has confirmed their email address.
+      let verified = false;
+      if (alumni.userId) {
+        const owner = await require('../models/user.model').findById(alumni.userId).catch(() => null);
+        verified = Boolean(owner && owner.emailVerified === true);
+      }
+
       return res.status(200).json({
         success: true,
-        alumni
+        alumni: { ...alumni, verified }
       });
     } catch (err) {
       return res.status(500).json({

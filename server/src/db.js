@@ -135,6 +135,8 @@ async function initDb() {
     `);
     // Hashed passwords (scrypt). Accounts without a hash cannot sign in with a password.
     await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT');
+    // Set once the member opens the confirmation link sent to their address.
+    await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN DEFAULT FALSE');
 
     // 2. Announcements Table
     await pool.query(`

@@ -25,6 +25,8 @@
       font-size: 32px; font-weight: 600; color: var(--ink);
     }
     .person-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .verified-badge { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; margin-left: 8px; padding: 3px 9px; border-radius: 999px; background: #e7f6ec; color: #17693a; font-size: 12px; font-weight: 600; letter-spacing: 0; }
+    [data-theme="dark"] .verified-badge { background: #17321f; color: #8fdcaa; }
     .person-head h1 { margin: 0; font-size: clamp(26px, 3.2vw, 34px); letter-spacing: -0.02em; }
     .person-role { margin: 4px 0 10px; font-size: 16px; color: var(--ink-soft, var(--ink)); }
     .person-facts { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--muted); font-size: 14px; }
@@ -189,7 +191,7 @@
           <div class="person-head">
             ${avatarHtml(p)}
             <div>
-              <h1>${esc(p.name)}</h1>
+              <h1>${esc(p.name)}${p.verified ? ' <span class="verified-badge" title="Email address confirmed"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Verified</span></span>' : ''}</h1>
               ${roleLine ? `<p class="person-role">${esc(roleLine)}</p>` : ''}
               <div class="person-facts">
                 <span>${cap}${esc(p.department)} · Class of ${esc(p.graduationYear)}</span>

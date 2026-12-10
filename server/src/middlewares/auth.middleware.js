@@ -32,6 +32,33 @@ function sign(payloadB64) {
 }
 
 /**
+ * Single-purpose signed links (e.g. email confirmation). The purpose is part of the
+ * signed input, so these can never be replayed as session tokens or vice versa.
+ */
+function signLink(purpose, data, ttlMs) {
+  const payload = Buffer.from(JSON.stringify({ ...data, exp: Date.now() + ttlMs }), 'utf8').toString('base64url');
+  const mac = crypto.createHmac('sha256', AUTH_SECRET).update(purpose + '.' + payload).digest('base64url');
+  return `${payload}.${mac}`;
+}
+
+function verifyLink(purpose, token) {
+  if (!token || typeof token !== 'string' || token.length > 2048) return null;
+  const dot = token.lastIndexOf('.');
+  if (dot <= 0) return null;
+  const payload = token.slice(0, dot);
+  const expected = Buffer.from(crypto.createHmac('sha256', AUTH_SECRET).update(purpose + '.' + payload).digest('base64url'));
+  const actual = Buffer.from(token.slice(dot + 1));
+  if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!data || !data.exp || Date.now() > data.exp) return null;
+    return data;
+  } catch (err) {
+    return null;
+  }
+}
+
+/**
  * Issue a signed bearer token for an authenticated user
  * @param {Object} user
  * @returns {string}
@@ -373,6 +400,8 @@ module.exports.requireRole = requireRole;
 module.exports.requireOwnershipOrAdmin = requireOwnershipOrAdmin;
 module.exports.requireOwnerOrAdmin = requireOwnerOrAdmin;
 module.exports.issueToken = issueToken;
+module.exports.signLink = signLink;
+module.exports.verifyLink = verifyLink;
 module.exports.setSessionCookie = setSessionCookie;
 module.exports.clearSessionCookie = clearSessionCookie;
 module.exports.verifyToken = verifyToken;

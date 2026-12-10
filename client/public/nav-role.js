@@ -316,11 +316,98 @@
     }
   }
 
+  /* Email confirmation banner ------------------------------------------- */
+  const SESSION_CHECK_KEY = 'alumni_me_checked';
+  const BANNER_DISMISS_KEY = 'alumni_verify_dismissed';
+
+  // Refresh the stored user from the server now and then, so flags such as
+  // emailVerified stay current (e.g. after confirming in another tab or device).
+  function refreshCurrentUser(role) {
+    if (role === 'GUEST') return;
+    try {
+      const last = Number(global.sessionStorage.getItem(SESSION_CHECK_KEY) || 0);
+      if (Date.now() - last < 5 * 60 * 1000) return;
+      global.sessionStorage.setItem(SESSION_CHECK_KEY, String(Date.now()));
+    } catch (e) { /* storage blocked: check every load */ }
+    fetch(BACKEND_ORIGIN + '/api/me')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.user) return;
+        const current = getCurrentUser() || {};
+        const merged = Object.assign({}, current, d.user);
+        if (JSON.stringify(merged) === JSON.stringify(current)) return;
+        global.localStorage.setItem('alumni_auth_user', JSON.stringify(merged));
+        renderVerifyBanner(merged, getCurrentRole(merged));
+      })
+      .catch(function () { /* offline */ });
+  }
+
+  function renderVerifyBanner(user, role) {
+    const existing = document.querySelector('[data-chrome="verify"]');
+    const path = window.location.pathname;
+    let dismissed = false;
+    try { dismissed = global.sessionStorage.getItem(BANNER_DISMISS_KEY) === '1'; } catch (e) { /* ignore */ }
+    const show = role !== 'GUEST' && user && user.emailVerified === false && !dismissed && path !== '/verify-email';
+    if (!show) { if (existing) existing.remove(); return; }
+    if (existing) return;
+
+    const header = document.querySelector('header.navbar');
+    if (!header) return;
+    const bar = document.createElement('div');
+    bar.className = 'verify-banner';
+    bar.setAttribute('data-chrome', 'verify');
+    bar.setAttribute('role', 'status');
+    bar.innerHTML =
+      '<div class="container verify-banner-inner">' +
+        '<span class="verify-text"><strong>Confirm your email address.</strong> <span>We sent a link to</span> <span class="verify-email" data-no-i18n></span></span>' +
+        '<span class="verify-actions">' +
+          '<button type="button" class="verify-resend">Resend link</button>' +
+          '<button type="button" class="verify-close" aria-label="Dismiss">&times;</button>' +
+        '</span>' +
+      '</div>';
+    bar.querySelector('.verify-email').textContent = user.email || '';
+    header.insertAdjacentElement('afterend', bar);
+
+    const resend = bar.querySelector('.verify-resend');
+    resend.addEventListener('click', function () {
+      resend.disabled = true;
+      resend.textContent = 'Sending…';
+      fetch(BACKEND_ORIGIN + '/api/me/verify-email', { method: 'POST' })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (res) {
+          if (res.d.alreadyVerified) {
+            const u = Object.assign({}, getCurrentUser() || {}, { emailVerified: true });
+            global.localStorage.setItem('alumni_auth_user', JSON.stringify(u));
+            bar.remove();
+            return;
+          }
+          resend.textContent = res.ok ? 'Link sent' : 'Could not send';
+          if (!res.ok) resend.title = res.d.error || res.d.message || '';
+          // Local development without a mail provider: offer the link directly.
+          if (res.d.devVerifyToken && !bar.querySelector('.verify-dev')) {
+            const a = document.createElement('a');
+            a.className = 'verify-dev';
+            a.href = '/verify-email?token=' + encodeURIComponent(res.d.devVerifyToken);
+            a.textContent = 'Open link (dev)';
+            resend.insertAdjacentElement('afterend', a);
+          }
+        })
+        .catch(function () { resend.textContent = 'Could not send'; })
+        .finally(function () { setTimeout(function () { resend.disabled = false; resend.textContent = 'Resend link'; }, 30000); });
+    });
+    bar.querySelector('.verify-close').addEventListener('click', function () {
+      try { global.sessionStorage.setItem(BANNER_DISMISS_KEY, '1'); } catch (e) { /* ignore */ }
+      bar.remove();
+    });
+  }
+
   function renderChrome(user, role) {
     ensureMenuToggle();
     renderNav(role);
     renderAccount(user, role);
     renderFooter();
+    renderVerifyBanner(user, role);
+    refreshCurrentUser(role);
     const brand = document.querySelector('.navbar .brand');
     if (brand) brand.setAttribute('href', '/');
   }

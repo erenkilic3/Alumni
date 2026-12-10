@@ -716,3 +716,17 @@ a.message-item .message-body { display: -webkit-box; -webkit-line-clamp: 2; -web
   cursor: pointer;
 }
 .navbar .lang-toggle-btn:hover { color: var(--ink); background: var(--surface-tint); }
+
+/* Email confirmation banner */
+.verify-banner { background: var(--surface-tint, #f6f7f8); border-bottom: 1px solid var(--line, #e5e7eb); font-size: 14px; }
+.verify-banner-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; padding-bottom: 10px; flex-wrap: wrap; }
+.verify-text { color: var(--ink); }
+.verify-text > span:not(.verify-email) { color: var(--muted); }
+.verify-email { font-weight: 500; overflow-wrap: anywhere; }
+.verify-actions { display: inline-flex; align-items: center; gap: 10px; }
+.verify-resend { border: 1px solid var(--line, #e5e7eb); background: var(--surface, #fff); color: var(--ink); border-radius: 8px; padding: 5px 12px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.verify-resend:hover:not(:disabled) { border-color: var(--ink); }
+.verify-resend:disabled { opacity: .7; cursor: default; }
+.verify-dev { font-size: 13px; color: var(--ink); }
+.verify-close { border: 0; background: transparent; color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.verify-close:hover { color: var(--ink); background: var(--surface, #fff); }

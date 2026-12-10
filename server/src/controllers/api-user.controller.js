@@ -314,8 +314,11 @@ class ApiUserController {
         });
       }
 
-      // Dispatch welcome email via Mailtrap outbound service (never blocks/fails registration)
-      const welcomeEmail = await MailtrapService.sendWelcomeEmail(newUser).catch(() => null);
+      // Welcome + confirm-your-email message (never blocks or fails registration).
+      const verification = await require('../services/email-verification.service')
+        .sendVerification(req, newUser, { welcome: true })
+        .catch(() => ({ emailDelivery: null }));
+      const welcomeEmail = verification.emailDelivery;
 
       const token = issueToken(newUser);
       setSessionCookie(res, token);
@@ -325,7 +328,8 @@ class ApiUserController {
         token,
         user: newUser,
         alumniProfile,
-        welcomeEmail
+        welcomeEmail,
+        ...(verification.devVerifyToken ? { devVerifyToken: verification.devVerifyToken } : {})
       });
     } catch (err) {
       return res.status(400).json({
@@ -575,6 +579,7 @@ class ApiUserController {
 
       let user = await this.model.findByEmail(googleProfile.email);
       let isNewUser = false;
+      const Verification = require('../services/email-verification.service');
       let alumniProfile = null;
       let welcomeEmail = null;
 
@@ -613,6 +618,8 @@ class ApiUserController {
         alumniProfile = await AlumniModel.findByUserId(user.id).catch(() => null);
       }
 
+      // Google only returns verified addresses (checked in GoogleAuthService).
+      user = await Verification.markVerified(user);
       const token = issueToken(user);
       setSessionCookie(res, token);
 

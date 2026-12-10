@@ -381,3 +381,54 @@ test('alumni can post jobs, students can apply once, only the owner manages them
   const hijack = await api('PATCH', `/api/jobs/${jobId}`, { token: outsider.token, body: { status: 'CLOSED' } });
   assert.equal(hijack.status, 403);
 });
+
+// ---------------------------------------------------------------- email verification
+
+test('email verification: new accounts start unverified and confirm through a signed link', async () => {
+  const email = `verify.${uid}@test.local`;
+  const reg = await api('POST', '/api/register', { body: { name: 'Vera Tester', email, password: 'password123', role: 'STUDENT' } });
+  assert.equal(reg.status, 201);
+  assert.equal(reg.json.user.emailVerified, false);
+  const token = reg.json.devVerifyToken;
+  assert.ok(token, 'sign-up sends a confirmation link (token exposed outside production)');
+
+  // Tampered and empty links are refused.
+  const tampered = await api('POST', '/api/verify-email', { body: { token: token.slice(0, -2) + (token.endsWith('A') ? 'BB' : 'AA') } });
+  assert.equal(tampered.status, 400);
+  assert.equal((await api('POST', '/api/verify-email', { body: {} })).status, 400);
+  // A session token is not a confirmation link.
+  assert.equal((await api('POST', '/api/verify-email', { body: { token: reg.json.token } })).status, 400);
+
+  const ok = await api('POST', '/api/verify-email', { body: { token } });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.json.user.emailVerified, true);
+
+  const me = await api('GET', '/api/me', { token: reg.json.token });
+  assert.equal(me.json.user.emailVerified, true);
+  const again = await api('POST', '/api/me/verify-email', { token: reg.json.token });
+  assert.equal(again.json.alreadyVerified, true);
+
+  // Resending requires sign-in.
+  assert.equal((await api('POST', '/api/me/verify-email')).status, 401);
+});
+
+test('email verification: changing the address invalidates older links', async () => {
+  const email = `move.${uid}@test.local`;
+  const reg = await api('POST', '/api/register', { body: { name: 'Mo Tester', email, password: 'password123', role: 'STUDENT' } });
+  const oldToken = reg.json.devVerifyToken;
+  const moved = await api('PATCH', `/api/user/${reg.json.user.id}`, { token: reg.json.token, body: { email: `moved.${uid}@test.local` } });
+  assert.ok(moved.status < 300, moved.text);
+  assert.equal((await api('POST', '/api/verify-email', { body: { token: oldToken } })).status, 400);
+
+  const resend = await api('POST', '/api/me/verify-email', { token: reg.json.token });
+  assert.equal(resend.status, 200, resend.text);
+  assert.ok(resend.json.devVerifyToken);
+  const ok = await api('POST', '/api/verify-email', { body: { token: resend.json.devVerifyToken } });
+  assert.equal(ok.status, 200);
+});
+
+test('alumni profiles say whether the owner confirmed their email', async () => {
+  const res = await api('GET', `/api/alumni/${users.alumna.alumni.id}`);
+  assert.equal(res.status, 200);
+  assert.equal(res.json.alumni.verified, false);
+});

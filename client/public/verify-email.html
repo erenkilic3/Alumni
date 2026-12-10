@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <title>Confirm your email — AlumniSphere</title>
+  <meta name="description" content="Confirm the email address of your AlumniSphere account.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    .verify-page { flex: 1 0 auto; display: grid; place-items: center; padding: 64px 0 96px; }
+    .verify-card { width: min(440px, 100% - 32px); text-align: center; padding: 36px 32px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface, #fff); }
+    .verify-icon { width: 56px; height: 56px; margin: 0 auto 18px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-tint, #f6f7f8); color: var(--ink); }
+    .verify-card h1 { margin: 0 0 8px; font-size: 24px; letter-spacing: -0.01em; }
+    .verify-card p { margin: 0 0 22px; color: var(--muted); line-height: 1.6; }
+    .verify-card .btn + .btn { margin-left: 8px; }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="verify-page">
+    <div class="verify-card" id="verifyCard" aria-live="polite">
+      <div class="verify-icon" aria-hidden="true"><div class="skeleton" style="width:56px;height:56px;border-radius:50%"></div></div>
+      <h1>Confirming your email…</h1>
+      <p>This only takes a moment.</p>
+    </div>
+  </main>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const card = document.getElementById('verifyCard');
+      const token = new URLSearchParams(location.search).get('token') || '';
+      const signedIn = !!localStorage.getItem('alumni_auth_token');
+      const check = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+      const cross = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+
+      function show(ok, title, text, actions) {
+        card.innerHTML = `<div class="verify-icon" aria-hidden="true">${ok ? check : cross}</div><h1></h1><p></p><div>${actions}</div>`;
+        card.querySelector('h1').textContent = title;
+        card.querySelector('p').textContent = text;
+      }
+
+      // Token out of the address bar (it is single-purpose, but no need to keep it in history).
+      if (token) history.replaceState(null, '', '/verify-email');
+
+      if (!token) {
+        show(false, 'This link is incomplete', 'Open the link from the email again, or send yourself a new one from the banner at the top of the page.',
+          `<a class="btn btn-primary btn-sm" href="/">Go to directory</a>`);
+        return;
+      }
+
+      fetch(API_BASE + '/api/verify-email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) })
+        .then((r) => r.json().catch(() => ({})).then((d) => ({ ok: r.ok, d })))
+        .then(({ ok, d }) => {
+          if (!ok || !d.success) {
+            show(false, 'This link has expired', 'Confirmation links are valid for 48 hours. Log in and use “Resend link” to get a new one.',
+              signedIn ? `<a class="btn btn-primary btn-sm" href="/">Go to directory</a>` : `<a class="btn btn-primary btn-sm" href="/login">Log in</a>`);
+            return;
+          }
+          // Keep the signed-in session in step if it is the same account.
+          try {
+            const current = JSON.parse(localStorage.getItem('alumni_auth_user') || 'null');
+            if (current && d.user && String(current.id) === String(d.user.id)) {
+              localStorage.setItem('alumni_auth_user', JSON.stringify(Object.assign({}, current, { emailVerified: true })));
+              if (window.AlumniNav) window.AlumniNav.refresh();
+            }
+          } catch (_) { /* ignore */ }
+          show(true, 'Email confirmed', 'Thanks! Your profile now shows that your email address is verified.',
+            signedIn ? `<a class="btn btn-primary btn-sm" href="/">Go to directory</a>` : `<a class="btn btn-primary btn-sm" href="/login">Log in</a>`);
+        })
+        .catch(() => show(false, 'Something went wrong', 'Please refresh the page in a moment.', ''));
+    })();
+  </script>
+</body>
+</html>

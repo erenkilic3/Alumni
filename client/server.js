@@ -54,7 +54,8 @@ const PAGES = {
   '/profile': 'profile.html',
   '/student': 'student.html',
   '/alumni-portal': 'alumni-portal.html',
-  '/messages': 'messages.html'
+  '/messages': 'messages.html',
+  '/verify-email': 'verify-email.html'
 };
 
 Object.entries(PAGES).forEach(([route, file]) => {

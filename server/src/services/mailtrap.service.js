@@ -393,6 +393,59 @@ class MailtrapService {
   }
 
   /**
+   * Ask a member to confirm their email address (sent on sign-up and on request)
+   * @param {Object} user
+   * @param {{ verifyUrl: string, expiresInHours?: number, welcome?: boolean }} options
+   */
+  async sendVerificationEmail(user, { verifyUrl, expiresInHours = 48, welcome = false } = {}) {
+    if (!user || !user.email) throw new Error('Recipient user email is required for verification.');
+    const safeName = this.escapeHtml(user.name || 'there');
+    const safeUrl = this.escapeHtml(verifyUrl);
+    const intro = welcome
+      ? 'Welcome to AlumniSphere! Please confirm this is your email address so classmates and students know your profile is genuine.'
+      : 'Please confirm this is your email address so classmates and students know your profile is genuine.';
+    try {
+      const result = await this.sendEmail({
+        to: user.email,
+        toName: user.name,
+        subject: welcome ? 'Welcome to AlumniSphere — confirm your email' : 'Confirm your AlumniSphere email',
+        text: [
+          `Hello ${user.name || 'there'},`,
+          '',
+          intro,
+          '',
+          `Confirm your email (link valid for ${expiresInHours} hours):`,
+          verifyUrl,
+          '',
+          "If you didn't create an AlumniSphere account, you can ignore this email."
+        ].join('\n'),
+        html: `
+          <div style="font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 560px; margin: 0 auto; padding: 28px; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; color: #111827;">
+            <p style="margin: 0 0 10px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #6b7280; font-weight: 600;">AlumniSphere</p>
+            <h2 style="margin: 0 0 14px; font-size: 22px; font-weight: 600;">Confirm your email</h2>
+            <p style="margin: 0 0 20px; line-height: 1.6; color: #374151;">Hello ${safeName}, ${this.escapeHtml(intro.charAt(0).toLowerCase() + intro.slice(1))}</p>
+            <p style="margin: 0 0 20px;">
+              <a href="${safeUrl}" style="display: inline-block; padding: 11px 20px; background: #111827; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; border-radius: 8px;">Confirm email</a>
+            </p>
+            <p style="margin: 0 0 8px; font-size: 13px; color: #6b7280;">The link is valid for ${expiresInHours} hours.</p>
+            <p style="margin: 0; font-size: 12px; color: #9ca3af;">If you didn't create an AlumniSphere account, you can ignore this email.</p>
+          </div>
+        `,
+        category: 'Email Verification'
+      });
+      return {
+        sent: !result.simulated,
+        simulated: Boolean(result.simulated),
+        status: result.delivery?.status || (result.simulated ? 'SIMULATED' : 'SENT'),
+        reason: result.reason || null
+      };
+    } catch (err) {
+      console.warn('⚠️ Verification email failed:', err.message);
+      return { sent: false, simulated: false, status: 'FAILED', error: err.message };
+    }
+  }
+
+  /**
    * Non-blocking security confirmation email after a password is updated
    * @param {Object} user
    */
