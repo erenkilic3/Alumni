@@ -868,7 +868,11 @@
     'to include it with your applications.': 've başvurularına eklensin.',
     'Portfolio': 'Portfolyo',
     'The CV is not available any more.': 'CV artık mevcut değil.',
-    'You have not uploaded a CV.': 'Henüz CV yüklemedin.'
+    'You have not uploaded a CV.': 'Henüz CV yüklemedin.',
+    "You're offline — AlumniSphere": 'Çevrim dışısın — AlumniSphere',
+    "You're offline": 'Çevrim dışısın',
+    "This page hasn't been saved on this device yet. Pages you've opened before still work; everything else will load when you're back online.": 'Bu sayfa henüz bu cihaza kaydedilmedi. Daha önce açtığın sayfalar çalışmaya devam eder; diğerleri tekrar çevrim içi olduğunda yüklenir.',
+    'Try again': 'Tekrar dene'
   };
 
   // Strings that carry a value: [pattern, replacement builder].

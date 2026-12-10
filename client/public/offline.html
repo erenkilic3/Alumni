@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>You're offline — AlumniSphere</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#111418">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <link rel="stylesheet" href="/theme.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    body { min-height: 100vh; display: flex; flex-direction: column; }
+    .off { flex: 1 0 auto; display: grid; place-items: center; padding: 96px 24px; text-align: center; }
+    .off-icon { width: 56px; height: 56px; margin: 0 auto 18px; border-radius: 14px; display: grid; place-items: center; background: var(--surface-tint, #f6f7f8); color: var(--muted, #6b7280); }
+    .off h1 { margin: 0 0 8px; font-size: clamp(26px, 4vw, 34px); letter-spacing: -0.02em; }
+    .off p { margin: 0 auto 26px; max-width: 420px; color: var(--muted, #6b7280); }
+  </style>
+</head>
+<body>
+  <main class="off">
+    <div>
+      <div class="off-icon" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M10.7 5.1A15 15 0 0 1 22 8.8"/><path d="M5 12.6a10 10 0 0 1 5.2-2.4"/><path d="M15.6 11.2A10 10 0 0 1 19 12.6"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M12 20h.01"/><path d="m2 2 20 20"/></svg>
+      </div>
+      <h1>You're offline</h1>
+      <p>This page hasn't been saved on this device yet. Pages you've opened before still work; everything else will load when you're back online.</p>
+      <button type="button" class="btn btn-primary" onclick="location.reload()">Try again</button>
+    </div>
+  </main>
+  <script>window.addEventListener('online', () => location.reload());</script>
+</body>
+</html>

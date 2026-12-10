@@ -681,6 +681,13 @@
     global.AlumniNav = AlumniNav;
   }
 
+  // Installable app + offline copies of visited pages. Needs a secure origin (HTTPS or localhost).
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && global.isSecureContext) {
+    global.addEventListener('load', function () {
+      navigator.serviceWorker.register('/sw.js').catch(function () { /* optional */ });
+    });
+  }
+
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', applyRoleNavigation);

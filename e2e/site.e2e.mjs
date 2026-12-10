@@ -4,7 +4,7 @@
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServers, Browser, api, member } from './lib.mjs';
+import { startServers, Browser, api, member, APP } from './lib.mjs';
 
 let servers;
 let browser;
@@ -447,6 +447,42 @@ scenario('admin dashboard shows the insight charts with tooltips and table view'
   await page.waitFor(`!document.querySelector('.viz-tip').hidden && document.querySelector('.viz-tip').textContent`, { message: 'tooltip' });
   await page.eval(`document.querySelectorAll('.viz-toggle')[0].click(), true`);
   await page.waitFor(`document.querySelectorAll('.viz-alt')[0].hidden === false && document.querySelectorAll('.viz-alt')[0].querySelectorAll('tbody tr').length === 12`, { message: 'table view' });
+});
+
+scenario('pwa: installable, and visited pages still open offline', async (page) => {
+  const manifest = await (await fetch(APP + '/manifest.webmanifest')).json();
+  assert.equal(manifest.display, 'standalone');
+  assert.ok(manifest.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable'), 'maskable icon');
+  for (const icon of manifest.icons) assert.equal((await fetch(APP + icon.src)).status, 200, icon.src);
+  assert.equal((await fetch(APP + '/sw.js')).headers.get('cache-control'), 'no-cache');
+
+  await page.goto('/news');
+  assert.ok(await page.eval(`!!document.querySelector('link[rel="manifest"]')`), 'manifest link');
+  await page.waitFor(`navigator.serviceWorker.ready.then(() => true)`, { message: 'service worker active' });
+  await page.goto('/news'); // now controlled by the worker, so it gets cached
+  await page.waitFor(`!!navigator.serviceWorker.controller`, { message: 'page controlled' });
+  await page.waitFor(`caches.open('alumnisphere-v1').then((c) => c.match(location.origin + '/news')).then(Boolean)`, { message: 'page cached' });
+
+  // Take both the tab and its service worker offline (the worker fetches on its own connection).
+  const { targetInfos } = await page.b.send('Target.getTargets');
+  const sw = targetInfos.find((t) => t.type === 'service_worker' && t.url.startsWith(APP) && t.browserContextId === page.contextId);
+  assert.ok(sw, 'service worker target');
+  const { sessionId: swSession } = await page.b.send('Target.attachToTarget', { targetId: sw.targetId, flatten: true });
+  const setOffline = async (offline) => {
+    for (const sid of [page.sid, swSession]) {
+      await page.b.send('Network.enable', {}, sid);
+      await page.b.send('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }, sid);
+    }
+  };
+  await setOffline(true);
+  try {
+    await page.goto('/news');
+    await page.waitFor(`document.querySelector('header, nav') && !document.title.includes('offline')`, { message: 'visited page offline' });
+    await page.goto('/events');
+    await page.waitFor(`document.querySelector('.off h1')?.textContent === "You're offline"`, { message: 'offline fallback page' });
+  } finally {
+    await setOffline(false);
+  }
 });
 
 scenario('mobile: navigation and pages fit a phone screen', async (page) => {

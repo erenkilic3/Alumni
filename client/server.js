@@ -19,7 +19,15 @@ app.use((req, res, next) => {
 });
 
 // HTML pages are served by the routes below; static assets get a short cache.
-app.use(express.static(PUBLIC_DIR, { index: false, extensions: false, maxAge: '1h' }));
+// The service worker and manifest are re-checked on every visit so updates roll out at once.
+app.use(express.static(PUBLIC_DIR, {
+  index: false,
+  extensions: false,
+  maxAge: '1h',
+  setHeaders(res, file) {
+    if (/[\\/](sw\.js|manifest\.webmanifest)$/.test(file)) res.setHeader('Cache-Control', 'no-cache');
+  }
+}));
 
 // Health check endpoint
 app.get(['/api/health', '/health'], (req, res) => {

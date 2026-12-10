@@ -30,6 +30,9 @@ A modern, containerized platform designed for universities and educational insti
   - Everyone is notified of new events; people going are notified when the time or place changes or the event is cancelled.
 - **📊 Admin & Analytics Dashboard**:
   - Employment rate statistics, industry distribution charts, and user verification workflows.
+- **📱 Installable app (PWA)**:
+  - Add to home screen / install from the browser (manifest, app icons, shortcuts to Jobs, Messages and Events).
+  - A service worker keeps the last copy of pages you have opened so they still load offline; other pages show an offline screen. API data and uploads are never cached. Requires HTTPS (works on the sslip.io host, not on the plain-IP address).
 - **🌙 Theme Customization**:
   - Built-in Dark Mode and Light Mode support.
 
