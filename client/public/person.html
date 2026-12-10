@@ -2,6 +2,7 @@
 <html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <title>Alumni profile — AlumniSphere</title>
@@ -158,7 +159,7 @@
             <p>${p.isMentor ? `${esc(p.name.split(' ')[0])} is open to mentoring.` : 'Introduce yourself and say why you are reaching out.'} You can continue the conversation in Messages.</p>
             <form id="contactForm" novalidate>
               <label class="visually-hidden" for="contactText">Message</label>
-              <textarea id="contactText" maxlength="2000" placeholder="Hi ${esc(p.name.split(' ')[0])}, I'm a ${esc(user.department || 'student')} student and…"></textarea>
+              <textarea id="contactText" maxlength="2000" placeholder="Hi ${esc(p.name.split(' ')[0])}, I'm a ${user.department && user.department !== 'Belirtilmedi' ? esc(user.department) + ' ' : ''}student and…"></textarea>
               <div class="form-row">
                 <span class="char-count"><span id="charCount">0</span> / 2000</span>
                 <button class="btn btn-primary btn-sm" type="submit" id="sendBtn">Send</button>

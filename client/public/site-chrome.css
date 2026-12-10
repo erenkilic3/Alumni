@@ -699,3 +699,20 @@ a.message-item .message-body { display: -webkit-box; -webkit-line-clamp: 2; -web
   background: var(--danger, #c2410c);
   box-shadow: 0 0 0 2px var(--surface-raised, #fff);
 }
+
+/* Language switch (TR / EN) */
+.navbar .lang-toggle-btn {
+  height: 34px;
+  min-width: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  cursor: pointer;
+}
+.navbar .lang-toggle-btn:hover { color: var(--ink); background: var(--surface-tint); }
