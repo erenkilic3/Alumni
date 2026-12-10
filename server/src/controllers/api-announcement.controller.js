@@ -95,6 +95,7 @@ class ApiAnnouncementController {
         isPinned,
         status
       });
+      require('../services/notify.service').announcement(newAnnouncement, req.user);
 
       const totalAnnouncements = await this.model.count();
 

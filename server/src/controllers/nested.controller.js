@@ -645,6 +645,9 @@ class NestedController {
         coverLetter,
         status: status || 'PENDING'
       });
+      this.jobModel.findById(jobId)
+        .then((job) => require('../services/notify.service').applicationReceived(job, created.applicantName, user.id))
+        .catch(() => {});
 
       return res.status(201).json({
         success: true,
@@ -738,6 +741,7 @@ class NestedController {
         coverLetter,
         status: status || 'PENDING'
       });
+      require('../services/notify.service').applicationReceived(job, created.applicantName, user.id);
 
       return res.status(201).json({
         success: true,

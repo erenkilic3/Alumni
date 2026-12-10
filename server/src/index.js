@@ -487,6 +487,7 @@ app.use(nestedRoutes);
 app.use(require('./routes/api-contact.routes'));
 app.use(require('./routes/api-avatar.routes'));
 app.use(require('./routes/api-verify.routes'));
+app.use(require('./routes/api-notification.routes'));
 
 // ==========================================================================
 // Swagger / OpenAPI 3.0 Documentation Module

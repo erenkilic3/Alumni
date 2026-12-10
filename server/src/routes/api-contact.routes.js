@@ -234,7 +234,11 @@ router.get('/api/me/conversations', signedIn, async (req, res, next) => {
 
 router.get('/api/me/unread', signedIn, async (req, res, next) => {
   try {
-    return res.json({ success: true, unread: await ContactModel.unreadCount(req.user.id) });
+    const [unread, notifications] = await Promise.all([
+      ContactModel.unreadCount(req.user.id),
+      require('../models/notification.model').unreadCount(req.user.id).catch(() => 0)
+    ]);
+    return res.json({ success: true, unread, notifications });
   } catch (err) {
     return next(err);
   }

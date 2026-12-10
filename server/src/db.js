@@ -269,6 +269,18 @@ async function initDb() {
     await pool.query('CREATE INDEX IF NOT EXISTS idx_contact_replies_contact ON contact_replies (contact_id, created_at)');
     await pool.query('CREATE INDEX IF NOT EXISTS idx_contact_requests_from ON contact_requests (from_user_id)');
     await pool.query(`
+      CREATE TABLE IF NOT EXISTS notifications (
+        id BIGSERIAL PRIMARY KEY,
+        user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        type VARCHAR(50) NOT NULL,
+        data JSONB NOT NULL DEFAULT '{}'::jsonb,
+        link TEXT,
+        read_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications (user_id, created_at DESC)');
+    await pool.query(`
       CREATE TABLE IF NOT EXISTS avatars (
         alumni_id VARCHAR(255) PRIMARY KEY REFERENCES alumni(id) ON DELETE CASCADE,
         mime VARCHAR(32) NOT NULL,

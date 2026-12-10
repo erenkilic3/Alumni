@@ -23,6 +23,9 @@ async function notifyStatusChange(req, res, next) {
 
     const send = res.json.bind(res);
     res.json = (body) => {
+      if (res.statusCode < 300 && body && body.success !== false) {
+        require('../services/notify.service').applicationStatus(before, job, status);
+      }
       if (res.statusCode < 300 && body && body.success !== false && before.applicantEmail) {
         const copy = STATUS_COPY[status];
         const jobName = job ? `${job.title} at ${job.company}` : 'your application';
@@ -43,6 +46,21 @@ async function notifyStatusChange(req, res, next) {
     console.error('Status notification setup failed:', err.message);
   }
   return next();
+}
+
+/** Tell the job's poster about a new application. */
+function notifyNewApplication(req, res, next) {
+  const send = res.json.bind(res);
+  res.json = (body) => {
+    if (res.statusCode < 300 && body && body.success !== false && body.application) {
+      const app = body.application;
+      require('../models').JobPostingModel.findById(app.jobId)
+        .then((job) => require('../services/notify.service').applicationReceived(job, app.applicantName, app.userId))
+        .catch(() => {});
+    }
+    return send(body);
+  };
+  next();
 }
 
 // Reviewers may change an application's status/notes, never who applied or to which job.
@@ -75,7 +93,7 @@ router.get('/api/applications/count', signedIn, scopeToSelf, ApiApplicationContr
 
 // Direct collection endpoints
 router.get('/api/applications', signedIn, scopeToSelf, ApiApplicationController.getAll);
-router.post('/api/applications', signedIn, actAsSelf, fillApplicant, checkApplication, ApiApplicationController.create);
+router.post('/api/applications', signedIn, actAsSelf, fillApplicant, checkApplication, notifyNewApplication, ApiApplicationController.create);
 
 // Direct single resource endpoints (both plural and singular aliases)
 router.get('/api/applications/:id', inApplication, ApiApplicationController.getById);

@@ -182,12 +182,12 @@
 
   function pollUnread(role) {
     if (unreadTimer) { clearInterval(unreadTimer); unreadTimer = null; }
-    if (role === 'GUEST') return setUnread(0);
+    if (role === 'GUEST') { setNotifCount(0); return setUnread(0); }
     const check = function () {
       if (document.hidden) return;
       fetch(BACKEND_ORIGIN + '/api/me/unread')
         .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (d) { if (d) setUnread(d.unread); })
+        .then(function (d) { if (d) { setUnread(d.unread); setNotifCount(d.notifications); } })
         .catch(function () { /* offline: keep the last value */ });
     };
     check();
@@ -316,6 +316,137 @@
     }
   }
 
+
+  /* Notifications bell ---------------------------------------------------- */
+  let notifCount = 0;
+  const STATUS_LABEL = { PENDING: 'Pending', REVIEWING: 'In review', SHORTLISTED: 'Shortlisted', ACCEPTED: 'Accepted', REJECTED: 'Not selected' };
+
+  function setNotifCount(n) {
+    notifCount = Number(n) || 0;
+    document.querySelectorAll('[data-notif-count]').forEach(function (el) {
+      el.hidden = notifCount === 0;
+      el.textContent = notifCount > 9 ? '9+' : String(notifCount);
+    });
+    const btn = document.querySelector('.notif-trigger');
+    if (btn) btn.setAttribute('aria-label', notifCount ? 'Notifications (' + notifCount + ' unread)' : 'Notifications');
+  }
+
+  // Sentences are built here (not stored) so they follow the selected language.
+  function notifText(n) {
+    const d = n.data || {};
+    if (n.type === 'application_status') return 'Your application for ' + (d.jobTitle || 'a job') + ' is now ' + (STATUS_LABEL[d.status] || d.status) + '.';
+    if (n.type === 'application_received') return (d.applicantName || 'Someone') + ' applied to ' + (d.jobTitle || 'your job') + '.';
+    if (n.type === 'announcement') return 'New announcement: ' + (d.title || '');
+    return 'You have a new notification.';
+  }
+
+  const NOTIF_ICONS = {
+    application_status: '<path d="M20 6 9 17l-5-5"/>',
+    application_received: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>',
+    announcement: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>'
+  };
+
+  function timeAgo(iso) {
+    const diff = (new Date(iso).getTime() - Date.now()) / 1000;
+    const lang = document.documentElement.lang || 'en';
+    const rtf = typeof Intl !== 'undefined' && Intl.RelativeTimeFormat ? new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }) : null;
+    const steps = [[60, 'second'], [3600, 'minute', 60], [86400, 'hour', 3600], [604800, 'day', 86400], [Infinity, 'week', 604800]];
+    for (let i = 0; i < steps.length; i++) {
+      if (Math.abs(diff) < steps[i][0]) {
+        const unit = steps[i][1], div = steps[i][2] || 1;
+        const v = Math.round(diff / div);
+        return rtf ? rtf.format(v, unit) : Math.abs(v) + ' ' + unit + 's ago';
+      }
+    }
+    return '';
+  }
+
+  function renderBell(role) {
+    const right = document.querySelector('.navbar .nav-right');
+    let wrap = right && right.querySelector('[data-chrome="bell"]');
+    if (role === 'GUEST' || !right) { if (wrap) wrap.remove(); return; }
+    if (wrap) return;
+
+    wrap = document.createElement('div');
+    wrap.className = 'notif-wrap';
+    wrap.setAttribute('data-chrome', 'bell');
+    wrap.innerHTML =
+      '<button type="button" class="notif-trigger" aria-haspopup="true" aria-expanded="false" aria-label="Notifications">' +
+        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>' +
+        '<span class="notif-count" data-notif-count hidden></span>' +
+      '</button>' +
+      '<div class="notif-panel" hidden>' +
+        '<div class="notif-head"><strong>Notifications</strong><button type="button" class="notif-readall">Mark all as read</button></div>' +
+        '<div class="notif-list" role="list"></div>' +
+      '</div>';
+    const account = right.querySelector('[data-chrome="account"]');
+    right.insertBefore(wrap, account || null);
+
+    const trigger = wrap.querySelector('.notif-trigger');
+    const panel = wrap.querySelector('.notif-panel');
+    const list = wrap.querySelector('.notif-list');
+
+    function draw(items) {
+      if (!items.length) {
+        list.innerHTML = '<p class="notif-empty">You\'re all caught up.</p>';
+        return;
+      }
+      list.innerHTML = '';
+      items.forEach(function (n) {
+        const a = document.createElement('a');
+        a.className = 'notif-item' + (n.read ? '' : ' unread');
+        a.setAttribute('role', 'listitem');
+        a.href = n.link && n.link.charAt(0) === '/' ? n.link : '#';
+        a.innerHTML =
+          '<span class="notif-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (NOTIF_ICONS[n.type] || NOTIF_ICONS.announcement) + '</svg></span>' +
+          '<span class="notif-body"><span class="notif-text"></span><time></time></span>';
+        a.querySelector('.notif-text').textContent = notifText(n);
+        const time = a.querySelector('time');
+        time.dateTime = n.createdAt;
+        time.textContent = timeAgo(n.createdAt);
+        time.setAttribute('data-no-i18n', '');
+        a.addEventListener('click', function (e) {
+          if (!n.read) {
+            e.preventDefault();
+            const go = function () { window.location.href = a.href; };
+            fetch(BACKEND_ORIGIN + '/api/me/notifications/read', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [n.id] })
+            }).then(go, go);
+          }
+        });
+        list.appendChild(a);
+      });
+    }
+
+    function load() {
+      list.innerHTML = '<p class="notif-empty">Loading…</p>';
+      fetch(BACKEND_ORIGIN + '/api/me/notifications?limit=15')
+        .then(function (r) { return r.ok ? r.json() : Promise.reject(r); })
+        .then(function (d) { draw(d.notifications || []); setNotifCount(d.unread); })
+        .catch(function () { list.innerHTML = '<p class="notif-empty">Could not load notifications.</p>'; });
+    }
+
+    const close = function () { panel.hidden = true; trigger.setAttribute('aria-expanded', 'false'); };
+    trigger.addEventListener('click', function (e) {
+      e.stopPropagation();
+      const open = panel.hidden;
+      panel.hidden = !open;
+      trigger.setAttribute('aria-expanded', String(open));
+      if (open) load();
+    });
+    document.addEventListener('click', function (e) { if (!wrap.contains(e.target)) close(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+    wrap.querySelector('.notif-readall').addEventListener('click', function () {
+      fetch(BACKEND_ORIGIN + '/api/me/notifications/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+        .then(function () {
+          list.querySelectorAll('.notif-item.unread').forEach(function (el) { el.classList.remove('unread'); });
+          setNotifCount(0);
+        })
+        .catch(function () { /* keep state */ });
+    });
+    setNotifCount(notifCount);
+  }
+
   /* Email confirmation banner ------------------------------------------- */
   const SESSION_CHECK_KEY = 'alumni_me_checked';
   const BANNER_DISMISS_KEY = 'alumni_verify_dismissed';
@@ -405,6 +536,7 @@
     ensureMenuToggle();
     renderNav(role);
     renderAccount(user, role);
+    renderBell(role);
     renderFooter();
     renderVerifyBanner(user, role);
     refreshCurrentUser(role);

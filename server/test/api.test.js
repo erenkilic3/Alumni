@@ -432,3 +432,61 @@ test('alumni profiles say whether the owner confirmed their email', async () => 
   assert.equal(res.status, 200);
   assert.equal(res.json.alumni.verified, false);
 });
+
+// ---------------------------------------------------------------- notifications
+
+async function waitFor(fn, tries = 20) {
+  for (let i = 0; i < tries; i++) {
+    const v = await fn();
+    if (v) return v;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return null;
+}
+
+test('notifications: posters hear about applications, applicants about status changes', async () => {
+  const poster = await register('notifposter', 'ALUMNI', { graduationYear: 2016, company: 'Globex' });
+  const seeker = await register('notifseeker', 'STUDENT');
+  const job = await api('POST', '/api/jobs', {
+    token: poster.token,
+    body: { title: 'Data Intern', company: 'Globex', location: 'Remote', type: 'Internship', description: 'Help us analyse data this summer.' }
+  });
+  const jobId = (job.json.data || job.json.job || job.json).id;
+
+  assert.equal((await api('GET', '/api/me/notifications')).status, 401);
+  const empty = await api('GET', '/api/me/notifications', { token: seeker.token });
+  assert.equal(empty.json.unread, 0);
+
+  const apply = await api('POST', '/api/applications', { token: seeker.token, body: { jobId, coverLetter: 'I enjoy working with data and would love to help.' } });
+  const appId = (apply.json.application || apply.json).id;
+
+  const received = await waitFor(async () => {
+    const r = await api('GET', '/api/me/notifications', { token: poster.token });
+    return r.json.notifications.find((n) => n.type === 'application_received') && r.json;
+  });
+  assert.ok(received, 'poster is notified');
+  const note = received.notifications.find((n) => n.type === 'application_received');
+  assert.equal(note.data.jobTitle, 'Data Intern');
+  assert.equal(note.data.applicantName, 'Notifseeker Tester');
+  assert.equal(note.link, `/jobs/${jobId}`);
+  assert.equal(note.read, false);
+
+  const unread = await api('GET', '/api/me/unread', { token: poster.token });
+  assert.ok(unread.json.notifications >= 1, 'nav badge count includes notifications');
+
+  await api('PATCH', `/api/applications/${appId}`, { token: poster.token, body: { status: 'ACCEPTED' } });
+  const status = await waitFor(async () => {
+    const r = await api('GET', '/api/me/notifications', { token: seeker.token });
+    return r.json.notifications.find((n) => n.type === 'application_status');
+  });
+  assert.ok(status, 'applicant is notified');
+  assert.equal(status.data.status, 'ACCEPTED');
+
+  // Marking read is scoped to your own notifications.
+  const foreign = await api('POST', '/api/me/notifications/read', { token: seeker.token, body: { ids: [note.id] } });
+  assert.equal(foreign.json.updated, 0);
+  const one = await api('POST', '/api/me/notifications/read', { token: poster.token, body: { ids: [note.id] } });
+  assert.equal(one.json.updated, 1);
+  const all = await api('POST', '/api/me/notifications/read', { token: seeker.token, body: {} });
+  assert.equal(all.json.unread, 0);
+});
