@@ -306,6 +306,25 @@ async function initDb() {
         PRIMARY KEY (event_id, user_id)
       );
     `);
+    // Mentorship requests from members to alumni mentors.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS mentorships (
+        id BIGSERIAL PRIMARY KEY,
+        mentor_user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        mentee_user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        alumni_id VARCHAR(255),
+        topic VARCHAR(40) NOT NULL DEFAULT 'OTHER',
+        message TEXT NOT NULL,
+        status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
+        note TEXT,
+        conversation_id VARCHAR(255),
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        responded_at TIMESTAMPTZ,
+        ended_at TIMESTAMPTZ
+      );
+    `);
+    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uniq_mentorship_open ON mentorships (mentor_user_id, mentee_user_id) WHERE status IN ('PENDING', 'ACCEPTED')`);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_mentorships_mentee ON mentorships (mentee_user_id)');
     await pool.query(`
       CREATE TABLE IF NOT EXISTS avatars (
         alumni_id VARCHAR(255) PRIMARY KEY REFERENCES alumni(id) ON DELETE CASCADE,

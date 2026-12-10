@@ -49,6 +49,10 @@
     .side-card textarea { width: 100%; min-height: 120px; resize: vertical; font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid var(--line-strong, var(--line)); border-radius: 8px; background: var(--surface-raised, #fff); color: var(--ink); }
     .side-card .form-row { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; gap: 12px; }
     .char-count { font-size: 12px; color: var(--muted); }
+    .side-card select { width: 100%; height: 38px; padding: 0 10px; margin-bottom: 10px; border: 1px solid var(--line-strong, var(--line)); border-radius: 8px; background: var(--surface-raised, #fff); color: var(--ink); font: inherit; font-size: 14px; }
+    .side-card label.field-label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+    .mentor-card { border-color: var(--accent, var(--line)); }
+    .mentor-card .btn + .btn { margin-left: 6px; }
     .form-msg { margin-top: 10px; font-size: 14px; }
     .form-msg.error { color: var(--danger, #b42318); }
     .form-msg.success { color: var(--success, #2f6f4e); }
@@ -171,6 +175,74 @@
           </section>`;
       }
 
+      const TOPICS = [['CAREER', 'Career direction'], ['CV_INTERVIEWS', 'CV and interviews'], ['TECHNICAL', 'Technical skills'], ['FIELD', 'Choosing a field'], ['OTHER', 'Something else']];
+
+      async function mentorCard(p) {
+        const card = document.getElementById('mentorCard');
+        const first = esc(p.name.split(' ')[0]);
+        const call = async (method, path, body) => {
+          const res = await fetch(API_BASE + path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+          const data = await res.json().catch(() => ({}));
+          return { ok: res.ok, status: res.status, data };
+        };
+        const res = await call('GET', '/api/me/mentorships');
+        if (!res.ok) { card.remove(); return; }
+        const open = (res.data.asMentee || []).find((m) => String(m.alumniId) === String(p.id) && (m.status === 'PENDING' || m.status === 'ACCEPTED'));
+
+        if (open && open.status === 'ACCEPTED') {
+          card.innerHTML = `
+            <h2>${first} is your mentor</h2>
+            <p>Keep in touch in Messages. You can manage your mentorships at any time.</p>
+            ${open.conversationId ? `<a class="btn btn-primary btn-sm" href="/messages?c=${encodeURIComponent(open.conversationId)}">Open conversation</a>` : ''}
+            <a class="btn btn-secondary btn-sm" href="/mentorship">Mentorships</a>`;
+          return;
+        }
+        if (open) {
+          card.innerHTML = `
+            <h2>Mentorship requested</h2>
+            <p>Waiting for ${first} to reply. You will get a notification.</p>
+            <button type="button" class="btn btn-secondary btn-sm" id="withdrawBtn">Withdraw request</button>
+            <div class="form-msg error" id="mentorMsg" role="status"></div>`;
+          document.getElementById('withdrawBtn').addEventListener('click', async (e) => {
+            e.target.disabled = true;
+            const r = await call('POST', `/api/mentorships/${encodeURIComponent(open.id)}/withdraw`);
+            if (r.ok) mentorCard(p); else { e.target.disabled = false; document.getElementById('mentorMsg').textContent = r.data.error || 'Something went wrong. Please try again.'; }
+          });
+          return;
+        }
+        card.innerHTML = `
+          <h2>Request mentorship</h2>
+          <p>Ask ${first} to mentor you. If they accept, you continue the conversation in Messages.</p>
+          <button type="button" class="btn btn-primary btn-sm" id="mentorOpenBtn">Request mentorship</button>
+          <form id="mentorForm" novalidate hidden>
+            <label class="field-label" for="mentorTopic">What would you like help with?</label>
+            <select id="mentorTopic">${TOPICS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
+            <label class="field-label" for="mentorText">About you and your goal</label>
+            <textarea id="mentorText" maxlength="1000" placeholder="Say who you are, what you are working towards and how ${first} could help."></textarea>
+            <div class="form-row">
+              <span class="char-count"><span id="mentorCount">0</span> / 1000</span>
+              <button class="btn btn-primary btn-sm" type="submit" id="mentorSend">Send request</button>
+            </div>
+            <div class="form-msg" id="mentorMsg" role="status"></div>
+          </form>`;
+        const form = document.getElementById('mentorForm');
+        const text = document.getElementById('mentorText');
+        document.getElementById('mentorOpenBtn').addEventListener('click', (e) => { e.target.hidden = true; form.hidden = false; text.focus(); });
+        text.addEventListener('input', () => { document.getElementById('mentorCount').textContent = text.value.length; });
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const msg = document.getElementById('mentorMsg');
+          const message = text.value.trim();
+          msg.className = 'form-msg';
+          if (message.length < 20) { msg.classList.add('error'); msg.textContent = 'Please write at least 20 characters.'; return; }
+          const btn = document.getElementById('mentorSend');
+          btn.disabled = true;
+          const r = await call('POST', `/api/alumni/${encodeURIComponent(p.id)}/mentorship`, { topic: document.getElementById('mentorTopic').value, message });
+          if (r.ok) { mentorCard(p); return; }
+          btn.disabled = false; msg.classList.add('error'); msg.textContent = r.data.error || 'Something went wrong. Please try again.';
+        });
+      }
+
       function render(p, jobs, similar) {
         const user = currentUser();
         const first = p.name.split(' ')[0];
@@ -220,6 +292,7 @@
               </section>
             </div>
             <aside>
+              ${p.isMentor && user && String(user.id) !== String(p.userId) ? '<section class="side-card mentor-card" id="mentorCard" aria-live="polite"><div class="skeleton" style="height:18px;width:60%"></div><div class="skeleton" style="height:14px;width:90%;margin-top:12px"></div></section>' : ''}
               ${contactCard(p, user)}
               ${jobs.length ? `
                 <section class="side-card">
@@ -239,6 +312,8 @@
           catch (_) { e.target.textContent = location.href; }
           setTimeout(() => { e.target.textContent = 'Copy profile link'; }, 2000);
         });
+
+        if (document.getElementById('mentorCard')) mentorCard(p);
 
         const form = document.getElementById('contactForm');
         if (form) {

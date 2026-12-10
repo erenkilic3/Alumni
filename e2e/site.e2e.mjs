@@ -182,6 +182,44 @@ scenario('student contacts an alumna from her profile; she replies in Messages',
   await page.waitFor(`document.querySelector('[data-unread]').hidden`, { message: 'badge cleared' });
 });
 
+scenario('mentorship: a student requests, the mentor accepts into Messages, the student ends it', async (page) => {
+  const mentor = verified(await member('ALUMNI', { name: 'Zeynep Mentor', company: 'Globex', jobTitle: 'Staff Engineer', graduationYear: 2014, isMentor: true }));
+  const student = verified(await member('STUDENT', { name: 'Arda Öğrenci' }));
+
+  // Student asks from the mentor's profile.
+  await page.signIn(student);
+  await page.goto(`/people/${mentor.alumni.id}`);
+  await page.click('#mentorOpenBtn');
+  await page.eval(`document.getElementById('mentorTopic').value = 'CV_INTERVIEWS', true`);
+  await page.fill('#mentorText', 'short');
+  await page.eval(`document.getElementById('mentorForm').requestSubmit(), true`);
+  await page.waitFor(`document.getElementById('mentorMsg').textContent.includes('20 characters')`, { message: 'length check' });
+  await page.fill('#mentorText', 'I am a third-year student preparing for backend interviews this spring.');
+  await page.eval(`document.getElementById('mentorForm').requestSubmit(), true`);
+  await page.waitFor(`document.querySelector('#mentorCard h2')?.textContent === 'Mentorship requested' && document.getElementById('withdrawBtn')`, { message: 'pending state' });
+
+  // Mentor is notified, opens Mentorship and accepts with a note.
+  await page.signIn(mentor);
+  await page.goto('/');
+  await page.click('.notif-trigger');
+  await page.waitFor(`document.querySelector('.notif-item .notif-text')?.textContent === 'Arda Öğrenci asked you for mentorship.'`, { message: 'request notification' });
+  await page.click('.notif-item');
+  await page.waitFor(`location.pathname === '/mentorship' && document.querySelector('button[data-act="accept"]')`, { message: 'request on the mentorship page' });
+  assert.match(await page.text('.ms-item'), /backend interviews/);
+  const id = await page.eval(`document.querySelector('button[data-act="accept"]').dataset.id`);
+  await page.fill(`#note-${id}`, 'Happy to help. Send me your CV and we will go through it.');
+  await page.click('button[data-act="accept"]');
+  await page.waitFor(`location.pathname === '/messages' && /Send me your CV/.test(document.getElementById('threadMessages')?.innerText || '')`, { message: 'conversation opened with the note' });
+
+  // Student sees the mentor on the profile, then ends the mentorship.
+  await page.signIn(student, { lang: 'tr' });
+  await page.goto(`/people/${mentor.alumni.id}`);
+  await page.waitFor(`document.querySelector('#mentorCard h2')?.textContent === 'Zeynep senin mentorun'`, { message: 'active mentorship (Turkish)' });
+  await page.goto('/mentorship');
+  await page.click('button[data-act="end"]');
+  await page.waitFor(`document.querySelector('details.ms-history') && !document.querySelector('button[data-act="end"]')`, { message: 'moved to history' });
+});
+
 /* ------------------------------------------------------------------ events */
 
 scenario('events: an alumna creates an event, a student RSVPs, the place fills up and calendar links work', async (page) => {
@@ -335,7 +373,7 @@ scenario('admin dashboard shows the insight charts with tooltips and table view'
 scenario('mobile: navigation and pages fit a phone screen', async (page) => {
   const student = verified(await member('STUDENT', { name: 'Ece Mobil' }));
   await page.signIn(student);
-  for (const path of ['/', '/news', '/events', '/messages', '/profile']) {
+  for (const path of ['/', '/news', '/events', '/mentorship', '/messages', '/profile']) {
     await page.goto(path);
     await page.waitFor(`document.readyState === 'complete' && document.querySelector('header, nav')`, { message: `page ${path}` });
     const overflow = await page.eval(`document.documentElement.scrollWidth - window.innerWidth`);

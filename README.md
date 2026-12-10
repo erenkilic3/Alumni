@@ -18,6 +18,7 @@ A modern, containerized platform designed for universities and educational insti
   - Filter alumni by graduation year, department, industry, current employer, or location.
 - **🤝 Mentorship & Networking**:
   - Connect current students with experienced alumni mentors.
+  - Mentorship requests (`/mentorship`): a member asks a mentor from their profile with a topic and a short note; the mentor accepts (which opens a conversation in Messages) or declines; either side can end it. Everyone involved is notified.
   - In-app messaging and meeting requests.
 - **💼 Job & Internship Board**:
   - Alumni-exclusive and alumni-posted career opportunities.

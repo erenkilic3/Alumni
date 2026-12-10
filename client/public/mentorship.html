@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <title>Mentorship — AlumniSphere</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>
+    document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');
+    if (!localStorage.getItem('alumni_auth_token')) location.replace('/login?next=' + encodeURIComponent(location.pathname));
+  </script>
+  <style>
+    .ms-page { flex: 1 0 auto; padding: 40px 0 80px; }
+    .ms-head h1 { margin: 0; font-size: clamp(28px, 3.4vw, 38px); letter-spacing: -0.02em; }
+    .ms-head p { margin: 8px 0 0; color: var(--muted); font-size: 16px; max-width: 640px; }
+    .ms-section { margin-top: 36px; max-width: 820px; }
+    .ms-section > h2 { font-size: 18px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+    .ms-count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--ink); color: var(--paper, #fff); font-size: 12px; }
+    .ms-list { display: grid; gap: 12px; }
+    .ms-item { border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; background: var(--surface, #fff); }
+    .ms-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; align-items: baseline; }
+    .ms-name { font-weight: 600; font-size: 16px; color: inherit; }
+    .ms-sub { color: var(--muted); font-size: 14px; }
+    .ms-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 8px; font-size: 13px; color: var(--muted); align-items: center; }
+    .ms-msg { margin: 12px 0 0; padding: 12px 14px; border-radius: 8px; background: var(--surface-tint, #f6f7f6); font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .ms-note { margin: 10px 0 0; font-size: 14px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .ms-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
+    .ms-actions textarea { flex: 1 1 100%; min-height: 70px; resize: vertical; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg, #fff); color: var(--ink); font: inherit; font-size: 14px; }
+    .tag { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--surface-tint, #f1f3f2); color: var(--ink); }
+    .st-pending { background: #fff4e0; color: #9a5b00; }
+    .st-accepted { background: #e7f6ec; color: #17693a; }
+    .st-declined, .st-ended, .st-withdrawn { background: var(--surface-tint, #f1f3f2); color: var(--muted); }
+    [data-theme="dark"] .st-pending { background: #3a2c14; color: #ffd08a; }
+    [data-theme="dark"] .st-accepted { background: #17321f; color: #8fdcaa; }
+    .form-msg { font-size: 14px; }
+    .form-msg.error { color: var(--danger, #b42318); }
+    details.ms-history { margin-top: 28px; max-width: 820px; }
+    details.ms-history summary { cursor: pointer; font-weight: 600; font-size: 15px; }
+    details.ms-history .ms-list { margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="ms-page">
+    <div class="container">
+      <div class="ms-head">
+        <h1>Mentorship</h1>
+        <p>Requests you sent to alumni mentors and, if you mentor, the requests you received. Accepted mentorships continue in Messages.</p>
+      </div>
+      <div id="msRoot" aria-live="polite"><div class="ms-section"><div class="skeleton" style="height:90px;border-radius:12px"></div></div></div>
+    </div>
+  </main>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const LOCALE = document.documentElement.lang || 'en';
+      const root = document.getElementById('msRoot');
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const user = (() => { try { return JSON.parse(localStorage.getItem('alumni_auth_user') || 'null'); } catch (e) { return null; } })();
+      const isAlumni = user && ['ALUMNI', 'ADMIN'].includes(String(user.role).toUpperCase());
+
+      const TOPIC = { CAREER: 'Career direction', CV_INTERVIEWS: 'CV and interviews', TECHNICAL: 'Technical skills', FIELD: 'Choosing a field', OTHER: 'Something else' };
+      const STATUS = { PENDING: 'Waiting for reply', ACCEPTED: 'Active', DECLINED: 'Declined', ENDED: 'Ended', WITHDRAWN: 'Withdrawn' };
+      const ROLE = { STUDENT: 'Student', ALUMNI: 'Alumni', ADMIN: 'Admin' };
+      const dateText = (iso) => (iso ? new Date(iso).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+
+      async function call(method, path, body) {
+        const res = await fetch(API_BASE + path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+        const data = await res.json().catch(() => ({}));
+        return { ok: res.ok, status: res.status, data };
+      }
+
+      const personLink = (who) => (who.alumniId
+        ? `<a class="ms-name user-content" href="/people/${encodeURIComponent(who.alumniId)}">${esc(who.name)}</a>`
+        : `<span class="ms-name user-content">${esc(who.name)}</span>`);
+
+      function item(m, side) {
+        const other = side === 'mentor' ? m.mentee : m.mentor;
+        const sub = side === 'mentor'
+          ? [ROLE[String(other.role || '').toUpperCase()], other.department].filter(Boolean).join(' · ')
+          : [other.jobTitle, other.company].filter(Boolean).join(' at ');
+        let actions = '';
+        if (m.status === 'PENDING' && side === 'mentor') {
+          actions = `
+            <div class="ms-actions">
+              <label class="visually-hidden" for="note-${m.id}">Note</label>
+              <textarea id="note-${m.id}" maxlength="1000" placeholder="Add a note (optional). If you accept, it starts your conversation."></textarea>
+              <button type="button" class="btn btn-primary btn-sm" data-act="accept" data-id="${m.id}">Accept</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-act="decline" data-id="${m.id}">Decline</button>
+              <span class="form-msg error" data-msg="${m.id}" role="status"></span>
+            </div>`;
+        } else if (m.status === 'PENDING') {
+          actions = `<div class="ms-actions"><button type="button" class="btn btn-secondary btn-sm" data-act="withdraw" data-id="${m.id}">Withdraw request</button><span class="form-msg error" data-msg="${m.id}" role="status"></span></div>`;
+        } else if (m.status === 'ACCEPTED') {
+          actions = `<div class="ms-actions">
+              ${m.conversationId ? `<a class="btn btn-primary btn-sm" href="/messages?c=${encodeURIComponent(m.conversationId)}">Open conversation</a>` : ''}
+              <button type="button" class="btn btn-secondary btn-sm" data-act="end" data-id="${m.id}">End mentorship</button>
+              <span class="form-msg error" data-msg="${m.id}" role="status"></span>
+            </div>`;
+        }
+        return `
+          <article class="ms-item" data-mentorship="${m.id}">
+            <div class="ms-top">
+              <div>${personLink(other)}${sub ? ` <span class="ms-sub user-content">${esc(sub)}</span>` : ''}</div>
+              <span class="tag st-${m.status.toLowerCase()}">${STATUS[m.status] || m.status}</span>
+            </div>
+            <div class="ms-meta"><span>${esc(TOPIC[m.topic] || TOPIC.OTHER)}</span><span aria-hidden="true">·</span><time datetime="${esc(m.createdAt)}">${esc(dateText(m.createdAt))}</time></div>
+            ${m.status === 'PENDING' || side === 'mentor' ? `<p class="ms-msg user-content">${esc(m.message)}</p>` : ''}
+            ${m.note && m.status === 'DECLINED' ? `<p class="ms-note user-content">${esc(m.note)}</p>` : ''}
+            ${actions}
+          </article>`;
+      }
+
+      function section(title, list, side, empty, count) {
+        return `
+          <section class="ms-section">
+            <h2>${title}${count ? ` <span class="ms-count">${count}</span>` : ''}</h2>
+            ${list.length ? `<div class="ms-list">${list.map((m) => item(m, side)).join('')}</div>` : `<div class="empty-state" role="status">${empty}</div>`}
+          </section>`;
+      }
+
+      async function load() {
+        const res = await call('GET', '/api/me/mentorships');
+        if (!res.ok) {
+          root.innerHTML = '<div class="ms-section"><div class="empty-state" role="status"><h3>Something went wrong</h3><p>Please refresh the page in a moment.</p></div></div>';
+          return;
+        }
+        const live = (m) => m.status === 'PENDING' || m.status === 'ACCEPTED';
+        const order = (a, b) => (a.status === 'PENDING' ? 0 : 1) - (b.status === 'PENDING' ? 0 : 1);
+        const asMentor = res.data.asMentor || [];
+        const asMentee = res.data.asMentee || [];
+        const past = [...asMentor.map((m) => [m, 'mentor']), ...asMentee.map((m) => [m, 'mentee'])]
+          .filter(([m]) => !live(m)).sort((a, b) => new Date(b[0].createdAt) - new Date(a[0].createdAt));
+
+        root.innerHTML =
+          (isAlumni || asMentor.length ? section('Requests to you', asMentor.filter(live).sort(order), 'mentor',
+            '<h3>No requests right now</h3><p>Students find you through the directory when your profile says you are open to mentoring.</p><a class="btn btn-secondary btn-sm empty-cta" href="/alumni-portal">Edit profile</a>',
+            asMentor.filter((m) => m.status === 'PENDING').length) : '') +
+          section('Your mentors', asMentee.filter(live).sort(order), 'mentee',
+            '<h3>No mentors yet</h3><p>Find a graduate who is open to mentoring and send a request from their profile.</p><a class="btn btn-primary btn-sm empty-cta" href="/?mentor=1">Find a mentor</a>') +
+          (past.length ? `<details class="ms-history"><summary>Past requests (${past.length})</summary><div class="ms-list">${past.map(([m, side]) => item(m, side)).join('')}</div></details>` : '');
+      }
+
+      root.addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-act]');
+        if (!btn) return;
+        const { act, id } = btn.dataset;
+        if (act === 'end' && !window.confirm('End this mentorship? You can still message each other.')) return;
+        const note = act === 'accept' || act === 'decline' ? (document.getElementById('note-' + id) || {}).value || '' : '';
+        btn.disabled = true;
+        const res = await call('POST', `/api/mentorships/${encodeURIComponent(id)}/${act}`, note ? { note } : {});
+        if (!res.ok) {
+          btn.disabled = false;
+          const msg = root.querySelector(`[data-msg="${id}"]`);
+          if (msg) msg.textContent = res.data.error || 'Something went wrong. Please try again.';
+          if (res.status === 409) setTimeout(load, 1500);
+          return;
+        }
+        if (act === 'accept' && res.data.mentorship && res.data.mentorship.conversationId) {
+          location.href = '/messages?c=' + encodeURIComponent(res.data.mentorship.conversationId);
+          return;
+        }
+        load();
+      });
+
+      if (user) load();
+    })();
+  </script>
+</body>
+</html>

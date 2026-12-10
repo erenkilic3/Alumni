@@ -627,3 +627,71 @@ test('deleting an account removes the events it organised and its RSVPs', async 
   assert.equal((await api('DELETE', '/api/me', { token: guest.token, body: { password: 'password123' } })).status, 200);
   assert.equal((await api('GET', `/api/events/${e2.id}`)).json.event.goingCount, 0);
 });
+
+test('mentorship: request a mentor, accept into a conversation, decline, withdraw and end', async () => {
+  // Registration is rate limited per network, so this reuses members from earlier tests.
+  const mentor = users.alumna;      // registered with isMentor: true
+  const mentee = users.student;
+  const other = users.guest1;
+  const notMentor = users.host;     // alumni without isMentor
+  const ask = (who, alumniId, body) => api('POST', `/api/alumni/${alumniId}/mentorship`, { token: who && who.token, body });
+  const good = { topic: 'CV_INTERVIEWS', message: 'I am preparing for backend interviews and would love your advice.' };
+
+  assert.equal((await ask(null, mentor.alumni.id, good)).status, 401);
+  assert.equal((await ask(mentee, mentor.alumni.id, { ...good, message: 'too short' })).status, 400);
+  assert.equal((await ask(mentee, mentor.alumni.id, { ...good, topic: 'NOPE' })).status, 400);
+  assert.equal((await ask(mentee, notMentor.alumni.id, good)).status, 409, 'not a mentor');
+  assert.equal((await ask(mentor, mentor.alumni.id, good)).status, 400, 'not yourself');
+
+  const req1 = await ask(mentee, mentor.alumni.id, good);
+  assert.equal(req1.status, 201, req1.text);
+  const id = req1.json.mentorship.id;
+  assert.equal(req1.json.mentorship.status, 'PENDING');
+  assert.equal((await ask(mentee, mentor.alumni.id, good)).status, 409, 'one open request per mentor');
+
+  // Mentor sees it, with a notification; no emails exposed.
+  const mine = await api('GET', '/api/me/mentorships', { token: mentor.token });
+  assert.equal(mine.json.pending >= 1, true);
+  const row = mine.json.asMentor.find((m) => m.id === id);
+  assert.equal(row.mentee.name, mentee.user.name);
+  assert.ok(!JSON.stringify(mine.json).includes(mentee.email), 'no emails');
+  const n = await api('GET', '/api/me/notifications', { token: mentor.token });
+  assert.ok(n.json.notifications.some((x) => x.type === 'mentorship_request' && x.data.mentorshipId === id));
+
+  // Only the mentor answers; the mentee cannot accept their own request.
+  assert.equal((await api('POST', `/api/mentorships/${id}/accept`, { token: mentee.token })).status, 403);
+  assert.equal((await api('POST', `/api/mentorships/${id}/accept`, { token: other.token })).status, 404);
+  const acc = await api('POST', `/api/mentorships/${id}/accept`, { token: mentor.token, body: { note: 'Happy to help! Send me your CV.' } });
+  assert.equal(acc.status, 200, acc.text);
+  assert.equal(acc.json.mentorship.status, 'ACCEPTED');
+  assert.ok(acc.json.mentorship.conversationId, 'conversation opened');
+  assert.equal((await api('POST', `/api/mentorships/${id}/decline`, { token: mentor.token })).status, 409, 'already answered');
+
+  // The conversation has the request and the note; the mentee is notified.
+  const convo = await api('GET', `/api/me/conversations/${acc.json.mentorship.conversationId}`, { token: mentee.token });
+  assert.equal(convo.status, 200, convo.text);
+  assert.match(JSON.stringify(convo.json), /Send me your CV/);
+  const n2 = await api('GET', '/api/me/notifications', { token: mentee.token });
+  assert.ok(n2.json.notifications.some((x) => x.type === 'mentorship_accepted' && x.link.startsWith('/messages?c=')));
+
+  // Either side can end it; then a new request is possible.
+  assert.equal((await api('POST', `/api/mentorships/${id}/end`, { token: mentee.token })).status, 200);
+  assert.equal((await api('POST', `/api/mentorships/${id}/end`, { token: mentee.token })).status, 409);
+  const n3 = await api('GET', '/api/me/notifications', { token: mentor.token });
+  assert.ok(n3.json.notifications.some((x) => x.type === 'mentorship_ended'));
+
+  // Decline and withdraw
+  const req2 = await ask(mentee, mentor.alumni.id, { ...good, topic: 'CAREER' });
+  assert.equal(req2.status, 201, 'can ask again after ending');
+  const dec = await api('POST', `/api/mentorships/${req2.json.mentorship.id}/decline`, { token: mentor.token, body: { note: 'Fully booked this month.' } });
+  assert.equal(dec.json.mentorship.status, 'DECLINED');
+  const req3 = await ask(other, mentor.alumni.id, good);
+  assert.equal((await api('POST', `/api/mentorships/${req3.json.mentorship.id}/withdraw`, { token: mentor.token })).status, 403);
+  const wd = await api('POST', `/api/mentorships/${req3.json.mentorship.id}/withdraw`, { token: other.token });
+  assert.equal(wd.json.mentorship.status, 'WITHDRAWN');
+  assert.equal((await api('POST', '/api/mentorships/abc/accept', { token: mentor.token })).status, 404);
+
+  // Exported with the rest of the member's data.
+  const exp = JSON.parse((await api('GET', '/api/me/export', { token: mentee.token })).text);
+  assert.ok(exp.mentorshipsAsMentee.length >= 2);
+});

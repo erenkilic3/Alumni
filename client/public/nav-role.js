@@ -238,6 +238,7 @@
     const links = [];
     if (dashboard) links.push('<a role="menuitem" href="' + dashboard.href + '">' + (role === 'ADMIN' ? 'Admin dashboard' : 'Dashboard') + '</a>');
     links.push('<a role="menuitem" href="/profile">My profile</a>');
+    links.push('<a role="menuitem" href="/mentorship">Mentorship</a>');
     if (role === 'ADMIN') links.push('<a role="menuitem" href="/admin/mail">Email</a>');
 
     area.innerHTML =
@@ -370,6 +371,10 @@
     if (n.type === 'event') return 'New event: ' + (d.title || '');
     if (n.type === 'event_changed') return 'Time or place changed: ' + (d.title || '');
     if (n.type === 'event_cancelled') return 'Event cancelled: ' + (d.title || '');
+    if (n.type === 'mentorship_request') return (d.name || 'Someone') + ' asked you for mentorship.';
+    if (n.type === 'mentorship_accepted') return (d.name || 'Your mentor') + ' accepted your mentorship request.';
+    if (n.type === 'mentorship_declined') return (d.name || 'The mentor') + ' declined your mentorship request.';
+    if (n.type === 'mentorship_ended') return (d.name || 'Someone') + ' ended your mentorship.';
     return 'You have a new notification.';
   }
 
@@ -379,7 +384,11 @@
     announcement: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
     event: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
     event_changed: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
-    event_cancelled: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M10 14l4 4M14 14l-4 4"/>'
+    event_cancelled: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M10 14l4 4M14 14l-4 4"/>',
+    mentorship_request: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    mentorship_accepted: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    mentorship_declined: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    mentorship_ended: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>'
   };
 
   function timeAgo(iso) {

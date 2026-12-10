@@ -11,6 +11,7 @@ const ApplicationModel = require('../models/application.model');
 const ContactModel = require('../models/contact.model');
 const Notifications = require('../models/notification.model');
 const Events = require('../models/event.model');
+const Mentorships = require('../models/mentorship.model');
 
 async function jobsOf(user, alumni) {
   const byUser = await JobPostingModel.findByUserId(user.id).catch(() => []);
@@ -63,6 +64,7 @@ async function exportData(userId) {
   const notifications = await Notifications.listForUser(user.id, 50).catch(() => []);
   const eventsOrganised = await Events.findByCreator(user.id).catch(() => []);
   const eventsGoing = await Events.rsvpsOf(user.id).catch(() => []);
+  const mentorships = await Mentorships.forUser(user.id).catch(() => ({ asMentor: [], asMentee: [] }));
   const { avatar, ...profile } = alumni || {};
 
   return {
@@ -75,6 +77,8 @@ async function exportData(userId) {
     conversations,
     eventsOrganised,
     eventsGoing,
+    mentorshipsAsMentor: mentorships.asMentor,
+    mentorshipsAsMentee: mentorships.asMentee,
     notifications
   };
 }
@@ -82,7 +86,7 @@ async function exportData(userId) {
 /**
  * Delete the account and everything that belongs to it: profile and photo, job
  * posts (with their applications), applications, conversations, notifications,
- * events they organised and their RSVPs.
+ * events they organised and their RSVPs, mentorships.
  * Announcements stay, as they are published content of the network.
  */
 async function deleteAccount(userId) {
@@ -105,6 +109,7 @@ async function deleteAccount(userId) {
   if (alumni) await AlumniModel.delete(alumni.id);
   await Notifications.deleteForUser(user.id).catch(() => null);
   summary.events = await Events.deleteForUser(user.id).catch(() => 0);
+  await Mentorships.deleteForUser(user.id).catch(() => 0);
   await UserModel.delete(user.id);
   if (UserModel.passwordHashes) UserModel.passwordHashes.delete(String(user.id));
   return { deleted: true, ...summary, profile: Boolean(alumni) };

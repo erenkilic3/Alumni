@@ -61,4 +61,31 @@ function eventCancelled(e, attendees, by) {
   return toAttendees(attendees, by, (a) => Notifications.create(a.userId, 'event_cancelled', eventData(e), '/events'));
 }
 
-module.exports = { applicationStatus, applicationReceived, announcement, event, eventChanged, eventCancelled };
+/** Someone asked an alumni mentor for mentorship. */
+function mentorshipRequested(m, mentee) {
+  if (!m) return null;
+  return safe(Notifications.create(m.mentorUserId, 'mentorship_request', {
+    mentorshipId: m.id, name: mentee ? mentee.name : '', topic: m.topic
+  }, '/mentorship'));
+}
+
+/** The mentor accepted or declined. */
+function mentorshipAnswered(m, mentor, outcome) {
+  if (!m) return null;
+  const link = outcome === 'accepted' && m.conversationId ? `/messages?c=${encodeURIComponent(m.conversationId)}` : '/mentorship';
+  return safe(Notifications.create(m.menteeUserId, outcome === 'accepted' ? 'mentorship_accepted' : 'mentorship_declined', {
+    mentorshipId: m.id, name: mentor ? mentor.name : ''
+  }, link));
+}
+
+/** One side ended an active mentorship: tell the other. */
+function mentorshipEnded(m, by) {
+  if (!m || !by) return null;
+  const other = String(by.id) === m.mentorUserId ? m.menteeUserId : m.mentorUserId;
+  return safe(Notifications.create(other, 'mentorship_ended', { mentorshipId: m.id, name: by.name }, '/mentorship'));
+}
+
+module.exports = {
+  applicationStatus, applicationReceived, announcement, event, eventChanged, eventCancelled,
+  mentorshipRequested, mentorshipAnswered, mentorshipEnded
+};
