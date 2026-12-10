@@ -445,7 +445,9 @@ const {
 } = require('./routes');
 const { JobPostingModel, ApplicationModel } = require('./models');
 
-// Non-admins see the server-rendered listings without write controls.
+// Non-admins browsing the management pages go to the public site; anything that
+// still renders for them (e.g. non-browser clients) has the write controls hidden.
+app.use(require('./middlewares/ssr-readonly').publicRedirect);
 app.use(require('./middlewares/ssr-readonly').ssrReadonly);
 
 // Mount Web UI User routes (/users, /users/:id, etc.)

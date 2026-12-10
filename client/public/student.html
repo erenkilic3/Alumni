@@ -236,8 +236,9 @@
 
         const anns = annData.announcements || [];
         document.getElementById('studentAnnList').innerHTML = anns.length
-          ? anns.slice(0, 4).map(n => `<div class="row"><div><strong>${esc(n.title)}</strong><div class="muted">${esc(n.author || 'Alumni Office')}</div></div><span class="soft-tag">${esc(titleCase(n.category || 'General'))}</span></div>`).join('')
+          ? anns.slice(0, 4).map(n => `<div class="row"><div><strong><a href="/news/${encodeURIComponent(n.id)}" style="color:inherit">${esc(n.title)}</a></strong><div class="muted">${esc(n.author || 'Alumni Office')}</div></div><span class="soft-tag">${esc(titleCase(n.category || 'General'))}</span></div>`).join('')
           : '<div class="empty-note">No announcements.</div>';
+        if (anns.length) document.getElementById('studentAnnList').insertAdjacentHTML('beforeend', '<a class="muted" href="/news" style="display:inline-block;margin-top:10px;font-size:14px">See all announcements →</a>');
       }
 
       window.__withdrawApp = async (appId) => {

@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <title>Announcements — AlumniSphere</title>
+  <meta name="description" content="News, events and career notices for AlumniSphere graduates and students.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    .news-page { flex: 1 0 auto; padding: 40px 0 80px; }
+    .news-head h1 { margin: 0; font-size: clamp(28px, 3.4vw, 38px); letter-spacing: -0.02em; }
+    .news-head p { margin: 8px 0 0; color: var(--muted); font-size: 16px; max-width: 620px; }
+
+    .news-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin: 28px 0 20px; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip {
+      border: 1px solid var(--line); background: var(--surface, #fff); color: var(--ink);
+      border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 14px; cursor: pointer;
+    }
+    .chip:hover { border-color: var(--ink); }
+    .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg, #fff); border-color: var(--ink); }
+    .news-search { position: relative; flex: 0 1 280px; }
+    .news-search input {
+      width: 100%; height: 38px; padding: 0 12px 0 36px; border: 1px solid var(--line); border-radius: 8px;
+      background: var(--surface, #fff); color: var(--ink); font: inherit; font-size: 14px;
+    }
+    .news-search svg { position: absolute; left: 11px; top: 11px; color: var(--muted); }
+
+    .news-list { display: grid; gap: 14px; }
+    .news-item {
+      display: block; padding: 20px 22px; border: 1px solid var(--line); border-radius: 12px;
+      background: var(--surface, #fff); color: inherit; text-decoration: none; transition: border-color .15s, box-shadow .15s;
+    }
+    .news-item:hover { border-color: var(--ink); box-shadow: 0 4px 16px rgba(0,0,0,.05); }
+    .news-item.pinned { border-left: 3px solid var(--accent, var(--ink)); }
+    .news-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13px; color: var(--muted); }
+    .news-item h2 { margin: 8px 0 6px; font-size: 18px; line-height: 1.35; letter-spacing: -0.01em; }
+    .news-excerpt { margin: 0; color: var(--ink-soft, var(--muted)); font-size: 15px; line-height: 1.6;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+    .tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--surface-tint, #f1f3f2); color: var(--ink); }
+    .tag-event { background: #e8f0fe; color: #1a4fb8; }
+    .tag-career { background: #e7f6ec; color: #17693a; }
+    .tag-academic { background: #f3ecfb; color: #6a35a8; }
+    .tag-urgent { background: #fdeaea; color: #b42318; }
+    .tag-high { background: #fff4e0; color: #9a5b00; }
+    .tag-pin { background: transparent; padding: 0; color: var(--muted); font-weight: 500; }
+    [data-theme="dark"] .tag-event { background: #1d2b45; color: #9fc0ff; }
+    [data-theme="dark"] .tag-career { background: #17321f; color: #8fdcaa; }
+    [data-theme="dark"] .tag-academic { background: #2c2140; color: #cfb2f2; }
+    [data-theme="dark"] .tag-urgent { background: #3d1f1f; color: #ffaba3; }
+    [data-theme="dark"] .tag-high { background: #3a2c14; color: #ffd08a; }
+
+    .back-link { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; text-decoration: none; margin-bottom: 20px; }
+    .back-link:hover { color: var(--ink); }
+    .article { max-width: 720px; }
+    .article h1 { margin: 12px 0 10px; font-size: clamp(26px, 3.2vw, 36px); line-height: 1.2; letter-spacing: -0.02em; }
+    .article-body { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); font-size: 16px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .article-actions { display: flex; gap: 10px; margin-top: 28px; }
+    .more { margin-top: 48px; max-width: 720px; }
+    .more h2 { font-size: 16px; margin: 0 0 12px; }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="news-page">
+    <div class="container" id="newsRoot" aria-live="polite"></div>
+  </main>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const LOCALE = document.documentElement.lang || 'en';
+      const root = document.getElementById('newsRoot');
+      const id = decodeURIComponent(location.pathname.split('/').filter(Boolean)[1] || '');
+
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const CATEGORIES = [['ALL', 'All'], ['EVENT', 'Event'], ['CAREER', 'Career'], ['ACADEMIC', 'Academic'], ['GENERAL', 'General']];
+      const catLabel = (c) => (CATEGORIES.find(([k]) => k === String(c || 'GENERAL').toUpperCase()) || [, 'General'])[1];
+      const dateText = (iso) => iso ? new Date(iso).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+      const pinIcon = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76V6h6v4.76l2 3.24H7z"/></svg>';
+      const searchIcon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>';
+
+      const isPublished = (a) => !a.status || String(a.status).toUpperCase() === 'ACTIVE';
+      const sortNews = (list) => list.slice().sort((a, b) =>
+        (Number(!!b.isPinned) - Number(!!a.isPinned)) || (new Date(b.createdAt || 0) - new Date(a.createdAt || 0)));
+
+      function tags(a) {
+        const cat = String(a.category || 'GENERAL').toUpperCase();
+        const prio = String(a.priority || 'NORMAL').toUpperCase();
+        return [
+          a.isPinned ? `<span class="tag tag-pin">${pinIcon}<span>Pinned</span></span>` : '',
+          `<span class="tag tag-${esc(cat.toLowerCase())}">${esc(catLabel(cat))}</span>`,
+          prio === 'URGENT' ? '<span class="tag tag-urgent">Urgent</span>' : prio === 'HIGH' ? '<span class="tag tag-high">Important</span>' : ''
+        ].join('');
+      }
+
+      const itemHtml = (a) => `
+        <a class="news-item${a.isPinned ? ' pinned' : ''}" href="/news/${encodeURIComponent(a.id)}">
+          <div class="news-meta">${tags(a)}<time datetime="${esc(a.createdAt)}">${esc(dateText(a.createdAt))}</time></div>
+          <h2>${esc(a.title)}</h2>
+          <p class="news-excerpt user-content">${esc(a.content)}</p>
+        </a>`;
+
+      const skeleton = () => Array.from({ length: 3 }, () => `
+        <div class="news-item" aria-hidden="true">
+          <div class="skeleton" style="height:14px;width:160px"></div>
+          <div class="skeleton" style="height:20px;width:60%;margin-top:12px"></div>
+          <div class="skeleton" style="height:14px;width:90%;margin-top:10px"></div>
+        </div>`).join('');
+
+      async function load() {
+        const res = await fetch(API_BASE + '/api/announcements', { headers: { Accept: 'application/json' } });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        return sortNews((data.announcements || []).filter(isPublished));
+      }
+
+      // ---------------------------------------------------------------- list
+      function renderList() {
+        const params = new URLSearchParams(location.search);
+        let cat = (params.get('category') || 'ALL').toUpperCase();
+        if (!CATEGORIES.some(([k]) => k === cat)) cat = 'ALL';
+        let q = params.get('q') || '';
+        let all = null;
+
+        root.innerHTML = `
+          <div class="news-head">
+            <h1>Announcements</h1>
+            <p>Events, career opportunities and notices for graduates and students.</p>
+          </div>
+          <div class="news-toolbar">
+            <div class="chip-row" role="group" aria-label="Filter by category">
+              ${CATEGORIES.map(([k, label]) => `<button type="button" class="chip" data-cat="${k}" aria-pressed="${k === cat}">${label}</button>`).join('')}
+            </div>
+            <label class="news-search">${searchIcon}<span class="visually-hidden">Search announcements</span>
+              <input type="search" id="newsSearch" placeholder="Search announcements" value="${esc(q)}" autocomplete="off">
+            </label>
+          </div>
+          <p class="results-count muted" id="newsCount" style="font-size:14px;margin:0 0 12px"></p>
+          <div class="news-list" id="newsList">${skeleton()}</div>`;
+
+        const list = document.getElementById('newsList');
+        const count = document.getElementById('newsCount');
+
+        function sync() {
+          const p = new URLSearchParams();
+          if (cat !== 'ALL') p.set('category', cat.toLowerCase());
+          if (q) p.set('q', q);
+          const s = p.toString();
+          history.replaceState(null, '', location.pathname + (s ? '?' + s : ''));
+        }
+
+        function draw() {
+          if (!all) return;
+          const needle = q.trim().toLowerCase();
+          const shown = all.filter((a) =>
+            (cat === 'ALL' || String(a.category || 'GENERAL').toUpperCase() === cat) &&
+            (!needle || [a.title, a.content, a.author].some((v) => String(v || '').toLowerCase().includes(needle))));
+          count.textContent = all.length ? (shown.length === 1 ? '1 announcement' : shown.length + ' announcements') : '';
+          if (!all.length) {
+            list.innerHTML = `<div class="empty-state" role="status"><h3>No announcements yet</h3><p>News about events and opportunities will appear here.</p></div>`;
+          } else if (!shown.length) {
+            list.innerHTML = `<div class="empty-state" role="status"><h3>Nothing matches</h3><p>Try a different search or category.</p><button type="button" class="btn btn-ghost btn-sm empty-cta" id="newsReset">Clear filters</button></div>`;
+            document.getElementById('newsReset').addEventListener('click', () => {
+              cat = 'ALL'; q = ''; document.getElementById('newsSearch').value = '';
+              root.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.cat === 'ALL')));
+              sync(); draw();
+            });
+          } else {
+            list.innerHTML = shown.map(itemHtml).join('');
+          }
+        }
+
+        root.querySelectorAll('.chip').forEach((chip) => chip.addEventListener('click', () => {
+          cat = chip.dataset.cat;
+          root.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c === chip)));
+          sync(); draw();
+        }));
+        document.getElementById('newsSearch').addEventListener('input', (e) => { q = e.target.value; sync(); draw(); });
+
+        load().then((items) => { all = items; draw(); }).catch(() => {
+          list.innerHTML = `<div class="empty-state" role="status"><h3>Something went wrong</h3><p>Please refresh the page in a moment.</p></div>`;
+        });
+      }
+
+      // ---------------------------------------------------------------- detail
+      function renderDetail() {
+        root.innerHTML = `
+          <a class="back-link" href="/news">&larr; All announcements</a>
+          <div class="article" aria-hidden="true">
+            <div class="skeleton" style="height:14px;width:180px"></div>
+            <div class="skeleton" style="height:34px;width:80%;margin-top:16px"></div>
+            <div class="skeleton" style="height:14px;width:100%;margin-top:32px"></div>
+            <div class="skeleton" style="height:14px;width:92%;margin-top:10px"></div>
+          </div>`;
+
+        load().then((items) => {
+          const a = items.find((x) => String(x.id) === id);
+          if (!a) {
+            document.title = 'Announcement not found — AlumniSphere';
+            root.innerHTML = `
+              <a class="back-link" href="/news">&larr; All announcements</a>
+              <div class="empty-state" role="status">
+                <h3>This announcement isn't available</h3>
+                <p>It may have been removed, or the link is incomplete.</p>
+                <a class="btn btn-primary btn-sm empty-cta" href="/news">See all announcements</a>
+              </div>`;
+            return;
+          }
+          document.title = `${a.title} — AlumniSphere`;
+          const others = items.filter((x) => x !== a).slice(0, 3);
+          root.innerHTML = `
+            <a class="back-link" href="/news">&larr; All announcements</a>
+            <article class="article">
+              <div class="news-meta">${tags(a)}</div>
+              <h1>${esc(a.title)}</h1>
+              <div class="news-meta">
+                ${a.author ? `<span class="user-content">${esc(a.author)}</span><span aria-hidden="true">·</span>` : ''}
+                <time datetime="${esc(a.createdAt)}">${esc(dateText(a.createdAt))}</time>
+              </div>
+              <div class="article-body user-content">${esc(a.content)}</div>
+              <div class="article-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="copyLink">Copy link</button>
+              </div>
+            </article>
+            ${others.length ? `<section class="more"><h2>More announcements</h2><div class="news-list">${others.map(itemHtml).join('')}</div></section>` : ''}`;
+
+          document.getElementById('copyLink').addEventListener('click', (e) => {
+            const btn = e.currentTarget;
+            const done = () => { btn.textContent = 'Link copied'; setTimeout(() => { btn.textContent = 'Copy link'; }, 1800); };
+            if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(done, done); else done();
+          });
+        }).catch(() => {
+          root.innerHTML = `
+            <a class="back-link" href="/news">&larr; All announcements</a>
+            <div class="empty-state" role="status"><h3>Something went wrong</h3><p>Please refresh the page in a moment.</p></div>`;
+        });
+      }
+
+      if (id) renderDetail(); else renderList();
+    })();
+  </script>
+</body>
+</html>

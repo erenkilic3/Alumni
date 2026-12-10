@@ -26,4 +26,29 @@ function ssrReadonly(req, res, next) {
   next();
 }
 
-module.exports = { ssrReadonly };
+// Where the public site lives: same origin in production, the dev client otherwise.
+const siteOrigin = () => (process.env.NODE_ENV === 'production' ? '' : (process.env.CLIENT_URL || 'http://localhost:3000').replace(/\/$/, ''));
+
+const RESERVED = new Set(['new', 'create']);
+
+/**
+ * The server-rendered /announcements and /alumni pages are the admin's management
+ * screens. Everyone else browsing them is sent to the matching page of the public
+ * site, which has the same content in the site's design.
+ */
+function publicRedirect(req, res, next) {
+  if (req.method !== 'GET' || isAdmin(req)) return next();
+  const accept = String(req.headers.accept || '');
+  if (accept.includes('application/json') || !req.accepts('html')) return next();
+
+  const m = /^\/(alumni|announcements)(?:\/([^/]+))?\/?$/.exec(req.path);
+  if (!m || (m[2] && RESERVED.has(m[2]))) return next();
+
+  const [, section, id] = m;
+  const target = section === 'announcements'
+    ? (id ? `/news/${encodeURIComponent(id)}` : '/news')
+    : (id ? `/people/${encodeURIComponent(id)}` : '/');
+  return res.redirect(302, siteOrigin() + target);
+}
+
+module.exports = { ssrReadonly, publicRedirect };

@@ -68,6 +68,7 @@
     ];
     if (role !== 'GUEST') items.push({ label: 'Applications', href: '/#applications', tab: 'applications' });
     items.push({ label: 'Alumni map', href: '/integrations' });
+    items.push({ label: 'News', href: '/news' });
     if (role !== 'GUEST') items.push({ label: 'Messages', href: '/messages', badge: 'unread' });
     if (DASHBOARD_BY_ROLE[role]) items.push(DASHBOARD_BY_ROLE[role]);
     return items;
@@ -282,7 +283,7 @@
       '<div class="container site-footer">' +
         '<div class="site-footer-brand"><strong>AlumniSphere</strong><span>The alumni network for our graduates and students.</span></div>' +
         '<nav class="site-footer-links" aria-label="Footer">' +
-          '<a href="/">Directory</a><a href="/#jobs">Jobs</a><a href="/integrations">Alumni map</a>' +
+          '<a href="/">Directory</a><a href="/#jobs">Jobs</a><a href="/integrations">Alumni map</a><a href="/news">Announcements</a>' +
         '</nav>' +
         '<div class="site-footer-copy">&copy; ' + new Date().getFullYear() + ' AlumniSphere</div>' +
       '</div>';

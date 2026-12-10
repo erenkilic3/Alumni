@@ -13,6 +13,9 @@
 const db = require('../db');
 const mintlifyStyles = require('./mintlify.styles');
 
+// Link back to the public site: same origin in production, the dev client otherwise.
+const siteHref = () => (process.env.NODE_ENV === 'production' ? '/' : (process.env.CLIENT_URL || 'http://localhost:3000'));
+
 class AlumniView {
   /** Real photo when the profile has one, otherwise the person's initials. */
   static avatarHtml(item, attrs) {
@@ -426,7 +429,7 @@ class AlumniView {
         <a href="/api/swagger" class="nav-link" target="_blank">
           API Docs
         </a>
-        <a href="http://localhost:3000" class="nav-link" target="_blank">
+        <a href="${siteHref()}" class="nav-link">
           Directory
         </a>
       </div>

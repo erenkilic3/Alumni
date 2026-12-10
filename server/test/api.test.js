@@ -203,10 +203,26 @@ test('admin-only pages and writes are refused to others', async () => {
   assert.equal(guestDelete.status, 401);
 });
 
-test('public listings hide write controls from non-admins', async () => {
-  const res = await api('GET', '/announcements');
-  assert.equal(res.status, 200);
-  assert.match(res.text, /id="ssr-readonly"/);
+test('non-admins browsing management pages are sent to the public site', async () => {
+  const html = { Accept: 'text/html' };
+  const cases = [
+    ['/announcements', /\/news$/],
+    ['/announcements/1', /\/news\/1$/],
+    ['/alumni', /\/$/],
+    [`/alumni/${users.alumna.alumni.id}`, new RegExp(`/people/${users.alumna.alumni.id}$`)]
+  ];
+  for (const [url, target] of cases) {
+    const res = await api('GET', url, { token: users.student.token, headers: html });
+    assert.equal(res.status, 302, url);
+    assert.match(res.headers.get('location'), target, url);
+  }
+
+  // Clients asking for JSON are not redirected, and see no write controls.
+  const json = await api('GET', '/announcements/1', { headers: { Accept: 'application/json' } });
+  assert.notEqual(json.status, 302);
+  const plain = await api('GET', '/announcements', { headers: { Accept: 'text/plain' } });
+  assert.equal(plain.status, 200);
+  assert.match(plain.text, /id="ssr-readonly"/);
 });
 
 test('users cannot edit someone else\'s account or promote themselves', async () => {
