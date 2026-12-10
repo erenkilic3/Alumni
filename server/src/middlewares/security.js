@@ -45,6 +45,7 @@ const corsMiddleware = cors({
   },
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'x-auth-token'],
+  exposedHeaders: ['Content-Disposition'],
   maxAge: 600
 });
 

@@ -1,0 +1,106 @@
+/**
+ * Personal data: export everything we hold about a member, or delete the account.
+ *
+ * Works through the models (PostgreSQL or the in-memory store) instead of relying
+ * on foreign keys, which older databases may not have.
+ */
+const UserModel = require('../models/user.model');
+const AlumniModel = require('../models/alumni.model');
+const JobPostingModel = require('../models/job-posting.model');
+const ApplicationModel = require('../models/application.model');
+const ContactModel = require('../models/contact.model');
+const Notifications = require('../models/notification.model');
+
+async function jobsOf(user, alumni) {
+  const byUser = await JobPostingModel.findByUserId(user.id).catch(() => []);
+  const byProfile = alumni ? await JobPostingModel.findByAlumniId(alumni.id).catch(() => []) : [];
+  const seen = new Map();
+  [...(byUser || []), ...(byProfile || [])].forEach((j) => seen.set(String(j.id), j));
+  return [...seen.values()];
+}
+
+async function conversationsOf(user) {
+  return (await ContactModel.findThreadsForUser(user.id).catch(() => [])) || [];
+}
+
+/** Everything we store about this member, as plain JSON. */
+async function exportData(userId) {
+  const user = await UserModel.findById(userId);
+  if (!user) return null;
+  const alumni = await AlumniModel.findByUserId(user.id).catch(() => null);
+  const jobs = await jobsOf(user, alumni);
+  const applications = (await ApplicationModel.findByUserId(user.id).catch(() => [])) || [];
+
+  const jobsPosted = [];
+  for (const job of jobs) {
+    const received = (await ApplicationModel.findByJobId(job.id).catch(() => [])) || [];
+    // Applicants' own details belong to them, so only the count is included.
+    jobsPosted.push({ ...job, applicationsReceived: received.length });
+  }
+
+  const myApplications = [];
+  for (const a of applications) {
+    const job = await JobPostingModel.findById(a.jobId).catch(() => null);
+    myApplications.push({ ...a, job: job ? { id: job.id, title: job.title, company: job.company } : null });
+  }
+
+  const conversations = [];
+  for (const c of await conversationsOf(user)) {
+    const replies = (await ContactModel.findReplies(c.id).catch(() => [])) || [];
+    const mine = (fromId) => String(fromId) === String(user.id);
+    conversations.push({
+      id: c.id,
+      with: mine(c.fromUserId) ? (c.alumniName || 'Alumni') : (c.fromName || c.senderName || 'Member'),
+      startedAt: c.createdAt,
+      messages: [
+        { from: mine(c.fromUserId) ? 'you' : 'them', body: c.message, at: c.createdAt },
+        ...replies.map((r) => ({ from: mine(r.fromUserId) ? 'you' : 'them', body: r.body, at: r.createdAt }))
+      ]
+    });
+  }
+
+  const notifications = await Notifications.listForUser(user.id, 50).catch(() => []);
+  const { avatar, ...profile } = alumni || {};
+
+  return {
+    exportedAt: new Date().toISOString(),
+    about: 'Personal data held by AlumniSphere for this account.',
+    account: user,
+    alumniProfile: alumni ? { ...profile, hasPhoto: Boolean(avatar) } : null,
+    jobsPosted,
+    applications: myApplications,
+    conversations,
+    notifications
+  };
+}
+
+/**
+ * Delete the account and everything that belongs to it: profile and photo, job
+ * posts (with their applications), applications, conversations, notifications.
+ * Announcements stay, as they are published content of the network.
+ */
+async function deleteAccount(userId) {
+  const user = await UserModel.findById(userId);
+  if (!user) return { deleted: false };
+  const alumni = await AlumniModel.findByUserId(user.id).catch(() => null);
+  const summary = { jobs: 0, applications: 0, conversations: 0 };
+
+  for (const job of await jobsOf(user, alumni)) {
+    const received = (await ApplicationModel.findByJobId(job.id).catch(() => [])) || [];
+    for (const a of received) await ApplicationModel.delete(a.id).catch(() => null);
+    if (await JobPostingModel.delete(job.id).catch(() => null)) summary.jobs++;
+  }
+  for (const a of (await ApplicationModel.findByUserId(user.id).catch(() => [])) || []) {
+    if (await ApplicationModel.delete(a.id).catch(() => null)) summary.applications++;
+  }
+  for (const c of await conversationsOf(user)) {
+    if (await ContactModel.delete(c.id).catch(() => null)) summary.conversations++;
+  }
+  if (alumni) await AlumniModel.delete(alumni.id);
+  await Notifications.deleteForUser(user.id).catch(() => null);
+  await UserModel.delete(user.id);
+  if (UserModel.passwordHashes) UserModel.passwordHashes.delete(String(user.id));
+  return { deleted: true, ...summary, profile: Boolean(alumni) };
+}
+
+module.exports = { exportData, deleteAccount };

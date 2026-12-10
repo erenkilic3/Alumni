@@ -490,3 +490,54 @@ test('notifications: posters hear about applications, applicants about status ch
   const all = await api('POST', '/api/me/notifications/read', { token: seeker.token, body: {} });
   assert.equal(all.json.unread, 0);
 });
+
+// ---------------------------------------------------------------- personal data
+
+test('members can download their data and delete their account', async () => {
+  const leaver = await register('leaver', 'ALUMNI', { graduationYear: 2014, company: 'Initech', isMentor: true });
+  const friend = await register('friend', 'STUDENT');
+
+  const job = await api('POST', '/api/jobs', {
+    token: leaver.token,
+    body: { title: 'QA Intern', company: 'Initech', location: 'Remote', type: 'Internship', description: 'Test our product with us this summer.' }
+  });
+  const jobId = (job.json.data || job.json.job || job.json).id;
+  await api('POST', '/api/applications', { token: friend.token, body: { jobId, coverLetter: 'I am careful and curious, a good fit for QA.' } });
+  const msg = await api('POST', `/api/alumni/${leaver.alumni.id}/contact`, { token: friend.token, body: { message: 'Hello! Could I ask about your career path?' } });
+  assert.ok(msg.status < 300, msg.text);
+
+  // Export
+  assert.equal((await api('GET', '/api/me/export')).status, 401);
+  const exp = await api('GET', '/api/me/export', { token: leaver.token });
+  assert.equal(exp.status, 200);
+  assert.match(exp.headers.get('content-disposition'), /attachment; filename="alumnisphere-my-data-/);
+  const data = JSON.parse(exp.text);
+  assert.equal(data.account.email, leaver.email);
+  assert.equal(data.alumniProfile.id, leaver.alumni.id);
+  assert.equal(data.jobsPosted.length, 1);
+  assert.equal(data.jobsPosted[0].applicationsReceived, 1);
+  assert.equal(data.conversations.length, 1);
+  assert.equal(data.conversations[0].messages[0].from, 'them');
+  assert.ok(!/applicantEmail/.test(JSON.stringify(data.jobsPosted)), 'applicants\' details are not exported to the poster');
+
+  // Delete: needs the right password
+  assert.equal((await api('DELETE', '/api/me', { token: leaver.token, body: { password: 'wrong-password' } })).status, 403);
+  assert.equal((await api('DELETE', '/api/me', { token: leaver.token, body: {} })).status, 403);
+  const del = await api('DELETE', '/api/me', { token: leaver.token, body: { password: 'password123' } });
+  assert.equal(del.status, 200, del.text);
+  assert.equal(del.json.jobs, 1);
+  assert.equal(del.json.conversations, 1);
+
+  // Gone everywhere
+  assert.equal((await api('GET', '/api/me', { token: leaver.token })).status, 401);
+  assert.equal((await api('POST', '/api/login', { body: { email: leaver.email, password: 'password123' } })).status, 401);
+  assert.equal((await api('GET', `/api/alumni/${leaver.alumni.id}`)).status, 404);
+  assert.equal((await api('GET', `/api/jobs/${jobId}`)).status, 404);
+  const friendApps = await api('GET', '/api/applications', { token: friend.token });
+  assert.equal(friendApps.json.applications.filter((a) => a.jobId === jobId).length, 0);
+  const friendConvos = await api('GET', '/api/me/conversations', { token: friend.token });
+  assert.equal((friendConvos.json.conversations || []).length, 0);
+  // The same email can register again.
+  const again = await api('POST', '/api/register', { body: { name: 'Leaver Again', email: leaver.email, password: 'password123', role: 'STUDENT' } });
+  assert.equal(again.status, 201, again.text);
+});

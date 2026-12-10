@@ -105,6 +105,18 @@
     .role-badge { padding: 2px 8px; border: 1px solid var(--green); font: 600 11px/1.3 var(--font-mono); color: var(--green); }
     .guest-box { padding: 40px; background: var(--surface); border: 1px solid var(--line); margin: 48px 0; max-width: 640px; }
     @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } .container, .nav-container { width: calc(100% - 36px); } .primary-nav { display: none; } }
+    .data-panel { margin: -32px 0 72px; }
+    .data-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 0; border-top: 1px solid var(--line); }
+    .data-row p { margin: 4px 0 0; color: var(--ink-soft); font-size: 14px; line-height: 1.55; max-width: 640px; }
+    .data-row.danger strong { color: var(--danger); }
+    .btn-danger-outline { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+    .btn-danger-outline:hover { background: var(--danger); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; border: 1px solid var(--danger); }
+    .btn-danger:disabled { opacity: .6; }
+    .delete-form { margin-top: 4px; padding: 16px; border: 1px solid var(--danger); border-radius: 10px; display: grid; gap: 8px; max-width: 480px; }
+    .delete-form .hint { margin: 0; font-size: 13px; color: var(--muted); }
+    .delete-actions { display: flex; gap: 10px; justify-content: flex-end; }
+    @media (max-width: 640px) { .data-row { flex-direction: column; align-items: flex-start; } }
   </style>
   <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="/site-chrome.css">
@@ -186,6 +198,35 @@
         <div id="rolePortalCta" style="margin-top:22px;display:flex;flex-wrap:wrap;gap:10px;"></div>
       </aside>
     </div>
+
+    <section id="dataPanel" class="panel data-panel" style="display:none;">
+      <h2>Your data</h2>
+      <p class="sub">Under KVKK you can get a copy of your data or delete your account at any time.</p>
+      <div class="data-row">
+        <div>
+          <strong>Download my data</strong>
+          <p>Your account, profile, job posts, applications, messages and notifications as a JSON file.</p>
+        </div>
+        <button type="button" id="exportBtn" class="btn btn-outline">Download</button>
+      </div>
+      <div class="data-row danger">
+        <div>
+          <strong>Delete account</strong>
+          <p>Permanently removes your account, directory profile and photo, job posts and their applications, your applications, conversations and notifications. This cannot be undone.</p>
+        </div>
+        <button type="button" id="deleteOpenBtn" class="btn btn-danger-outline">Delete account</button>
+      </div>
+      <form id="deleteForm" class="delete-form" hidden novalidate>
+        <label for="deleteSecret">Enter your password to confirm</label>
+        <input id="deleteSecret" type="password" autocomplete="current-password" required>
+        <p class="hint">Signed up with Google? Type your email address instead.</p>
+        <div id="deleteMsg" class="alert" role="alert"></div>
+        <div class="delete-actions">
+          <button type="button" id="deleteCancelBtn" class="btn btn-outline">Cancel</button>
+          <button type="submit" id="deleteBtn" class="btn btn-danger">Delete my account</button>
+        </div>
+      </form>
+    </section>
   </main>
 
   <script src="/nav-role.js"></script>
@@ -209,6 +250,7 @@
       }
 
       document.getElementById('profileWorkspace').style.display = 'grid';
+      document.getElementById('dataPanel').style.display = 'block';
       document.getElementById('profileLogoutBtn').style.display = 'inline-flex';
       document.getElementById('profileHeading').textContent = user.name;
       document.getElementById('pfName').value = user.name || '';
@@ -225,6 +267,66 @@
       } else {
         cta.innerHTML = '<a href="/student" class="btn btn-primary">Go to dashboard</a>';
       }
+
+      // ---- Personal data: export and account deletion
+      const authHeaders = (extra) => Object.assign({}, extra || {}, token ? { Authorization: 'Bearer ' + token } : {});
+      document.getElementById('exportBtn').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        try {
+          const res = await fetch(API_BASE + '/api/me/export', { headers: authHeaders() });
+          if (!res.ok) throw new Error('Could not prepare your data.');
+          const blob = await res.blob();
+          const match = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = match ? match[1] : 'alumnisphere-my-data.json';
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        } catch (err) {
+          alertEl.className = 'alert visible error';
+          alertEl.textContent = err.message;
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      const deleteForm = document.getElementById('deleteForm');
+      const deleteMsg = document.getElementById('deleteMsg');
+      document.getElementById('deleteOpenBtn').addEventListener('click', () => {
+        deleteForm.hidden = false;
+        document.getElementById('deleteSecret').focus();
+      });
+      document.getElementById('deleteCancelBtn').addEventListener('click', () => {
+        deleteForm.hidden = true;
+        deleteForm.reset();
+        deleteMsg.className = 'alert';
+      });
+      deleteForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const secret = document.getElementById('deleteSecret').value;
+        if (!secret) { deleteMsg.className = 'alert visible error'; deleteMsg.textContent = 'Enter your password to confirm'; return; }
+        if (!confirm('Delete your account permanently? This cannot be undone.')) return;
+        const btn = document.getElementById('deleteBtn');
+        btn.disabled = true;
+        try {
+          const res = await fetch(API_BASE + '/api/me', {
+            method: 'DELETE',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ password: secret, confirm: secret })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.success) throw new Error(data.error || 'Could not delete your account.');
+          localStorage.removeItem('alumni_auth_token');
+          localStorage.removeItem('alumni_auth_user');
+          sessionStorage.setItem('alumni_account_deleted', '1');
+          window.location.replace('/');
+        } catch (err) {
+          deleteMsg.className = 'alert visible error';
+          deleteMsg.textContent = err.message;
+          btn.disabled = false;
+        }
+      });
 
       async function loadSummary() {
         const headers = token ? { Authorization: 'Bearer ' + token } : {};

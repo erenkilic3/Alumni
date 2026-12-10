@@ -447,6 +447,19 @@
     setNotifCount(notifCount);
   }
 
+  function showDeletedNotice() {
+    let flag = null;
+    try { flag = global.sessionStorage.getItem('alumni_account_deleted'); global.sessionStorage.removeItem('alumni_account_deleted'); } catch (e) { /* ignore */ }
+    const header = document.querySelector('header.navbar');
+    if (!flag || !header) return;
+    const bar = document.createElement('div');
+    bar.className = 'verify-banner';
+    bar.setAttribute('role', 'status');
+    bar.innerHTML = '<div class="container verify-banner-inner"><span class="verify-text"><strong>Your account has been deleted.</strong> <span>Thank you for being part of AlumniSphere.</span></span></div>';
+    header.insertAdjacentElement('afterend', bar);
+    setTimeout(function () { bar.remove(); }, 8000);
+  }
+
   /* Email confirmation banner ------------------------------------------- */
   const SESSION_CHECK_KEY = 'alumni_me_checked';
   const BANNER_DISMISS_KEY = 'alumni_verify_dismissed';
@@ -539,6 +552,7 @@
     renderBell(role);
     renderFooter();
     renderVerifyBanner(user, role);
+    showDeletedNotice();
     refreshCurrentUser(role);
     const brand = document.querySelector('.navbar .brand');
     if (brand) brand.setAttribute('href', '/');
