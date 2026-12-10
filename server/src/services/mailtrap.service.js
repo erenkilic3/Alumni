@@ -263,7 +263,7 @@ class MailtrapService {
    */
   async sendWelcomeEmail(user) {
     if (!user || !user.email) return null;
-    const clientUrl = (process.env.CLIENT_URL || 'http://localhost:3000').replace(/\/$/, '');
+    const clientUrl = require('../utils/site-url').siteUrl();
     const safeName = this.escapeHtml(user.name || 'Member');
     const safeRole = this.escapeHtml(user.role || 'STUDENT');
     const safeDept = this.escapeHtml(user.department || 'University');
@@ -451,7 +451,7 @@ class MailtrapService {
    */
   async sendPasswordChangedEmail(user) {
     if (!user || !user.email) return null;
-    const clientUrl = (process.env.CLIENT_URL || 'http://localhost:3000').replace(/\/$/, '');
+    const clientUrl = require('../utils/site-url').siteUrl();
     const safeName = this.escapeHtml(user.name || 'Member');
     const loginUrl = `${clientUrl}/login`;
 

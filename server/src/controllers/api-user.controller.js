@@ -441,7 +441,7 @@ class ApiUserController {
         expiresAt
       });
 
-      const clientUrl = (process.env.CLIENT_URL || 'http://localhost:3000').replace(/\/$/, '');
+      const clientUrl = require('../utils/site-url').siteUrl(req);
       const resetUrl = `${clientUrl}/reset-password?token=${encodeURIComponent(token)}`;
 
       const emailDelivery = await MailtrapService.sendPasswordResetEmail(user, {

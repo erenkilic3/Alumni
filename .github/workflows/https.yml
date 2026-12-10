@@ -1,0 +1,221 @@
+# Turns on HTTPS for the site with a free Let's Encrypt certificate.
+# Run from GitHub: Actions → HTTPS → Run workflow. Safe to run again (renews / repairs).
+#
+# Without a domain it uses sslip.io, which maps <ip-with-dashes>.sslip.io to the IP,
+# e.g. https://143-198-77-124.sslip.io. With a domain, enter it as the hostname
+# (its DNS A record must already point at the Droplet).
+#
+# The existing nginx site is not edited. This adds:
+#   - a port-80 server only for this hostname (certificate check + redirect to HTTPS)
+#   - a port-443 server for this hostname that forwards to the existing site
+# so http://<ip> keeps working exactly as before. Any failure rolls the changes back.
+
+name: HTTPS
+
+on:
+  workflow_dispatch:
+    inputs:
+      hostname:
+        description: Hostname (leave empty for <ip>.sslip.io)
+        required: false
+        default: ''
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  https:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      host: ${{ steps.host.outputs.host }}
+    steps:
+      - name: Work out the hostname
+        id: host
+        env:
+          INPUT_HOST: ${{ inputs.hostname }}
+          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
+        run: |
+          host="$(echo "$INPUT_HOST" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
+          if [ -z "$host" ]; then
+            if ! echo "$DROPLET_HOST" | grep -Eq '^[0-9]+(\.[0-9]+){3}$'; then
+              echo "::error::DROPLET_HOST is not an IPv4 address; enter a hostname instead."; exit 1
+            fi
+            host="$(echo "$DROPLET_HOST" | tr . -).sslip.io"
+          fi
+          if ! echo "$host" | grep -Eq '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$'; then
+            echo "::error::Invalid hostname: $host"; exit 1
+          fi
+          echo "host=$host" >> "$GITHUB_OUTPUT"
+          echo "Hostname: $host"
+
+      - name: Issue certificate and configure nginx on the Droplet
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          HOST: ${{ steps.host.outputs.host }}
+          IP: ${{ secrets.DROPLET_HOST }}
+          APP_DIR: ${{ secrets.DROPLET_APP_DIR }}
+        with:
+          host: ${{ secrets.DROPLET_HOST }}
+          username: ${{ secrets.DROPLET_USER }}
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          envs: HOST,IP,APP_DIR
+          command_timeout: 10m
+          script: |
+            set -euo pipefail
+            SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
+
+            echo "== Hostname $HOST resolves to:"
+            getent hosts "$HOST" || { echo "Hostname does not resolve"; exit 1; }
+
+            command -v nginx >/dev/null || { echo "nginx is not installed"; exit 1; }
+            echo "== Existing nginx server blocks (for reference)"
+            $SUDO nginx -T 2>/dev/null | grep -nE '^\s*(listen|server_name|proxy_pass|proxy_set_header X-Forwarded)' | head -40 || true
+
+            if ! command -v certbot >/dev/null; then
+              echo "== Installing certbot"
+              $SUDO apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive $SUDO apt-get install -y -qq certbot >/dev/null
+            fi
+
+            if $SUDO ufw status 2>/dev/null | grep -q "Status: active"; then
+              $SUDO ufw allow 443/tcp >/dev/null && echo "ufw: 443/tcp allowed"
+            fi
+
+            # Load our server blocks after the existing site so it stays the default for the IP.
+            NGINX_T="$(mktemp)"; $SUDO nginx -T > "$NGINX_T" 2>/dev/null || true
+            if grep -q 'include /etc/nginx/sites-enabled/' "$NGINX_T"; then
+              SITE=/etc/nginx/sites-enabled/zz-alumni-https.conf
+            else
+              SITE=/etc/nginx/conf.d/zz-alumni-https.conf
+            fi
+            REALIP=/etc/nginx/conf.d/alumni-realip.conf
+
+            # The existing site must answer on the IP before and after our changes.
+            ip_ok() { [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $IP" http://127.0.0.1/api/health)" = "200" ]; }
+            ip_ok || { echo "The site does not answer on http://$IP before changes; stopping."; exit 1; }
+            WEBROOT=/var/www/certbot
+            $SUDO mkdir -p "$WEBROOT"
+            BACKUP=""
+            if [ -f "$SITE" ]; then BACKUP="$(mktemp)"; $SUDO cp "$SITE" "$BACKUP"; fi
+
+            rollback() {
+              echo "!! Rolling back nginx changes"
+              if [ -n "$BACKUP" ]; then $SUDO cp "$BACKUP" "$SITE"; else $SUDO rm -f "$SITE" "$REALIP"; fi
+              $SUDO nginx -t && $SUDO systemctl reload nginx || true
+            }
+            trap 'rollback' ERR
+            check_ip() { ip_ok || { echo "http://$IP stopped answering"; false; }; }
+
+            # Step 1: port 80 for this hostname only: ACME challenge, everything else stays on the old site for now.
+            $SUDO tee "$SITE" >/dev/null <<NGINX
+            server {
+                listen 80;
+                server_name $HOST;
+                location ^~ /.well-known/acme-challenge/ { root $WEBROOT; }
+                location / { return 404; }
+            }
+            NGINX
+            # Requests forwarded by the HTTPS server come from 127.0.0.1: restore the visitor's IP
+            # so rate limits and logs see real clients.
+            $SUDO tee "$REALIP" >/dev/null <<'NGINX'
+            set_real_ip_from 127.0.0.1;
+            set_real_ip_from ::1;
+            real_ip_header X-Forwarded-For;
+            real_ip_recursive on;
+            NGINX
+            $SUDO nginx -t
+            $SUDO systemctl reload nginx
+            sleep 1; check_ip
+
+            echo "== Requesting certificate"
+            $SUDO certbot certonly --webroot -w "$WEBROOT" -d "$HOST" \
+              --non-interactive --agree-tos --register-unsafely-without-email \
+              --keep-until-expiring --deploy-hook "systemctl reload nginx"
+
+            # Step 2: HTTPS server forwarding to the existing site; HTTP on this hostname redirects.
+            $SUDO tee "$SITE" >/dev/null <<NGINX
+            server {
+                listen 80;
+                server_name $HOST;
+                location ^~ /.well-known/acme-challenge/ { root $WEBROOT; }
+                location / { return 301 https://\$host\$request_uri; }
+            }
+
+            server {
+                listen 443 ssl http2;
+                server_name $HOST;
+
+                ssl_certificate     /etc/letsencrypt/live/$HOST/fullchain.pem;
+                ssl_certificate_key /etc/letsencrypt/live/$HOST/privkey.pem;
+                ssl_protocols TLSv1.2 TLSv1.3;
+                ssl_session_cache shared:alumni_ssl:10m;
+                ssl_session_timeout 1d;
+
+                add_header Strict-Transport-Security "max-age=31536000" always;
+                client_max_body_size 2m;
+
+                location / {
+                    proxy_pass http://127.0.0.1:80;
+                    proxy_http_version 1.1;
+                    # The existing site is reached by IP; the real hostname goes in X-Forwarded-Host.
+                    proxy_set_header Host $IP;
+                    proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+                    proxy_set_header X-Forwarded-Proto https;
+                    proxy_set_header X-Forwarded-Host \$host;
+                    proxy_read_timeout 60s;
+                }
+            }
+            NGINX
+            $SUDO nginx -t
+            $SUDO systemctl reload nginx
+            sleep 1; check_ip
+            code=$(curl -sk -o /dev/null -w '%{http_code}' --resolve "$HOST:443:127.0.0.1" "https://$HOST/api/health")
+            [ "$code" = "200" ] || { echo "HTTPS check on the Droplet returned $code"; false; }
+            echo "HTTPS answers on the Droplet"
+            trap - ERR
+
+            # Email links should point at the HTTPS address.
+            if [ -n "${APP_DIR:-}" ] && [ -d "$APP_DIR" ]; then
+              cd "$APP_DIR"
+              touch .env
+              if grep -q '^PUBLIC_URL=' .env; then
+                sed -i "s#^PUBLIC_URL=.*#PUBLIC_URL=https://$HOST#" .env
+              else
+                echo "PUBLIC_URL=https://$HOST" >> .env
+              fi
+              if grep -q 'PUBLIC_URL' docker-compose.yml; then
+                docker compose up -d server >/dev/null 2>&1 && echo "API restarted with PUBLIC_URL=https://$HOST"
+              else
+                echo "docker-compose.yml does not pass PUBLIC_URL yet; it will apply on the next deploy."
+              fi
+            fi
+
+            echo "== Renewal"
+            systemctl list-timers 2>/dev/null | grep -i certbot || echo "(certbot renews via its cron/systemd timer)"
+            $SUDO certbot certificates 2>/dev/null | grep -E "Domains|Expiry" || true
+
+  check:
+    needs: https
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the site over HTTPS
+        env:
+          HOST: ${{ needs.https.outputs.host }}
+          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
+        run: |
+          ok=0
+          for i in $(seq 1 10); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://$HOST/api/health" || true)
+            if [ "$code" = "200" ]; then ok=1; break; fi
+            sleep 3
+          done
+          if [ "$ok" != 1 ]; then
+            echo "::error::https://$HOST did not answer. If the Droplet has a DigitalOcean cloud firewall, allow inbound TCP 443."
+            exit 1
+          fi
+          echo "https://$HOST/api/health → 200"
+          echo "Redirect: $(curl -s -o /dev/null -w '%{http_code} → %{redirect_url}' "http://$HOST/")"
+          echo "IP still on HTTP: $(curl -s -o /dev/null -w '%{http_code}' "http://$DROPLET_HOST/")"
+          echo "::notice::Site is live at https://$HOST"

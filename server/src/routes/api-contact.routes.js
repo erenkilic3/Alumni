@@ -32,11 +32,7 @@ function escapeHtml(value) {
 }
 
 /** Public base URL for links in emails: PUBLIC_URL, else the host the request came in on. */
-function publicBase(req) {
-  if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/$/, '');
-  const host = req.get('x-forwarded-host') || req.get('host');
-  return host ? `${req.protocol}://${host}` : '';
-}
+const { siteUrl: publicBase } = require('../utils/site-url');
 
 async function notifyReply(recipient, sender, message, link) {
   if (!recipient || !recipient.email) return { sent: false };

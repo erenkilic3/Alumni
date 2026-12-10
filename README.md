@@ -583,6 +583,15 @@ gunzip -c backups/alumni-<date>.sql.gz | docker compose exec -T db sh -c 'psql -
 docker compose start server
 ```
 
+### 7. HTTPS
+
+[`.github/workflows/https.yml`](./.github/workflows/https.yml) (**Actions → HTTPS → Run workflow**) gets a free Let's Encrypt certificate and serves the site at `https://<ip-with-dashes>.sslip.io` (or a domain you enter, whose DNS already points at the Droplet):
+
+- The existing nginx site is not edited; HTTPS is added in its own server block, and `http://<ip>` keeps working.
+- It checks the site before and after, and rolls back if anything fails. Running it again is safe.
+- Certificates renew automatically (certbot timer). `PUBLIC_URL` is set in `/opt/alumni/.env` so email links use the HTTPS address.
+- If the Droplet has a DigitalOcean cloud firewall, allow inbound TCP 443.
+
 ---
 
 ## 🗄️ Veritabanı Tabloları ve Şema Dokümantasyonu (Data Definition Document - DDD)

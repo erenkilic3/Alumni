@@ -11,15 +11,7 @@ const MailtrapService = require('./mailtrap.service');
 const PURPOSE = 'email-verify';
 const TTL_HOURS = 48;
 
-// Where the confirmation page lives: the public site, not the API.
-function siteBase(req) {
-  if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/$/, '');
-  if (process.env.NODE_ENV === 'production' && req) {
-    const host = req.get('x-forwarded-host') || req.get('host');
-    if (host) return `${req.protocol}://${host}`;
-  }
-  return (process.env.CLIENT_URL || 'http://localhost:3000').replace(/\/$/, '');
-}
+const { siteUrl: siteBase } = require('../utils/site-url');
 
 function createToken(user) {
   return signLink(PURPOSE, { uid: String(user.id), email: String(user.email).toLowerCase() }, TTL_HOURS * 3600 * 1000);
