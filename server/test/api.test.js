@@ -759,3 +759,65 @@ test('saved jobs, recommendations and deadline reminders', async () => {
   assert.ok(n.json.notifications.some((x) => x.type === 'job_deadline' && x.data.jobId === intern));
   assert.equal((await api('POST', '/api/admin/job-reminders', { token: adminTok })).json.sent, 0, 'reminded once');
 });
+
+test('profiles: links and experience; CVs are private except to posters of jobs applied to', async () => {
+  const owner = users.alumna;
+  const student = users.student;   // applied to one of owner's jobs earlier
+  const stranger = users.guest1;
+  const id = owner.alumni.id;
+
+  // Links and experience
+  const exp = [
+    { title: 'Engineer', company: 'Acme', start: '2019-07', end: '2021-12', description: 'APIs and payments.' },
+    { title: 'Staff Engineer', company: 'Globex', start: '2022-01', end: '' }
+  ];
+  assert.equal((await api('PUT', `/api/alumni/${id}/extras`, { token: student.token, body: { experience: exp } })).status, 403);
+  assert.equal((await api('PUT', `/api/alumni/${id}/extras`, { token: owner.token, body: { linkedinUrl: 'https://evil.example/in/x' } })).status, 400);
+  assert.equal((await api('PUT', `/api/alumni/${id}/extras`, { token: owner.token, body: { websiteUrl: 'javascript:alert(1)' } })).status, 400);
+  assert.equal((await api('PUT', `/api/alumni/${id}/extras`, { token: owner.token, body: { experience: [{ title: 'X', company: 'Y', start: '2022-05', end: '2021-01' }] } })).status, 400);
+  const saved = await api('PUT', `/api/alumni/${id}/extras`, { token: owner.token, body: { linkedinUrl: 'linkedin.com/in/alumna', websiteUrl: 'https://alumna.dev', experience: exp } });
+  assert.equal(saved.status, 200, saved.text);
+  assert.equal(saved.json.linkedinUrl, 'https://linkedin.com/in/alumna');
+  assert.equal(saved.json.experience[0].company, 'Globex', 'current role first');
+  const pub = await api('GET', `/api/alumni/${id}`);
+  assert.equal(pub.json.alumni.experience.length, 2);
+  assert.equal(pub.json.alumni.websiteUrl, 'https://alumna.dev/');
+
+  // CV upload
+  const pdf = Buffer.from('%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n');
+  const upload = (who, body, name = 'My CV.pdf') => fetch(`${BASE}/api/me/cv`, {
+    method: 'PUT', body, headers: { 'Content-Type': 'application/pdf', 'X-File-Name': encodeURIComponent(name), ...(who ? { Authorization: `Bearer ${who.token}` } : {}) }
+  });
+  assert.equal((await upload(null, pdf)).status, 401);
+  assert.equal((await upload(student, Buffer.from('<html>not a pdf</html>'))).status, 400);
+  assert.equal((await upload(student, Buffer.concat([pdf, Buffer.alloc(5 * 1024 * 1024)]))).status, 413);
+  const up = await upload(student, pdf, 'Öğrenci CV.pdf');
+  assert.equal(up.status, 200, await up.clone().text());
+  const info = await api('GET', '/api/me/cv/info', { token: student.token });
+  assert.equal(info.json.cv.filename, 'Öğrenci CV.pdf');
+  assert.equal(info.json.cv.size, pdf.length);
+
+  // Who can download it
+  const mine = await fetch(`${BASE}/api/me/cv`, { headers: { Authorization: `Bearer ${student.token}` } });
+  assert.equal(mine.status, 200);
+  assert.equal(mine.headers.get('content-type'), 'application/pdf');
+  assert.match(mine.headers.get('content-disposition'), /attachment/);
+  assert.equal(mine.headers.get('content-security-policy'), 'sandbox');
+  assert.equal(Buffer.from(await mine.arrayBuffer()).toString(), pdf.toString());
+  const get = (who) => api('GET', `/api/users/${student.user.id}/cv`, { token: who && who.token });
+  assert.equal((await get(null)).status, 401);
+  assert.equal((await get(stranger)).status, 404, 'not shared with members unrelated to an application');
+  assert.equal((await get(owner)).status, 200, 'the poster of a job the student applied to');
+
+  // The poster sees which applicants have a CV
+  const jobs = await api('GET', '/api/jobs');
+  const studentApps = (await api('GET', '/api/applications', { token: student.token })).json.applications;
+  const ownerJob = jobs.json.jobs.find((j) => String(j.userId) === String(owner.user.id) && studentApps.some((a) => String(a.jobId) === String(j.id)));
+  const apps = await api('GET', `/api/jobs/${ownerJob.id}/applications`, { token: owner.token });
+  assert.ok(apps.json.applications.some((a) => String(a.userId) === String(student.user.id) && a.applicantHasCv === true), apps.text);
+
+  // Removing
+  assert.equal((await api('DELETE', '/api/me/cv', { token: student.token })).status, 200);
+  assert.equal((await api('GET', '/api/me/cv/info', { token: student.token })).json.cv, null);
+  assert.equal((await get(owner)).status, 404);
+});

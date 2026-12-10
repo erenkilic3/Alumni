@@ -106,6 +106,9 @@
     .guest-box { padding: 40px; background: var(--surface); border: 1px solid var(--line); margin: 48px 0; max-width: 640px; }
     @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } .container, .nav-container { width: calc(100% - 36px); } .primary-nav { display: none; } }
     .data-panel { margin: -32px 0 72px; }
+    .data-panel + .data-panel { margin-top: -40px; }
+    .cv-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+    .cv-actions label.btn { cursor: pointer; }
     .data-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 0; border-top: 1px solid var(--line); }
     .data-row p { margin: 4px 0 0; color: var(--ink-soft); font-size: 14px; line-height: 1.55; max-width: 640px; }
     .data-row.danger strong { color: var(--danger); }
@@ -199,6 +202,24 @@
       </aside>
     </div>
 
+    <section id="cvPanel" class="panel data-panel" style="display:none;">
+      <h2>Your CV</h2>
+      <p class="sub">Upload your CV as a PDF (max 5 MB). Only the people whose jobs you apply to can open it.</p>
+      <div class="data-row">
+        <div>
+          <strong id="cvName">No CV uploaded</strong>
+          <p id="cvMeta">Applications you send will include it automatically.</p>
+        </div>
+        <div class="cv-actions">
+          <label class="btn btn-outline" for="cvInput" id="cvUploadLabel">Upload PDF</label>
+          <input type="file" id="cvInput" accept="application/pdf,.pdf" class="visually-hidden">
+          <button type="button" id="cvDownload" class="btn btn-outline" hidden>Download</button>
+          <button type="button" id="cvRemove" class="btn btn-danger-outline" hidden>Remove</button>
+        </div>
+      </div>
+      <div id="cvMsg" class="alert" role="alert"></div>
+    </section>
+
     <section id="dataPanel" class="panel data-panel" style="display:none;">
       <h2>Your data</h2>
       <p class="sub">Under KVKK you can get a copy of your data or delete your account at any time.</p>
@@ -267,6 +288,53 @@
       } else {
         cta.innerHTML = '<a href="/student" class="btn btn-primary">Go to dashboard</a>';
       }
+
+      // ---- CV (PDF), shared with the posters of jobs you apply to
+      const cvMsg = document.getElementById('cvMsg');
+      const sizeText = (n) => (n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+      function showCv(cv) {
+        document.getElementById('cvName').textContent = cv ? cv.filename : 'No CV uploaded';
+        document.getElementById('cvName').classList.toggle('user-content', Boolean(cv));
+        document.getElementById('cvMeta').textContent = cv
+          ? sizeText(cv.size) + ' · ' + new Date(cv.updatedAt).toLocaleDateString(document.documentElement.lang || 'en', { day: 'numeric', month: 'long', year: 'numeric' })
+          : 'Applications you send will include it automatically.';
+        document.getElementById('cvUploadLabel').textContent = cv ? 'Replace' : 'Upload PDF';
+        document.getElementById('cvDownload').hidden = !cv;
+        document.getElementById('cvRemove').hidden = !cv;
+      }
+      function cvAlert(text, error) { cvMsg.className = 'alert visible' + (error ? ' error' : ''); cvMsg.textContent = text; }
+      document.getElementById('cvPanel').style.display = 'block';
+      fetch(API_BASE + '/api/me/cv/info', { headers: authHeadersCv() }).then((r) => (r.ok ? r.json() : {})).then((d) => showCv(d.cv || null)).catch(() => showCv(null));
+      function authHeadersCv(extra) { return Object.assign({}, extra || {}, token ? { Authorization: 'Bearer ' + token } : {}); }
+      document.getElementById('cvInput').addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (!file) return;
+        if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') return cvAlert('Upload your CV as a PDF file.', true);
+        if (file.size > 5 * 1024 * 1024) return cvAlert('The file is too large (max 5 MB).', true);
+        cvAlert('Uploading…');
+        try {
+          const res = await fetch(API_BASE + '/api/me/cv', { method: 'PUT', headers: authHeadersCv({ 'Content-Type': 'application/pdf', 'X-File-Name': encodeURIComponent(file.name) }), body: file });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.success) throw new Error(data.error || 'Could not upload your CV.');
+          showCv(data.cv);
+          cvAlert('CV saved.');
+        } catch (err) { cvAlert(err.message, true); }
+      });
+      document.getElementById('cvDownload').addEventListener('click', async () => {
+        const res = await fetch(API_BASE + '/api/me/cv', { headers: authHeadersCv() }).catch(() => null);
+        if (!res || !res.ok) return cvAlert('Could not download your CV.', true);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(await res.blob());
+        a.download = document.getElementById('cvName').textContent || 'CV.pdf';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      });
+      document.getElementById('cvRemove').addEventListener('click', async () => {
+        if (!window.confirm('Remove your CV? Posters of jobs you applied to will no longer be able to open it.')) return;
+        const res = await fetch(API_BASE + '/api/me/cv', { method: 'DELETE', headers: authHeadersCv() }).catch(() => null);
+        if (res && res.ok) { showCv(null); cvAlert('CV removed.'); } else cvAlert('Could not remove your CV.', true);
+      });
 
       // ---- Personal data: export and account deletion
       const authHeaders = (extra) => Object.assign({}, extra || {}, token ? { Authorization: 'Bearer ' + token } : {});

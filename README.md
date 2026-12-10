@@ -13,7 +13,8 @@ A modern, containerized platform designed for universities and educational insti
 - **👤 Alumni Profiles & Career Tracking**:
   - Detailed professional profiles, current company, role, industry, and skills.
   - Academic history (graduation year, department, faculty, GPA/honors).
-  - LinkedIn and portfolio integration.
+  - LinkedIn and portfolio links, and an experience timeline (title, company, from/to, "I work here now") edited on the alumni dashboard and shown on the public profile.
+  - Members upload one CV (PDF, max 5 MB) on their profile. It is attached to their applications automatically and can be opened only by the member, admins and the poster of a job they applied to.
 - **🔍 Advanced Search & Directory**:
   - Filter alumni by graduation year, department, industry, current employer, or location.
 - **🤝 Mentorship & Networking**:

@@ -108,6 +108,10 @@ jobs:
             # Rebuild app containers; the database container and its volume are left as-is.
             # GIT_COMMIT is reported by /api/health so anyone can see which commit is live.
             export GIT_COMMIT="$(git rev-parse --short=7 HEAD)"
+            # Also kept in .env so other restarts (e.g. the HTTPS workflow) keep reporting it.
+            touch .env
+            sed -i '/^GIT_COMMIT=/d' .env
+            echo "GIT_COMMIT=$GIT_COMMIT" >> .env
             docker compose up -d --build --remove-orphans server client
             docker image prune -f >/dev/null
 

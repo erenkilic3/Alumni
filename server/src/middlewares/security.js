@@ -44,7 +44,7 @@ const corsMiddleware = cors({
     return callback(null, allowedOrigins().has(origin.replace(/\/$/, '')));
   },
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'x-auth-token'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'x-auth-token', 'X-File-Name'],
   exposedHeaders: ['Content-Disposition'],
   maxAge: 600
 });

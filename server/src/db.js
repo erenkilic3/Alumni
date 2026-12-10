@@ -335,6 +335,26 @@ async function initDb() {
         PRIMARY KEY (user_id, job_id)
       );
     `);
+    // Extra profile details kept apart from the alumni row: links and work experience.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS profile_extras (
+        alumni_id VARCHAR(255) PRIMARY KEY REFERENCES alumni(id) ON DELETE CASCADE,
+        linkedin_url TEXT,
+        website_url TEXT,
+        experience JSONB NOT NULL DEFAULT '[]'::jsonb,
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    // One CV (PDF) per member, shared only with posters of jobs they applied to.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS cvs (
+        user_id VARCHAR(255) PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        filename VARCHAR(200) NOT NULL,
+        size INTEGER NOT NULL,
+        data BYTEA NOT NULL,
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
     await pool.query(`
       CREATE TABLE IF NOT EXISTS avatars (
         alumni_id VARCHAR(255) PRIMARY KEY REFERENCES alumni(id) ON DELETE CASCADE,

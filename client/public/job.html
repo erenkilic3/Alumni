@@ -29,6 +29,9 @@
     [data-theme="dark"] .chip.warn { background: #3a2f12; color: #f5d389; border-color: #6b5420; }
     .job-head-actions { margin-left: auto; display: flex; gap: 8px; }
     .save-btn { display: inline-flex; align-items: center; gap: 6px; }
+    .cv-note { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+    .cv-note a { color: inherit; }
+    .link-btn { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
     .save-btn[aria-pressed="true"] svg { fill: currentColor; }
 
     .job-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 32px; margin-top: 28px; align-items: start; }
@@ -218,6 +221,7 @@
               <textarea id="coverLetter" maxlength="4000" placeholder="A few sentences about your experience and why this role interests you."></textarea>
               <label for="resumeUrl">CV / portfolio link <span style="color:var(--muted);font-weight:400">(optional)</span></label>
               <input id="resumeUrl" type="url" placeholder="https://…">
+              <p class="cv-note" id="cvNote" hidden></p>
               <button class="btn btn-primary btn-sm" type="submit" id="applyBtn" style="margin-top:14px;width:100%">Submit application</button>
               <div class="form-msg" id="applyMsg" role="status"></div>
             </form>
@@ -238,7 +242,8 @@
                   <select data-app="${esc(a.id)}" aria-label="Status for ${esc(a.applicantName)}">
                     ${options.map(([v, l]) => `<option value="${v}" ${String(a.status || 'PENDING').toUpperCase() === v ? 'selected' : ''}>${l}</option>`).join('')}
                   </select>
-                  ${safeUrl(a.resumeUrl) ? `<a href="${esc(safeUrl(a.resumeUrl))}" target="_blank" rel="noopener noreferrer">CV</a>` : ''}
+                  ${a.applicantHasCv && a.userId ? `<button type="button" class="link-btn" data-cv-user="${esc(a.userId)}" data-cv-name="${esc(a.applicantName)}">CV (PDF)</button>` : ''}
+                  ${safeUrl(a.resumeUrl) ? `<a href="${esc(safeUrl(a.resumeUrl))}" target="_blank" rel="noopener noreferrer">${a.applicantHasCv ? 'Portfolio' : 'CV'}</a>` : ''}
                   <a href="mailto:${esc(a.applicantEmail)}">Email</a>
                 </div>
               </div>`).join('')}
@@ -323,8 +328,34 @@
         bind(job, { myApp, isOwner, closed });
       }
 
+      async function bindCv() {
+        const note = document.getElementById('cvNote');
+        if (note) {
+          try {
+            const res = await fetch(`${API}/api/me/cv/info`);
+            const cv = res.ok ? (await res.json()).cv : null;
+            note.innerHTML = cv
+              ? `Your CV <strong class="user-content">${esc(cv.filename)}</strong> will be shared with the poster. <a href="/profile">Change</a>`
+              : 'Tip: <a href="/profile">upload a CV</a> to include it with your applications.';
+            note.hidden = false;
+          } catch (_) { /* no note */ }
+        }
+        document.querySelectorAll('[data-cv-user]').forEach((btn) => btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          const res = await fetch(`${API}/api/users/${encodeURIComponent(btn.dataset.cvUser)}/cv`).catch(() => null);
+          btn.disabled = false;
+          if (!res || !res.ok) { alert('The CV is not available any more.'); return; }
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(await res.blob());
+          a.download = `${btn.dataset.cvName || 'Applicant'} CV.pdf`;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        }));
+      }
+
       function bind(job, { myApp, isOwner, closed }) {
         bindSave(job);
+        bindCv();
         document.getElementById('shareBtn').addEventListener('click', async (e) => {
           try { await navigator.clipboard.writeText(location.href); e.target.textContent = 'Link copied'; } catch (_) { e.target.textContent = location.href; }
           setTimeout(() => { e.target.textContent = 'Copy link'; }, 2000);

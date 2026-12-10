@@ -13,6 +13,7 @@ const Notifications = require('../models/notification.model');
 const Events = require('../models/event.model');
 const Mentorships = require('../models/mentorship.model');
 const SavedJobs = require('../models/saved-job.model');
+const { ProfileExtras, Cvs } = require('../models/profile.model');
 
 async function jobsOf(user, alumni) {
   const byUser = await JobPostingModel.findByUserId(user.id).catch(() => []);
@@ -67,13 +68,16 @@ async function exportData(userId) {
   const eventsGoing = await Events.rsvpsOf(user.id).catch(() => []);
   const mentorships = await Mentorships.forUser(user.id).catch(() => ({ asMentor: [], asMentee: [] }));
   const savedJobIds = await SavedJobs.idsFor(user.id).catch(() => []);
+  const extras = alumni ? await ProfileExtras.get(alumni.id).catch(() => null) : null;
+  const cv = await Cvs.info(user.id).catch(() => null);
   const { avatar, ...profile } = alumni || {};
 
   return {
     exportedAt: new Date().toISOString(),
     about: 'Personal data held by AlumniSphere for this account.',
     account: user,
-    alumniProfile: alumni ? { ...profile, hasPhoto: Boolean(avatar) } : null,
+    alumniProfile: alumni ? { ...profile, ...(extras || {}), hasPhoto: Boolean(avatar) } : null,
+    cv: cv ? { ...cv, note: 'Download the file itself from your profile page.' } : null,
     jobsPosted,
     applications: myApplications,
     conversations,
@@ -89,7 +93,7 @@ async function exportData(userId) {
 /**
  * Delete the account and everything that belongs to it: profile and photo, job
  * posts (with their applications), applications, conversations, notifications,
- * events they organised and their RSVPs, mentorships.
+ * events they organised and their RSVPs, mentorships, saved jobs, CV and profile links.
  * Announcements stay, as they are published content of the network.
  */
 async function deleteAccount(userId) {
@@ -114,6 +118,8 @@ async function deleteAccount(userId) {
   summary.events = await Events.deleteForUser(user.id).catch(() => 0);
   await Mentorships.deleteForUser(user.id).catch(() => 0);
   await SavedJobs.deleteForUser(user.id).catch(() => null);
+  await Cvs.delete(user.id).catch(() => null);
+  if (alumni) await ProfileExtras.delete(alumni.id).catch(() => null);
   await UserModel.delete(user.id);
   if (UserModel.passwordHashes) UserModel.passwordHashes.delete(String(user.id));
   return { deleted: true, ...summary, profile: Boolean(alumni) };

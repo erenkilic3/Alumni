@@ -61,9 +61,13 @@ class ApiAlumniController {
         verified = Boolean(owner && owner.emailVerified === true);
       }
 
+      // Links and work experience live in their own table.
+      const { ProfileExtras } = require('../models/profile.model');
+      const extras = await ProfileExtras.get(alumni.id).catch(() => ProfileExtras.empty());
+
       return res.status(200).json({
         success: true,
-        alumni: { ...alumni, verified }
+        alumni: { ...alumni, ...extras, verified }
       });
     } catch (err) {
       return res.status(500).json({

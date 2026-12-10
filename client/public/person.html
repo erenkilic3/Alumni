@@ -52,6 +52,17 @@
     .side-card select { width: 100%; height: 38px; padding: 0 10px; margin-bottom: 10px; border: 1px solid var(--line-strong, var(--line)); border-radius: 8px; background: var(--surface-raised, #fff); color: var(--ink); font: inherit; font-size: 14px; }
     .side-card label.field-label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
     .mentor-card { border-color: var(--accent, var(--line)); }
+    .person-links { display: flex; flex-wrap: wrap; gap: 8px; }
+    .person-links a { display: inline-flex; align-items: center; gap: 6px; }
+    .timeline { list-style: none; margin: 0; padding: 0; }
+    .timeline li { position: relative; padding: 0 0 18px 22px; }
+    .timeline li::before { content: ""; position: absolute; left: 4px; top: 7px; width: 9px; height: 9px; border-radius: 50%; background: var(--surface, #fff); border: 2px solid var(--ink); }
+    .timeline li::after { content: ""; position: absolute; left: 8px; top: 20px; bottom: 2px; width: 1px; background: var(--line); }
+    .timeline li:last-child { padding-bottom: 0; }
+    .timeline li:last-child::after { display: none; }
+    .timeline .t-title { font-weight: 600; font-size: 15px; }
+    .timeline .t-meta { color: var(--muted); font-size: 14px; margin-top: 2px; }
+    .timeline .t-desc { margin: 6px 0 0; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
     .mentor-card .btn + .btn { margin-left: 6px; }
     .form-msg { margin-top: 10px; font-size: 14px; }
     .form-msg.error { color: var(--danger, #b42318); }
@@ -175,6 +186,23 @@
           </section>`;
       }
 
+      const LINKEDIN = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9h4v12H3zM9 9h3.8v1.7h.1c.5-1 1.8-2 3.8-2 4 0 4.8 2.6 4.8 6.1V21h-4v-5.5c0-1.3 0-3-1.9-3s-2.1 1.4-2.1 2.9V21H9z"/></svg>';
+      const GLOBE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>';
+      const monthText = (ym) => { const [y, m] = String(ym || '').split('-').map(Number); return y && m ? new Date(y, m - 1, 1).toLocaleDateString(document.documentElement.lang || 'en', { month: 'short', year: 'numeric' }) : ''; };
+      function period(x) {
+        const from = monthText(x.start);
+        const tr = (document.documentElement.lang || 'en') === 'tr';
+        const to = x.end ? monthText(x.end) : (tr ? 'Halen' : 'Present');
+        const [sy, sm] = String(x.start).split('-').map(Number);
+        const endDate = x.end ? x.end.split('-').map(Number) : [new Date().getFullYear(), new Date().getMonth() + 1];
+        const months = Math.max((endDate[0] - sy) * 12 + (endDate[1] - sm) + 1, 1);
+        const y = Math.floor(months / 12), mo = months % 12;
+        const len = tr
+          ? [y ? y + ' yıl' : '', mo ? mo + ' ay' : ''].filter(Boolean).join(' ')
+          : [y ? y + (y === 1 ? ' yr' : ' yrs') : '', mo ? mo + (mo === 1 ? ' mo' : ' mos') : ''].filter(Boolean).join(' ');
+        return `${from} – ${to} · ${len}`;
+      }
+
       const TOPICS = [['CAREER', 'Career direction'], ['CV_INTERVIEWS', 'CV and interviews'], ['TECHNICAL', 'Technical skills'], ['FIELD', 'Choosing a field'], ['OTHER', 'Something else']];
 
       async function mentorCard(p) {
@@ -271,7 +299,9 @@
                 ${p.isMentor ? '<span class="mentor-status">Open to mentoring</span>' : ''}
               </div>
             </div>
-            <div class="person-head-actions">
+            <div class="person-head-actions person-links">
+              ${p.linkedinUrl ? `<a class="btn btn-secondary btn-sm" href="${esc(p.linkedinUrl)}" target="_blank" rel="noopener nofollow">${LINKEDIN}LinkedIn</a>` : ''}
+              ${p.websiteUrl ? `<a class="btn btn-secondary btn-sm" href="${esc(p.websiteUrl)}" target="_blank" rel="noopener nofollow">${GLOBE}Website</a>` : ''}
               <button class="btn btn-secondary btn-sm" type="button" id="shareBtn">Copy profile link</button>
             </div>
           </div>
@@ -282,6 +312,17 @@
                 <h2>About</h2>
                 ${p.bio ? `<p class="person-bio">${esc(p.bio)}</p>` : `<p class="muted-note">${esc(first)} hasn't written a bio yet.</p>`}
               </section>
+              ${Array.isArray(p.experience) && p.experience.length ? `
+              <section class="person-section">
+                <h2>Experience</h2>
+                <ol class="timeline">${p.experience.map((x) => `
+                  <li>
+                    <div class="t-title user-content">${esc(x.title)}</div>
+                    <div class="t-meta"><span class="user-content">${esc(x.company)}</span> · ${esc(period(x))}</div>
+                    ${x.description ? `<p class="t-desc user-content">${esc(x.description)}</p>` : ''}
+                  </li>`).join('')}
+                </ol>
+              </section>` : ''}
               <section class="person-section">
                 <h2>Skills</h2>
                 ${skills.length ? `<div class="skill-list">${skills.map((s) => `<span class="skill-tag">${esc(s)}</span>`).join('')}</div>` : '<p class="muted-note">No skills listed yet.</p>'}

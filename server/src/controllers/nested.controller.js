@@ -683,11 +683,14 @@ class NestedController {
       }
 
       const applications = await this.applicationModel.findByJobId(jobId);
+      // Whether each applicant has a CV the poster can download (GET /api/users/:id/cv).
+      const { Cvs } = require('../models/profile.model');
+      const withCv = await Cvs.whoHas(applications.map((a) => a.userId)).catch(() => new Set());
       return res.status(200).json({
         success: true,
         job: { id: job.id, title: job.title, company: job.company },
         count: applications.length,
-        applications
+        applications: applications.map((a) => ({ ...a, applicantHasCv: Boolean(a.userId && withCv.has(String(a.userId))) }))
       });
     } catch (err) {
       return res.status(500).json({

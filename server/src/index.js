@@ -493,6 +493,7 @@ app.use(require('./routes/api-account.routes'));
 app.use(require('./routes/api-event.routes'));
 app.use(require('./routes/api-mentorship.routes'));
 app.use(require('./routes/api-saved-job.routes'));
+app.use(require('./routes/api-profile.routes'));
 
 // ==========================================================================
 // Swagger / OpenAPI 3.0 Documentation Module

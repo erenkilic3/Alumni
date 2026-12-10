@@ -181,6 +181,60 @@ scenario('saved jobs: bookmark from the list, filter to saved, recommendations, 
   assert.deepEqual(saved.json.ids, []);
 });
 
+scenario('profiles: an alumna adds LinkedIn and experience; a student uploads a CV the poster can open', async (page) => {
+  const alumna = verified(await member('ALUMNI', { name: 'Derya Profil', company: 'Globex', graduationYear: 2015 }));
+  const student = verified(await member('STUDENT', { name: 'Kaan Başvuran' }));
+  const jobId = await postJob(alumna, 'Backend Intern');
+
+  // Alumna fills in links and experience on her dashboard.
+  await page.signIn(alumna);
+  await page.goto('/alumni-portal');
+  await page.waitFor(`document.getElementById('alumniProfileForm')?.dataset.extras === 'ready' && document.querySelector('.exp-empty')`, { message: 'experience editor' });
+  await page.fill('#apLinkedin', 'linkedin.com/in/derya');
+  await page.click('#apAddExp');
+  await page.eval(`(() => {
+    const item = document.querySelector('.exp-item');
+    const set = (f, v) => { item.querySelector('[data-f="' + f + '"]').value = v; };
+    set('title', 'Staff Engineer'); set('company', 'Globex'); set('start', '2021-03');
+    item.querySelector('[data-f="current"]').click();
+    return true;
+  })()`);
+  await page.eval(`document.getElementById('alumniProfileForm').requestSubmit(), true`);
+  await page.waitFor(`document.getElementById('alumniAlert').textContent === 'Profile saved.'`, { message: 'profile saved' });
+  assert.equal(await page.eval(`document.getElementById('apLinkedin').value`), 'https://linkedin.com/in/derya');
+
+  await page.goto(`/people/${alumna.alumni.id}`);
+  await page.waitFor(`document.querySelector('.timeline .t-title')?.textContent === 'Staff Engineer'`, { message: 'experience on the public profile' });
+  assert.match(await page.text('.timeline .t-meta'), /Globex · .+ – Present/);
+  assert.ok(await page.eval(`!!document.querySelector('.person-links a[href="https://linkedin.com/in/derya"]')`), 'LinkedIn link');
+
+  // Student uploads a CV on their profile, then applies.
+  await page.signIn(student);
+  await page.goto('/profile');
+  await page.waitFor(`document.getElementById('cvName')?.textContent === 'No CV uploaded'`, { message: 'CV panel' });
+  await page.eval(`(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(['%PDF-1.4\\n%%EOF\\n'], 'Kaan CV.pdf', { type: 'application/pdf' }));
+    const input = document.getElementById('cvInput');
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change'));
+    return true;
+  })()`);
+  await page.waitFor(`document.getElementById('cvName').textContent === 'Kaan CV.pdf' && !document.getElementById('cvRemove').hidden`, { message: 'CV uploaded' });
+  await page.goto(`/jobs/${jobId}`);
+  await page.waitFor(`document.getElementById('cvNote') && !document.getElementById('cvNote').hidden && document.getElementById('cvNote').textContent.includes('Kaan CV.pdf')`, { message: 'CV note on the apply form' });
+  await page.fill('#coverLetter', 'I enjoy building APIs and would love to learn from your team.');
+  await page.eval(`document.getElementById('applyForm').requestSubmit(), true`);
+  await page.waitFor(`document.querySelector('.tracker li.current')`, { message: 'applied' });
+
+  // The poster downloads it from the applicant list.
+  await page.signIn(alumna);
+  await page.goto(`/jobs/${jobId}`);
+  await page.waitFor(`document.querySelector('[data-cv-user]')`, { message: 'CV button for the applicant' });
+  await page.eval(`(() => { HTMLAnchorElement.prototype.click = function () { window.__download = this.download; }; document.querySelector('[data-cv-user]').click(); return true; })()`);
+  await page.waitFor(`window.__download === 'Kaan Başvuran CV.pdf'`, { message: 'CV downloaded' });
+});
+
 /* ------------------------------------------------------------------ messaging */
 
 scenario('student contacts an alumna from her profile; she replies in Messages', async (page) => {
