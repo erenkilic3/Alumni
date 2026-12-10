@@ -904,3 +904,38 @@ test('moderation: reports go to the admin queue; blocks stop contact; suspended 
   assert.equal((await api('DELETE', `/api/admin/users/${bad.user.id}/suspension`, { token: adminTok })).status, 200);
   assert.equal((await api('POST', '/api/login', { body: { email: bad.email, password: 'password123' } })).status, 200);
 });
+
+test('audit log: admin changes are recorded with who and what; members and personal actions are not', async () => {
+  const adminTok = await adminToken();
+  const member = users.guest1;
+  const ann = await api('POST', '/api/announcements', { token: adminTok, body: { title: 'Audit check notice', content: 'Testing the audit log entries.', category: 'GENERAL' } });
+  assert.ok([200, 201].includes(ann.status), ann.text);
+  const annId = (ann.json.announcement || ann.json.data || ann.json).id;
+  assert.equal((await api('DELETE', `/api/announcements/${annId}`, { token: adminTok })).status, 200);
+  const temp = users.temp || users.stranger;
+  await api('PATCH', `/api/users/${temp.user.id}`, { token: adminTok, body: { department: 'Physics' } });
+  // A personal action by the admin and a member's own change are not logged
+  await api('PUT', `/api/users/${member.user.id}/block`, { token: adminTok });
+  await api('DELETE', `/api/users/${member.user.id}/block`, { token: adminTok });
+  await api('PATCH', `/api/users/${member.user.id}`, { token: member.token, body: { department: 'Chemistry' } });
+  await new Promise((r) => setTimeout(r, 150)); // entries are written when the response finishes
+
+  assert.equal((await api('GET', '/api/admin/audit', { token: member.token })).status, 403);
+  const log = await api('GET', '/api/admin/audit?limit=5', { token: adminTok });
+  assert.equal(log.status, 200, log.text);
+  const summaries = log.json.entries.map((e) => e.summary);
+  assert.ok(summaries.includes('Deleted announcement "Audit check notice"'), summaries.join(' | '));
+  assert.ok(summaries.some((x) => x.startsWith('Created announcement')), summaries.join(' | '));
+  assert.ok(summaries.some((x) => x.startsWith('Updated user') && x.includes(temp.user.name || '')), summaries.join(' | '));
+  assert.ok(!summaries.some((x) => /block|Chemistry/i.test(x)), 'personal and member actions are not logged');
+  const created = log.json.entries.find((e) => e.summary.startsWith('Created announcement'));
+  assert.ok(created.actorName && created.createdAt && created.action === 'announcement.create', JSON.stringify(created));
+  assert.equal(created.details.title, 'Audit check notice');
+
+  // Paging and search
+  const page2 = await api('GET', `/api/admin/audit?limit=1&before=${log.json.entries[0].id}`, { token: adminTok });
+  assert.equal(page2.json.entries.length, 1);
+  assert.ok(Number(page2.json.entries[0].id) < Number(log.json.entries[0].id));
+  const found = await api('GET', '/api/admin/audit?q=audit%20check', { token: adminTok });
+  assert.ok(found.json.entries.length >= 2 && found.json.entries.every((e) => /audit check/i.test(e.summary)));
+});

@@ -617,6 +617,12 @@
       color: var(--ink-soft);
     }
 
+    .audit-sub { margin: -6px 0 10px; font-size: 12px; color: var(--muted); }
+    .audit-search { width: 100%; box-sizing: border-box; margin-bottom: 8px; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
+    .audit-who { color: var(--muted); }
+    .audit-more { margin-top: 10px; }
+    .audit-list { max-height: 640px; }
+
     @media (max-width: 1024px) {
       .workspace { grid-template-columns: 1fr; }
       .metrics-strip { grid-template-columns: repeat(3, 1fr); }
@@ -935,12 +941,14 @@
       </div>
 
       <aside class="audit-panel">
-        <h3>Recent changes</h3>
-        <div id="adminAuditLog" class="audit-list">
-          <div class="audit-item audit-empty">
-            <div class="audit-msg">Changes you make in this session appear here.</div>
-          </div>
+        <h3>Audit log</h3>
+        <p class="audit-sub">Every change made by an admin, kept for a year.</p>
+        <label class="visually-hidden" for="auditSearch">Search the audit log</label>
+        <input id="auditSearch" class="audit-search" type="search" placeholder="Search by admin or change">
+        <div id="adminAuditLog" class="audit-list" aria-live="polite">
+          <div class="audit-item audit-empty"><div class="audit-msg">Loading…</div></div>
         </div>
+        <button type="button" class="btn btn-outline btn-sm audit-more" id="auditMore" hidden>Show older</button>
       </aside>
     </div>
   </div>
@@ -976,15 +984,41 @@
         alertEl.textContent = msg;
       }
 
-      function logAudit(msg) {
-        const now = new Date().toTimeString().slice(0, 8);
-        const item = document.createElement('div');
-        item.className = 'audit-item';
-        item.innerHTML = '<div class="audit-time">' + now + '</div><div class="audit-msg">' + escapeHtml(msg) + '</div>';
-        const empty = auditEl.querySelector('.audit-empty');
-        if (empty) empty.remove();
-        auditEl.prepend(item);
+      let auditBefore = null;
+      let auditQuery = '';
+      function auditTime(iso) {
+        const d = new Date(iso);
+        const sameDay = d.toDateString() === new Date().toDateString();
+        return d.toLocaleString(document.documentElement.lang || 'en', sameDay ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
       }
+      async function loadAudit(more) {
+        if (!more) auditBefore = null;
+        const qs = new URLSearchParams({ limit: '30' });
+        if (auditBefore) qs.set('before', auditBefore);
+        if (auditQuery) qs.set('q', auditQuery);
+        try {
+          const res = await fetch(API_BASE + '/api/admin/audit?' + qs, { headers: getAuthHeaders() });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || 'Could not load the audit log.');
+          const html = data.entries.map((e) => '<div class="audit-item"><div class="audit-time"><time datetime="' + escapeHtml(e.createdAt) + '">' + escapeHtml(auditTime(e.createdAt)) + '</time></div>'
+            + '<div class="audit-msg"><span class="user-content">' + escapeHtml(e.summary) + '</span></div>'
+            + '<div class="audit-msg audit-who">— <span class="user-content">' + escapeHtml(e.actorName || 'Unknown') + '</span></div></div>').join('');
+          if (more) auditEl.insertAdjacentHTML('beforeend', html);
+          else auditEl.innerHTML = html || '<div class="audit-item audit-empty"><div class="audit-msg">' + (auditQuery ? 'No changes match your search.' : 'No admin changes yet.') + '</div></div>';
+          auditBefore = data.nextBefore;
+          document.getElementById('auditMore').hidden = !data.nextBefore;
+        } catch (err) {
+          if (!more) auditEl.innerHTML = '<div class="audit-item audit-empty"><div class="audit-msg">' + escapeHtml(err.message) + '</div></div>';
+        }
+      }
+      // Kept for existing callers: the server records the change; just refresh the list.
+      function logAudit() { setTimeout(() => loadAudit(false), 300); }
+      document.getElementById('auditMore').addEventListener('click', () => loadAudit(true));
+      let auditTimer = null;
+      document.getElementById('auditSearch').addEventListener('input', (e) => {
+        clearTimeout(auditTimer);
+        auditTimer = setTimeout(() => { auditQuery = e.target.value.trim(); loadAudit(false); }, 250);
+      });
 
       function getAuthHeaders(extra) {
         const token = localStorage.getItem('alumni_auth_token');
@@ -1026,6 +1060,7 @@
             .then((r) => (r.ok ? r.json() : {})).then((d) => d.suspensions || {}).catch(() => ({}));
           renderUsers(data.users || []);
           loadReports();
+          loadAudit(false);
           renderAlumni(data.alumni || []);
           renderAnnouncements(data.announcements || []);
           renderJobs(data.jobs || []);

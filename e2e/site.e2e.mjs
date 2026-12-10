@@ -499,6 +499,13 @@ scenario('moderation: a member reports and blocks a profile; an admin suspends f
   await page.waitFor(`[...document.querySelectorAll('.report-card')].some((c) => c.textContent.includes('Spam Hesap') && c.textContent.includes('Member suspended'))`, { message: 'handled list' });
   await page.click('.panel-tab[data-pane="users"]');
   await page.waitFor(`[...document.querySelectorAll('#usersTableBody tr')].some((r) => r.textContent.includes('Spam Hesap') && r.textContent.includes('Lift suspension'))`, { message: 'suspended in users table' });
+
+  // The change is in the persistent audit log, searchable, and survives a reload.
+  await page.goto('/admin');
+  await page.waitFor(`[...document.querySelectorAll('#adminAuditLog .audit-item')].some((i) => /Resolved report #\\d+: suspend/.test(i.textContent))`, { message: 'audit entry' });
+  await page.fill('#auditSearch', 'zzz-no-match');
+  await page.eval(`document.getElementById('auditSearch').dispatchEvent(new Event('input')), true`);
+  await page.waitFor(`document.getElementById('adminAuditLog').textContent.includes('No changes match your search.')`, { message: 'audit search' });
 });
 
 scenario('pwa: installable, and visited pages still open offline', async (page) => {

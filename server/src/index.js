@@ -38,6 +38,7 @@ db.connectDb();
 app.use(requireDatabaseInProduction);
 app.use('/api/', limits.api);
 app.use(authMiddleware);
+app.use(require('./middlewares/audit.middleware').auditMiddleware);
 
 // In-memory alumni used only when PostgreSQL is unavailable. No placeholder profiles.
 let mockAlumni = [];
@@ -495,6 +496,7 @@ app.use(require('./routes/api-mentorship.routes'));
 app.use(require('./routes/api-saved-job.routes'));
 app.use(require('./routes/api-profile.routes'));
 app.use(require('./routes/api-moderation.routes'));
+app.use(require('./routes/api-audit.routes'));
 
 // ==========================================================================
 // Swagger / OpenAPI 3.0 Documentation Module

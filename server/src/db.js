@@ -355,6 +355,23 @@ async function initDb() {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
     `);
+    // Admin audit log: every change an admin makes, kept for a year.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS audit_log (
+        id BIGSERIAL PRIMARY KEY,
+        actor_user_id VARCHAR(255),
+        actor_name TEXT,
+        action VARCHAR(80) NOT NULL,
+        target_type VARCHAR(40),
+        target_id VARCHAR(255),
+        summary TEXT NOT NULL,
+        details JSONB,
+        ip VARCHAR(64),
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log (created_at DESC, id DESC)');
+    await pool.query(`DELETE FROM audit_log WHERE created_at < NOW() - INTERVAL '365 days'`);
     // Moderation: member reports, member-to-member blocks, account suspensions.
     await pool.query(`
       CREATE TABLE IF NOT EXISTS reports (

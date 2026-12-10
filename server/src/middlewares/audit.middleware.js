@@ -1,0 +1,107 @@
+/**
+ * Records every change an admin makes through the API in the audit log
+ * (who, what, when, from where). Personal actions an admin takes as a member
+ * (messages, RSVPs, saved jobs, their own account) are not logged.
+ */
+const Audit = require('../models/audit.model');
+
+const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+// Request fields worth keeping; never passwords, tokens or free text bodies.
+const KEEP = ['name', 'email', 'role', 'department', 'status', 'title', 'company', 'category', 'priority', 'isPinned', 'isMentor', 'graduationYear', 'action', 'reason', 'note', 'startsAt', 'capacity'];
+const PERSONAL = [
+  /^\/api\/me(\/|$)/, /^\/api\/(login|logout|register|forgot-password|reset-password|auth\/)/,
+  /^\/api\/alumni\/[^/]+\/(contact|mentorship)$/, /^\/api\/mentorships\//, /^\/api\/events\/[^/]+\/rsvp$/,
+  /^\/api\/jobs\/[^/]+\/save$/, /^\/api\/reports$/, /^\/api\/users\/[^/]+\/block$/, /^\/api\/notifications/,
+  /^\/api\/verify/, /^\/api\/me$/
+];
+
+const SINGULAR = { user: 'users', job: 'jobs', announcement: 'announcements', application: 'applications' };
+const LABEL = { users: 'user', alumni: 'alumni profile', announcements: 'announcement', jobs: 'job', applications: 'application', events: 'event' };
+
+function normalise(path) {
+  return path.replace(/^\/api\/(user|job|announcement|application)\//, (m, w) => `/api/${SINGULAR[w]}/`).replace(/\/+$/, '');
+}
+
+function pick(body) {
+  const out = {};
+  if (!body || typeof body !== 'object' || Buffer.isBuffer(body)) return out;
+  for (const k of KEEP) {
+    if (body[k] === undefined || body[k] === null || body[k] === '') continue;
+    out[k] = typeof body[k] === 'string' ? body[k].slice(0, 200) : body[k];
+  }
+  return out;
+}
+
+const VERB = { POST: 'Created', PUT: 'Updated', PATCH: 'Updated', DELETE: 'Deleted' };
+
+/** A readable one-line summary plus action key and target. */
+function describe(method, path, body, before) {
+  const name = (x) => (x && (x.name || x.title)) ? `"${x.name || x.title}"` : '';
+  let m;
+  if ((m = path.match(/^\/api\/admin\/reports\/([^/]+)\/resolve$/))) {
+    return { action: 'report.resolve', targetType: 'report', targetId: m[1], summary: `Resolved report #${m[1]}: ${body && body.action ? body.action : ''}`.trim() };
+  }
+  if ((m = path.match(/^\/api\/admin\/users\/([^/]+)\/suspension$/))) {
+    const who = name(before) || `#${m[1]}`;
+    return method === 'DELETE'
+      ? { action: 'user.unsuspend', targetType: 'user', targetId: m[1], summary: `Lifted suspension of user ${who}` }
+      : { action: 'user.suspend', targetType: 'user', targetId: m[1], summary: `Suspended user ${who}` };
+  }
+  if (path === '/api/admin/mail/test') return { action: 'mail.test', summary: 'Sent a test email' };
+  if (path === '/api/admin/job-reminders') return { action: 'jobs.reminders', summary: 'Ran job deadline reminders' };
+  if ((m = path.match(/^\/api\/alumni\/([^/]+)\/(avatar|extras)$/))) {
+    const what = m[2] === 'avatar' ? 'photo' : 'links and experience';
+    return { action: `alumni.${m[2]}`, targetType: 'alumni', targetId: m[1], summary: `${method === 'DELETE' ? 'Removed' : 'Updated'} ${what} of alumni profile ${name(before) || '#' + m[1]}` };
+  }
+  if ((m = path.match(/^\/api\/(users|alumni|announcements|jobs|applications|events)(?:\/([^/]+))?(\/.*)?$/))) {
+    const [, coll, id, rest] = m;
+    const label = LABEL[coll];
+    const target = name(before) || name(body) || (id ? `#${id}` : '');
+    let summary = `${VERB[method]} ${label}${target ? ' ' + target : ''}`;
+    if (rest) summary = `${method} ${label} ${id ? '#' + id : ''} ${rest}`.replace(/\s+/g, ' ').trim();
+    if (method !== 'DELETE' && body && coll === 'users' && body.role && before && String(before.role).toUpperCase() !== String(body.role).toUpperCase()) {
+      summary += ` (role ${before.role} → ${String(body.role).toUpperCase()})`;
+    }
+    if (method !== 'DELETE' && body && body.status && (coll === 'jobs' || coll === 'applications')) summary += ` (status → ${String(body.status).toUpperCase()})`;
+    return { action: `${label.replace(/ .*/, '')}.${method === 'POST' && !id ? 'create' : method === 'DELETE' ? 'delete' : 'update'}`, targetType: label.replace(/ .*/, ''), targetId: id || null, summary };
+  }
+  return { action: `${method.toLowerCase()} ${path}`.slice(0, 80), summary: `${method} ${path}` };
+}
+
+/** Look the target up before the change, so deletions still have a name. */
+async function lookup(path) {
+  const m = path.match(/^\/api\/(users|alumni|announcements|jobs|events|admin\/users)\/([^/]+)/);
+  if (!m) return null;
+  try {
+    if (m[1] === 'users' || m[1] === 'admin/users') return await require('../models/user.model').findById(m[2]);
+    if (m[1] === 'alumni') return await require('../models/alumni.model').findById(m[2]);
+    if (m[1] === 'announcements') return await require('../models/announcement.model').findById(m[2]);
+    if (m[1] === 'jobs') return await require('../models/job-posting.model').findById(m[2]);
+    if (m[1] === 'events') return await require('../models/event.model').findById(m[2]);
+  } catch (e) { /* best effort */ }
+  return null;
+}
+
+async function auditMiddleware(req, res, next) {
+  try {
+    if (!MUTATING.has(req.method) || !req.user || String(req.user.role).toUpperCase() !== 'ADMIN') return next();
+    const path = normalise(req.path);
+    if (!path.startsWith('/api/') || PERSONAL.some((re) => re.test(path))) return next();
+    const actor = { id: req.user.id, name: req.user.name };
+    const body = pick(req.body);
+    const before = await lookup(path);
+    res.on('finish', () => {
+      if (res.statusCode >= 400) return;
+      const d = describe(req.method, path, body, before);
+      Audit.add({
+        actorUserId: actor.id, actorName: actor.name, action: d.action, targetType: d.targetType, targetId: d.targetId,
+        summary: d.summary, details: body, ip: req.ip
+      }).catch((err) => console.error('⚠️ Audit log write failed:', err.message));
+    });
+  } catch (err) {
+    console.error('⚠️ Audit middleware:', err.message);
+  }
+  return next();
+}
+
+module.exports = { auditMiddleware, describe };
