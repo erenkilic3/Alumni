@@ -35,8 +35,36 @@ jobs:
         working-directory: server
         run: npm test
 
+  e2e:
+    # Browser tests: the real pages against the API (in-memory store) in headless Chrome.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: |
+          npm ci --prefix server
+          npm ci --prefix client
+      - name: Run browser tests
+        env:
+          E2E_ARTIFACTS: ${{ runner.temp }}/e2e-artifacts
+        run: |
+          export CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
+          node --test e2e/site.e2e.mjs
+      - name: Upload failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: ${{ runner.temp }}/e2e-artifacts
+          if-no-files-found: ignore
+          retention-days: 7
+
   deploy:
-    needs: test
+    needs: [test, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 15
 

@@ -149,3 +149,6 @@ vite.config.ts.timestamp-*
 
 # Database backups made on the server
 backups/
+
+# Browser test failure screenshots
+e2e/artifacts/

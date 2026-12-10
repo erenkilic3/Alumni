@@ -549,7 +549,7 @@ The app runs on a DigitalOcean Droplet and is publicly available at:
 - **Swagger API Documentation**: [http://143.198.77.124/api/swagger](http://143.198.77.124/api/swagger)
 - **System Health Check**: [http://143.198.77.124/api/health](http://143.198.77.124/api/health)
 
-Every push to `main` is deployed automatically by GitHub Actions ([`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)): the workflow connects to the Droplet over SSH, pulls the latest code into `/opt/alumni`, rebuilds the `server` and `client` containers (the database container and its volume are left untouched), and checks that the API and the public site respond. It can also be run manually from **Actions → Deploy → Run workflow**. The deploy only starts after the API test suite passes.
+Every push to `main` is deployed automatically by GitHub Actions ([`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)): the workflow connects to the Droplet over SSH, pulls the latest code into `/opt/alumni`, rebuilds the `server` and `client` containers (the database container and its volume are left untouched), and checks that the API and the public site respond. It can also be run manually from **Actions → Deploy → Run workflow**. The deploy only starts after the API tests and the browser tests pass.
 
 ### 5. Tests & Maintenance
 
@@ -561,7 +561,15 @@ npm run db:cleanup-demo                    # list leftover demo/seed rows (dry r
 npm run db:cleanup-demo -- --apply         # remove them in one transaction
 ```
 
-The tests boot the real server and cover security headers, CORS, sign-up and login, token tampering and logout, rate limiting, role-based access, alumni messaging, and the job application rules (no duplicate, closed or self applications).
+Browser (end-to-end) tests, from the repository root (needs Node 22+ and Google Chrome; ports 3000 and 5001 must be free):
+
+```bash
+npm run test:e2e                           # set CHROME_PATH if Chrome is not in a standard location
+```
+
+They start the API (in-memory store, no real email) and the web client, then drive headless Chrome through the main flows: language switch, announcements, applying to a job with notifications and status changes, messaging, email verification, data export and account deletion, the admin charts, and phone-width layout. Failure screenshots go to `e2e/artifacts/`.
+
+The API tests boot the real server and cover security headers, CORS, sign-up and login, token tampering and logout, rate limiting, role-based access, alumni messaging, and the job application rules (no duplicate, closed or self applications).
 
 ### 6. Backups
 

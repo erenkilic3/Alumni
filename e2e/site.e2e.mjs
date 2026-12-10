@@ -1,0 +1,284 @@
+/**
+ * Browser end-to-end tests: real pages, real API (in-memory store), headless Chrome.
+ * Run from the repository root:  npm run test:e2e
+ */
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startServers, Browser, api, member } from './lib.mjs';
+
+let servers;
+let browser;
+let admin;
+
+before(async () => {
+  servers = await startServers();
+  browser = await Browser.launch();
+
+  // The in-memory store ships one admin account; give it a known password.
+  const forgot = await api('POST', '/api/forgot-password', { body: { email: 'eren@alumni.edu' } });
+  assert.ok(forgot.json && forgot.json.devResetToken, `no dev reset token: ${forgot.text}`);
+  const reset = await api('POST', '/api/reset-password', { body: { token: forgot.json.devResetToken, password: 'password123', confirmPassword: 'password123' } });
+  assert.equal(reset.status, 200, reset.text);
+  const login = await api('POST', '/api/login', { body: { email: 'eren@alumni.edu', password: 'password123' } });
+  assert.equal(login.status, 200, login.text);
+  admin = { token: login.json.token, user: login.json.user };
+});
+
+after(async () => {
+  if (browser) await browser.close();
+  if (servers) servers.stop();
+});
+
+/** Run a scenario in a fresh, isolated tab; screenshot on failure; fail on page JS errors. */
+function scenario(name, fn, viewport) {
+  test(name, async () => {
+    const page = await browser.newPage(viewport);
+    try {
+      await fn(page);
+      assert.deepEqual(page.errors, [], 'no JavaScript errors on the page');
+    } catch (err) {
+      const shot = await page.screenshot(name).catch(() => null);
+      if (shot) err.message += `\n  screenshot: ${shot}`;
+      throw err;
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+const verified = (m) => ({ ...m, userOverrides: { emailVerified: true } });
+
+async function postJob(owner, title = 'Frontend Intern') {
+  const res = await api('POST', '/api/jobs', {
+    token: owner.token,
+    body: { title, company: 'Acme', location: 'Istanbul', type: 'Internship', description: 'Build interfaces with our design team.' }
+  });
+  assert.ok(res.status === 200 || res.status === 201, res.text);
+  return (res.json.data || res.json.job || res.json).id;
+}
+
+/* ------------------------------------------------------------------ public pages */
+
+scenario('home page renders and the language toggle switches to Turkish and back', async (page) => {
+  await page.goto('/');
+  await page.waitFor(`document.querySelector('.lang-toggle-btn')`, { message: 'language toggle' });
+  assert.equal(await page.eval(`document.documentElement.lang`), 'en');
+  await page.click('.lang-toggle-btn');
+  await page.waitFor(`document.documentElement.lang === 'tr' && localStorage.getItem('alumni_lang') === 'tr'`, { message: 'Turkish mode' });
+  await page.goto('/news');
+  await page.waitFor(`document.querySelector('.news-head h1')?.textContent === 'Duyurular'`, { message: 'Turkish heading on /news' });
+  await page.click('.lang-toggle-btn');
+  await page.waitFor(`document.documentElement.lang === 'en' && document.querySelector('.news-head h1')?.textContent === 'Announcements'`, { message: 'back to English' });
+});
+
+scenario('news: list, pinned first, category filter, search, detail and missing item', async (page) => {
+  const make = (title, category, isPinned = false) => api('POST', '/api/announcements', {
+    token: admin.token,
+    body: { title, content: `${title}: details for everyone.`, category, isPinned, status: 'ACTIVE' }
+  });
+  assert.equal((await make('Career fair on campus', 'CAREER')).status, 201);
+  assert.equal((await make('Spring reunion dinner', 'EVENT')).status, 201);
+  assert.equal((await make('Library hours change', 'GENERAL', true)).status, 201);
+
+  await page.goto('/news');
+  await page.waitFor(`document.querySelectorAll('#newsList a.news-item').length >= 3`, { message: 'news items' });
+  assert.ok(await page.eval(`document.querySelector('#newsList a.news-item').classList.contains('pinned')`), 'pinned first');
+  const total = await page.eval(`document.querySelectorAll('#newsList a.news-item').length`);
+
+  await page.click('.chip[data-cat=EVENT]');
+  await page.waitFor(`location.search.includes('category=') && [...document.querySelectorAll('#newsList a.news-item')].every(a => a.textContent.includes('reunion') || a.querySelector('.tag-event'))`, { message: 'EVENT filter' });
+
+  await page.goto('/news');
+  await page.waitFor(`document.querySelectorAll('#newsList a.news-item').length === ${total}`);
+  await page.eval(`(() => { const s = document.getElementById('newsSearch'); s.value = 'zzzz-nothing'; s.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await page.waitFor(`document.getElementById('newsReset')`, { message: 'empty state with reset' });
+  await page.click('#newsReset');
+  await page.waitFor(`document.querySelectorAll('#newsList a.news-item').length === ${total}`, { message: 'reset restores list' });
+
+  await page.eval(`[...document.querySelectorAll('#newsList a.news-item')].find(a => a.textContent.includes('Career fair')).click(), true`);
+  await page.waitFor(`location.pathname.startsWith('/news/') && document.querySelector('.article h1')?.textContent.includes('Career fair')`, { message: 'detail page' });
+
+  await page.goto('/news/does-not-exist');
+  await page.waitFor(`document.body.innerText.includes("isn't available")`, { message: 'missing announcement message' });
+});
+
+scenario('old server-rendered URLs redirect to the new pages', async (page) => {
+  await page.goto('http://localhost:5001/announcements');
+  await page.waitFor(`location.href === 'http://localhost:3000/news'`, { message: 'redirect /announcements → /news' });
+});
+
+/* ------------------------------------------------------------------ jobs and notifications */
+
+scenario('student applies to a job; poster is notified and shortlists; student sees the new status', async (page) => {
+  const alumna = verified(await member('ALUMNI', { name: 'Ayla Mezun', company: 'Acme', graduationYear: 2019 }));
+  const student = verified(await member('STUDENT', { name: 'Can Öğrenci' }));
+  const jobId = await postJob(alumna, 'Frontend Intern');
+
+  // Guest sees the sign-in prompt.
+  await page.goto(`/jobs/${jobId}`);
+  await page.waitFor(`/Log in to apply/.test(document.body.innerText)`, { message: 'guest call to action' });
+
+  // Student applies through the form.
+  await page.signIn(student);
+  await page.goto(`/jobs/${jobId}`);
+  await page.fill('#coverLetter', 'I build side projects in Node.js and would love to learn from your team.');
+  await page.eval(`document.getElementById('applyForm').requestSubmit(), true`);
+  await page.waitFor(`document.querySelector('.tracker li.current')?.innerText.startsWith('Applied')`, { message: 'tracker shows Applied' });
+
+  // Poster gets a notification and opens the job from it.
+  await page.signIn(alumna);
+  await page.goto('/');
+  await page.waitFor(`document.querySelector('.notif-count') && !document.querySelector('.notif-count').hidden && document.querySelector('.notif-count').textContent === '1'`, { message: 'unread notification badge' });
+  await page.click('.notif-trigger');
+  await page.waitFor(`document.querySelector('.notif-item.unread')?.textContent.includes('Frontend Intern')`, { message: 'notification item' });
+  await page.click('.notif-item');
+  await page.waitFor(`location.pathname === '/jobs/${jobId}' && /Applicants \\(1\\)/.test(document.body.innerText)`, { message: 'job page with applicant' });
+
+  // Poster shortlists the applicant.
+  await page.waitFor(`document.querySelector('select[data-app]')`);
+  await page.eval(`(() => { const s = document.querySelector('select[data-app]'); s.value = 'SHORTLISTED'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  let status;
+  for (let i = 0; i < 50 && status !== 'SHORTLISTED'; i++) {
+    const apps = await api('GET', `/api/jobs/${jobId}/applications`, { token: alumna.token });
+    const list = apps.json.data || apps.json.applications || apps.json;
+    status = String((Array.isArray(list) ? list : [])[0]?.status).toUpperCase();
+    if (status !== 'SHORTLISTED') await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.equal(status, 'SHORTLISTED', 'status saved');
+
+  // Student sees the new status and a notification about it (in Turkish).
+  await page.signIn(student, { lang: 'tr' });
+  await page.goto(`/jobs/${jobId}`);
+  await page.waitFor(`document.querySelector('.tracker li.current')`, { message: 'tracker' });
+  await page.click('.notif-trigger');
+  await page.waitFor(`document.querySelector('.notif-item .notif-text')?.textContent.includes('Frontend Intern')`, { message: 'status notification' });
+  await page.click('.notif-readall');
+  await page.waitFor(`document.querySelector('.notif-count').hidden && !document.querySelector('.notif-item.unread')`, { message: 'mark all as read' });
+});
+
+/* ------------------------------------------------------------------ messaging */
+
+scenario('student contacts an alumna from her profile; she replies in Messages', async (page) => {
+  const alumna = verified(await member('ALUMNI', { name: 'Selin Mentor', company: 'Globex', graduationYear: 2017, isMentor: true }));
+  const student = verified(await member('STUDENT', { name: 'Deniz Öğrenci' }));
+
+  await page.goto('/messages');
+  await page.waitFor(`location.pathname === '/login'`, { message: 'guest is sent to log in' });
+
+  await page.signIn(student);
+  await page.goto(`/people/${alumna.alumni.id}`);
+  await page.fill('#contactText', 'Hello! How did you prepare for backend interviews?');
+  await page.eval(`document.getElementById('contactForm').requestSubmit(), true`);
+  await page.waitFor(`document.querySelector('.form-msg.success')`, { message: 'message sent confirmation' });
+
+  await page.signIn(alumna);
+  await page.goto('/');
+  await page.waitFor(`(() => { const b = document.querySelector('[data-unread]'); return b && !b.hidden && b.textContent === '1'; })()`, { message: 'unread message badge' });
+  await page.goto('/messages');
+  await page.waitFor(`/backend interviews/.test(document.getElementById('threadMessages')?.innerText || '')`, { message: 'thread opened' });
+  await page.fill('#replyText', 'Mostly system design practice. Happy to have a call!');
+  await page.eval(`document.getElementById('replyText').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })), true`);
+  await page.waitFor(`document.querySelectorAll('.bubble.mine').length === 1`, { message: 'reply shown' });
+  await page.waitFor(`document.querySelector('[data-unread]').hidden`, { message: 'badge cleared' });
+});
+
+/* ------------------------------------------------------------------ account */
+
+scenario('email verification: banner, resend, confirm page, badge', async (page) => {
+  const m = await member('ALUMNI', { name: 'Vera Mezun', company: 'Acme', graduationYear: 2019 });
+  await page.signIn(m);
+  await page.goto('/');
+  await page.waitFor(`document.querySelector('.verify-banner')`, { message: 'verification banner' });
+  await page.click('.verify-resend');
+  await page.waitFor(`document.querySelector('.verify-dev')`, { message: 'development confirm link' });
+  await page.click('.verify-dev');
+  await page.waitFor(`document.querySelector('#verifyCard h1')?.textContent === 'Email confirmed'`, { message: 'confirmed' });
+  assert.equal(await page.eval(`location.search`), '', 'token removed from the address bar');
+  assert.equal(await page.eval(`JSON.parse(localStorage.getItem('alumni_auth_user')).emailVerified`), true);
+  await page.goto('/');
+  await page.waitFor(`document.querySelector('.primary-nav') && !document.querySelector('.verify-banner')`, { message: 'banner gone' });
+  await page.goto(`/people/${m.alumni.id}`);
+  await page.waitFor(`document.querySelector('.verified-badge')`, { message: 'verified badge' });
+  await page.goto('/verify-email?token=bogus.x');
+  await page.waitFor(`document.querySelector('#verifyCard h1')?.textContent === 'This link has expired'`, { message: 'bad link message' });
+});
+
+scenario('account: download my data, wrong password is refused, delete signs out', async (page) => {
+  const m = verified(await member('ALUMNI', { name: 'Deniz Silinecek', company: 'Acme', graduationYear: 2018 }));
+  await page.signIn(m);
+  await page.goto('/profile');
+  await page.waitFor(`document.getElementById('exportBtn') && getComputedStyle(document.getElementById('dataPanel')).display !== 'none'`, { message: 'data panel' });
+  await page.eval(`(() => {
+    const create = URL.createObjectURL;
+    URL.createObjectURL = (b) => { window.__blob = b; return create(b); };
+    HTMLAnchorElement.prototype.click = function () { window.__download = this.download; };
+    document.getElementById('exportBtn').click();
+    return true;
+  })()`);
+  await page.waitFor(`window.__download`, { message: 'export download' });
+  assert.equal(await page.eval(`window.__blob.text().then((t) => JSON.parse(t).account.email)`), m.email);
+
+  await page.click('#deleteOpenBtn');
+  await page.fill('#deleteSecret', 'not-my-password');
+  await page.eval(`document.getElementById('deleteForm').requestSubmit(), true`);
+  await page.waitFor(`document.getElementById('deleteMsg').textContent.trim()`, { message: 'wrong password message' });
+  assert.ok(await page.eval(`!!localStorage.getItem('alumni_auth_token')`), 'still signed in');
+
+  await page.fill('#deleteSecret', 'password123');
+  await page.eval(`document.getElementById('deleteForm').requestSubmit(), true`);
+  await page.waitFor(`location.pathname === '/' && document.body.innerText.includes('Your account has been deleted.')`, { message: 'deleted notice', timeout: 10000 });
+  assert.equal(await page.eval(`localStorage.getItem('alumni_auth_token')`), null);
+  const login = await api('POST', '/api/login', { body: { email: m.email, password: 'password123' } });
+  assert.equal(login.status, 401);
+});
+
+/* ------------------------------------------------------------------ admin */
+
+scenario('admin dashboard shows the insight charts with tooltips and table view', async (page) => {
+  const now = Date.now();
+  const day = (n) => new Date(now - n * 864e5).toISOString();
+  const statuses = ['PENDING', 'REVIEWING', 'SHORTLISTED', 'ACCEPTED', 'REJECTED'];
+  const depts = ['Computer Engineering', 'Industrial Engineering', 'Business Administration', 'Psychology', 'Architecture', 'Law', 'Medicine', 'Physics'];
+  // Synthetic overview so the charts have a known shape regardless of the store.
+  const overview = {
+    success: true,
+    admin: { name: 'Admin', role: 'ADMIN' },
+    counts: { users: 30, alumni: 16, announcements: 0, jobs: 4, applications: 20 },
+    data: {
+      users: [...Array(30)].map((_, i) => ({ id: `u${i}`, name: `User ${i}`, email: `u${i}@x.test`, role: i < 2 ? 'ADMIN' : i % 3 ? 'STUDENT' : 'ALUMNI', createdAt: day((i * 37) % 84) })),
+      alumni: [...Array(16)].map((_, i) => ({ id: `a${i}`, name: `Alum ${i}`, department: depts[(i * i) % depts.length], createdAt: day(i * 3) })),
+      announcements: [],
+      jobs: [...Array(4)].map((_, i) => ({ id: `j${i}`, title: `Job ${i}`, company: 'C', status: 'ACTIVE', createdAt: day(i * 5) })),
+      applications: [...Array(20)].map((_, i) => ({ id: `p${i}`, jobId: 'j1', applicantName: 'X', status: statuses[i % 5], createdAt: day((i * 17) % 80) }))
+    }
+  };
+  await page.beforeLoad(`
+    localStorage.setItem('alumni_auth_token', ${JSON.stringify(admin.token)});
+    localStorage.setItem('alumni_auth_user', ${JSON.stringify(JSON.stringify({ ...admin.user, emailVerified: true }))});
+    const overview = ${JSON.stringify(JSON.stringify(overview))};
+    const realFetch = window.fetch.bind(window);
+    window.fetch = (url, opts) => String(url).includes('/api/admin/overview')
+      ? Promise.resolve(new Response(overview, { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      : realFetch(url, opts);
+  `);
+  await page.goto('/admin');
+  await page.waitFor(`document.querySelectorAll('#adminInsights .viz-card').length === 4`, { message: 'four chart cards' });
+  assert.equal(await page.eval(`document.querySelectorAll('#adminInsights .viz-mark').length`), 24, '12 weeks × 2 series');
+  assert.ok(await page.eval(`document.querySelectorAll('.viz-seg-part').length`) > 0, 'segmented bars');
+  assert.ok(await page.eval(`document.querySelectorAll('.viz-rank-row').length`) >= 3, 'ranked bars');
+  await page.eval(`document.querySelector('.viz-seg-part').dispatchEvent(new PointerEvent('pointerenter')), true`);
+  await page.waitFor(`!document.querySelector('.viz-tip').hidden && document.querySelector('.viz-tip').textContent`, { message: 'tooltip' });
+  await page.eval(`document.querySelectorAll('.viz-toggle')[0].click(), true`);
+  await page.waitFor(`document.querySelectorAll('.viz-alt')[0].hidden === false && document.querySelectorAll('.viz-alt')[0].querySelectorAll('tbody tr').length === 12`, { message: 'table view' });
+});
+
+scenario('mobile: navigation and pages fit a phone screen', async (page) => {
+  const student = verified(await member('STUDENT', { name: 'Ece Mobil' }));
+  await page.signIn(student);
+  for (const path of ['/', '/news', '/messages', '/profile']) {
+    await page.goto(path);
+    await page.waitFor(`document.readyState === 'complete' && document.querySelector('header, nav')`, { message: `page ${path}` });
+    const overflow = await page.eval(`document.documentElement.scrollWidth - window.innerWidth`);
+    assert.ok(overflow <= 1, `${path} scrolls sideways by ${overflow}px`);
+  }
+}, { width: 390, height: 800, mobile: true });
