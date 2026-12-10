@@ -420,7 +420,8 @@ const handleHealth = (req, res) => {
     timestamp: new Date().toISOString(),
     postgresConnected: db.isDbConnected,
     environment: process.env.NODE_ENV || 'development',
-    serverVersion: '1.0.0'
+    serverVersion: '1.0.0',
+    commit: process.env.GIT_COMMIT || null
   });
 };
 

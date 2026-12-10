@@ -106,13 +106,16 @@ jobs:
             git merge --ff-only origin/main
 
             # Rebuild app containers; the database container and its volume are left as-is.
+            # GIT_COMMIT is reported by /api/health so anyone can see which commit is live.
+            export GIT_COMMIT="$(git rev-parse --short=7 HEAD)"
             docker compose up -d --build --remove-orphans server client
             docker image prune -f >/dev/null
 
             echo "Waiting for the API to report healthy..."
             for i in $(seq 1 30); do
-              if curl -fsS http://127.0.0.1:5001/api/health >/dev/null; then
-                echo "API healthy"
+              health="$(curl -fsS http://127.0.0.1:5001/api/health 2>/dev/null || true)"
+              if [[ "$health" == *"\"commit\":\"$GIT_COMMIT\""* ]]; then
+                echo "API healthy on $GIT_COMMIT"
                 docker compose ps
                 exit 0
               fi

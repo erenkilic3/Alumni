@@ -44,6 +44,8 @@ services:
       CLIENT_URL: ${CLIENT_URL:-http://localhost:3000}
       # Public address used in email links, e.g. https://143-198-77-124.sslip.io
       PUBLIC_URL: ${PUBLIC_URL:-}
+      # Commit being deployed (set by the deploy workflow), shown by /api/health
+      GIT_COMMIT: ${GIT_COMMIT:-}
       # Session signing secret (generate with: openssl rand -hex 32)
       AUTH_SECRET: ${AUTH_SECRET:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
