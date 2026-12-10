@@ -821,3 +821,86 @@ test('profiles: links and experience; CVs are private except to posters of jobs 
   assert.equal((await api('GET', '/api/me/cv/info', { token: student.token })).json.cv, null);
   assert.equal((await get(owner)).status, 404);
 });
+
+test('moderation: reports go to the admin queue; blocks stop contact; suspended members are locked out', async () => {
+  const reporter = users.guest1;
+  const bad = users.outsider;          // alumni with a profile
+  const adminTok = await adminToken();
+
+  // Reporting a profile
+  const report = (who, body) => api('POST', '/api/reports', { token: who && who.token, body });
+  assert.equal((await report(null, { targetType: 'profile', targetId: bad.alumni.id, reason: 'SPAM' })).status, 401);
+  assert.equal((await report(reporter, { targetType: 'profile', targetId: bad.alumni.id, reason: 'NOPE' })).status, 400);
+  assert.equal((await report(reporter, { targetType: 'profile', targetId: bad.alumni.id, reason: 'OTHER' })).status, 400, 'OTHER needs details');
+  assert.equal((await report(reporter, { targetType: 'job', targetId: 'missing', reason: 'SPAM' })).status, 404);
+  assert.equal((await report(bad, { targetType: 'profile', targetId: bad.alumni.id, reason: 'SPAM' })).status, 400, 'not your own');
+  const first = await report(reporter, { targetType: 'profile', targetId: bad.alumni.id, reason: 'FAKE', details: 'Not a real graduate.' });
+  assert.equal(first.status, 201, first.text);
+  const again = await report(reporter, { targetType: 'profile', targetId: bad.alumni.id, reason: 'FAKE' });
+  assert.equal(again.status, 200);
+  assert.equal(again.json.duplicate, true);
+
+  // Reporting a job, which the admin removes
+  const job = await api('POST', '/api/jobs', { token: bad.token, body: { title: 'Easy money', company: 'Shady', location: 'Remote', type: 'Full-time', description: 'Send us a fee to apply.' } });
+  assert.equal(job.status, 201, job.text);
+  const jobId = (job.json.job || job.json.jobPosting || job.json).id;
+  assert.equal((await report(reporter, { targetType: 'job', targetId: jobId, reason: 'SCAM' })).status, 201);
+
+  // Admin queue
+  assert.equal((await api('GET', '/api/admin/reports', { token: reporter.token })).status, 403);
+  const queue = await api('GET', '/api/admin/reports', { token: adminTok });
+  assert.equal(queue.status, 200, queue.text);
+  const profileReport = queue.json.reports.find((r) => r.targetType === 'profile' && r.targetId === String(bad.alumni.id));
+  const jobReport = queue.json.reports.find((r) => r.targetType === 'job' && r.targetId === String(jobId));
+  assert.ok(profileReport && jobReport, queue.text);
+  assert.equal(profileReport.targetUserId, String(bad.user.id));
+  assert.equal(profileReport.reportsAgainstUser, 2);
+  assert.equal(profileReport.targetLink, `/people/${bad.alumni.id}`);
+  assert.ok(queue.json.openCount >= 2);
+  const adminNotes = await api('GET', '/api/me/notifications', { token: adminTok });
+  assert.ok((adminNotes.json.notifications || []).some((n) => n.type === 'report_filed'), 'admins are notified');
+
+  const resolve = (id, body) => api('POST', `/api/admin/reports/${id}/resolve`, { token: adminTok, body });
+  assert.equal((await resolve(profileReport.id, { action: 'remove' })).status, 400, 'profiles are suspended, not removed');
+  const removed = await resolve(jobReport.id, { action: 'remove', note: 'Asks for a fee.' });
+  assert.equal(removed.status, 200, removed.text);
+  assert.equal(removed.json.resolution, 'removed');
+  assert.equal((await api('GET', `/api/jobs/${jobId}`)).status, 404);
+  assert.equal((await resolve(jobReport.id, { action: 'dismiss' })).status, 409, 'already handled');
+
+  // Blocking: the reported member can no longer message the reporter's... the other way round
+  assert.equal((await api('PUT', `/api/users/${reporter.user.id}/block`, { token: reporter.token })).status, 400, 'not yourself');
+  assert.equal((await api('PUT', `/api/users/${bad.user.id}/block`, { token: reporter.token })).status, 200);
+  const state = await api('GET', `/api/users/${bad.user.id}/block`, { token: reporter.token });
+  assert.deepEqual([state.json.blocked, state.json.contactable], [true, false]);
+  const theirView = await api('GET', `/api/users/${reporter.user.id}/block`, { token: bad.token });
+  assert.deepEqual([theirView.json.blocked, theirView.json.contactable], [false, false]);
+  const msg = await api('POST', `/api/alumni/${bad.alumni.id}/contact`, { token: reporter.token, body: { message: 'Hello there, a question for you.' } });
+  assert.equal(msg.status, 403, msg.text);
+  const list = await api('GET', '/api/me/blocks', { token: reporter.token });
+  assert.equal(list.json.blocks[0].userId, String(bad.user.id));
+  assert.equal(list.json.blocks[0].alumniId, String(bad.alumni.id));
+  assert.equal((await api('DELETE', `/api/users/${bad.user.id}/block`, { token: reporter.token })).status, 200);
+  assert.equal((await api('POST', `/api/alumni/${bad.alumni.id}/contact`, { token: reporter.token, body: { message: 'Hello there, a question for you.' } })).status, 201);
+
+  // Suspension from the report
+  const suspended = await resolve(profileReport.id, { action: 'suspend', note: 'Fake profile.' });
+  assert.equal(suspended.status, 200, suspended.text);
+  const locked = await api('GET', '/api/me/conversations', { token: bad.token });
+  assert.equal(locked.status, 401);
+  assert.equal(locked.json.suspended, true);
+  const login = await api('POST', '/api/login', { body: { email: bad.email, password: 'password123' } });
+  assert.equal(login.status, 403);
+  assert.match(login.json.error, /suspended/);
+  const closed = await api('GET', '/api/admin/reports?status=CLOSED', { token: adminTok });
+  assert.ok(closed.json.reports.some((r) => r.id === profileReport.id && r.resolution === 'suspended'));
+  const all = await api('GET', '/api/admin/suspensions', { token: adminTok });
+  assert.ok(all.json.suspensions[String(bad.user.id)]);
+
+  // Admins can't be suspended; lifting restores access
+  const me = (await api('GET', '/api/me', { token: adminTok })).json;
+  const adminId = (me.user || me).id;
+  assert.equal((await api('PUT', `/api/admin/users/${adminId}/suspension`, { token: adminTok, body: {} })).status, 400);
+  assert.equal((await api('DELETE', `/api/admin/users/${bad.user.id}/suspension`, { token: adminTok })).status, 200);
+  assert.equal((await api('POST', '/api/login', { body: { email: bad.email, password: 'password123' } })).status, 200);
+});

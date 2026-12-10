@@ -1,4 +1,5 @@
 const express = require('express');
+const { Blocks } = require('../models/moderation.model');
 const router = express.Router();
 const { signedIn } = require('../middlewares/guards');
 const { limits } = require('../middlewares/security');
@@ -94,6 +95,9 @@ router.post('/api/alumni/:id/contact', signedIn, limits.contact, async (req, res
       return res.status(400).json({ success: false, error: "You can't send a message to your own profile." });
     }
     const owner = alumni.userId ? await UserModel.findById(alumni.userId) : null;
+    if (owner && await Blocks.between(req.user.id, owner.id)) {
+      return res.status(403).json({ success: false, error: "You can't message this member.", blocked: true });
+    }
 
     // Writing again to the same person continues the existing conversation.
     const existing = await ContactModel.findThreadBetween(req.user.id, alumni.id);
@@ -270,7 +274,10 @@ router.get('/api/me/conversations/:id', signedIn, async (req, res, next) => {
         role: asOwner ? 'owner' : 'sender',
         withName: asOwner ? convo.fromName : ownerName,
         withAlumniId: asOwner ? null : convo.alumniId,
-        ownerUserId
+        withUserId: asOwner ? convo.fromUserId : ownerUserId,
+        ownerUserId,
+        blocked: await Blocks.between(me, asOwner ? convo.fromUserId : ownerUserId),
+        iBlocked: await Blocks.has(me, asOwner ? convo.fromUserId : ownerUserId)
       },
       messages
     });
@@ -289,6 +296,10 @@ router.post('/api/me/conversations/:id/messages', signedIn, limits.contact, asyn
     const found = await loadConversation(req, res);
     if (!found) return undefined;
     const { convo, alumni, asOwner } = found;
+    const otherId = asOwner ? convo.fromUserId : alumni && alumni.userId;
+    if (await Blocks.between(req.user.id, otherId)) {
+      return res.status(403).json({ success: false, error: "You can't message this member.", blocked: true });
+    }
 
     const reply = await ContactModel.addReply(convo.id, req.user.id, message, { fromOwner: asOwner });
 

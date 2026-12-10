@@ -127,6 +127,7 @@
 
   <footer class="footer"></footer>
   <script src="/nav-role.js"></script>
+  <script src="/moderation.js"></script>
   <script>
     (function () {
       const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
@@ -174,7 +175,7 @@
             </section>`;
         }
         return `
-          <section class="side-card">
+          <section class="side-card" id="contactCard">
             <h2>${verb}</h2>
             <p>${p.isMentor ? `${esc(p.name.split(' ')[0])} is open to mentoring.` : 'Introduce yourself and say why you are reaching out.'} You can continue the conversation in Messages.</p>
             <form id="contactForm" novalidate>
@@ -348,6 +349,11 @@
                   <h2>More from ${esc(p.department)}</h2>
                   ${similar.map((s) => `<a class="mini-person" href="/people/${encodeURIComponent(s.id)}">${avatarHtml(s)}<div><strong>${esc(s.name)}</strong><span>${esc([s.role, s.company].filter(Boolean).join(' at ') || 'Class of ' + s.graduationYear)}</span></div></a>`).join('')}
                 </section>` : ''}
+              ${user && p.userId && String(user.id) !== String(p.userId) ? `
+                <div class="safety-links" id="safetyLinks">
+                  <button type="button" id="reportProfileBtn">Report profile</button>
+                  <button type="button" id="blockBtn">Block</button>
+                </div>` : ''}
             </aside>
           </div>`;
 
@@ -357,7 +363,8 @@
           setTimeout(() => { e.target.textContent = 'Copy profile link'; }, 2000);
         });
 
-        if (document.getElementById('mentorCard')) mentorCard(p);
+        if (document.getElementById('safetyLinks')) wireSafety(p, first);
+        else if (document.getElementById('mentorCard')) mentorCard(p);
 
         const form = document.getElementById('contactForm');
         if (form) {
@@ -385,6 +392,39 @@
             }
           });
         }
+      }
+
+      // Report / block. Blocked either way: no messages or mentorship requests.
+      async function wireSafety(p, first) {
+        AlumniModeration.injectStyles();
+        const blockBtn = document.getElementById('blockBtn');
+        document.getElementById('reportProfileBtn').addEventListener('click', () => {
+          AlumniModeration.report({ targetType: 'profile', targetId: p.id, label: p.name });
+        });
+        const st = await AlumniModeration.state(p.userId);
+        const apply = (blocked, contactable) => {
+          blockBtn.textContent = blocked ? 'Unblock' : 'Block';
+          blockBtn.dataset.blocked = blocked ? '1' : '';
+          const card = document.getElementById('contactCard');
+          const mentor = document.getElementById('mentorCard');
+          if (!contactable) {
+            if (mentor) mentor.remove();
+            if (card) {
+              card.innerHTML = blocked
+                ? `<h2>You blocked ${esc(first)}</h2><p>You won't get messages or requests from them. Unblock to contact each other again.</p>`
+                : "<h2>Messaging unavailable</h2><p>You can't message this member.</p>";
+            }
+          }
+        };
+        apply(st.blocked, st.contactable);
+        if (st.contactable && document.getElementById('mentorCard')) mentorCard(p);
+        blockBtn.addEventListener('click', async () => {
+          if (blockBtn.dataset.blocked) {
+            if (await AlumniModeration.unblock(p.userId)) location.reload();
+          } else if (await AlumniModeration.block(p.userId, p.name)) {
+            apply(true, false);
+          }
+        });
       }
 
       async function load() {

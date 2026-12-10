@@ -223,6 +223,12 @@
       <div id="cvMsg" class="alert" role="alert"></div>
     </section>
 
+    <section id="blocksPanel" class="panel data-panel" style="display:none;">
+      <h2>Blocked members</h2>
+      <p class="sub">People you block can't message you or send you mentorship requests. They aren't told.</p>
+      <div id="blocksList"><p class="sub" style="margin:0">Loading…</p></div>
+    </section>
+
     <section id="dataPanel" class="panel data-panel" style="display:none;">
       <h2>Your data</h2>
       <p class="sub">Under KVKK you can get a copy of your data or delete your account at any time.</p>
@@ -338,6 +344,28 @@
         const res = await fetch(API_BASE + '/api/me/cv', { method: 'DELETE', headers: authHeadersCv() }).catch(() => null);
         if (res && res.ok) { showCv(null); cvAlert('CV removed.'); } else cvAlert('Could not remove your CV.', true);
       });
+
+      // ---- Blocked members
+      const blocksList = document.getElementById('blocksList');
+      document.getElementById('blocksPanel').style.display = 'block';
+      async function loadBlocks() {
+        const res = await fetch(API_BASE + '/api/me/blocks', { headers: authHeadersCv() }).catch(() => null);
+        const blocks = res && res.ok ? (await res.json()).blocks || [] : null;
+        if (!blocks) { blocksList.innerHTML = '<p class="sub" style="margin:0">Could not load the list.</p>'; return; }
+        if (!blocks.length) { blocksList.innerHTML = "<p class=\"sub\" style=\"margin:0\">You haven't blocked anyone.</p>"; return; }
+        const e = (v) => String(v || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        blocksList.innerHTML = blocks.map((b) => `
+          <div class="data-row">
+            <div><strong class="user-content">${b.alumniId ? `<a href="/people/${encodeURIComponent(b.alumniId)}">${e(b.name)}</a>` : e(b.name)}</strong></div>
+            <button type="button" class="btn btn-outline" data-unblock="${e(b.userId)}">Unblock</button>
+          </div>`).join('');
+        blocksList.querySelectorAll('[data-unblock]').forEach((btn) => btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          const r = await fetch(API_BASE + '/api/users/' + encodeURIComponent(btn.dataset.unblock) + '/block', { method: 'DELETE', headers: authHeadersCv() }).catch(() => null);
+          if (r && r.ok) loadBlocks(); else btn.disabled = false;
+        }));
+      }
+      loadBlocks();
 
       // ---- Personal data: export and account deletion
       const authHeaders = (extra) => Object.assign({}, extra || {}, token ? { Authorization: 'Bearer ' + token } : {});

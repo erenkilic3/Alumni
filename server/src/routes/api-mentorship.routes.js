@@ -6,6 +6,7 @@ const AlumniModel = require('../models/alumni.model');
 const UserModel = require('../models/user.model');
 const ContactModel = require('../models/contact.model');
 const notify = require('../services/notify.service');
+const { Blocks } = require('../models/moderation.model');
 
 /**
  * Mentorship requests.
@@ -65,6 +66,7 @@ router.post('/api/alumni/:id/mentorship', signedIn, async (req, res, next) => {
     if (!profile || !profile.userId) return bad(res, 'This alumni profile no longer exists.', 404);
     if (!profile.isMentor) return bad(res, 'This graduate is not taking mentorship requests right now.', 409);
     if (String(profile.userId) === String(req.user.id)) return bad(res, "You can't request mentorship from yourself.");
+    if (await Blocks.between(req.user.id, profile.userId)) return bad(res, "You can't send a request to this member.", 403);
     if (await Mentorships.findOpen(profile.userId, req.user.id)) return bad(res, 'You already have a request or mentorship with this mentor.', 409);
     if (await Mentorships.recentRequestsBy(req.user.id, 24) >= MAX_REQUESTS_PER_DAY) {
       return bad(res, `You can send up to ${MAX_REQUESTS_PER_DAY} mentorship requests a day. Please wait for replies.`, 429);

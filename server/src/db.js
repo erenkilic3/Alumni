@@ -355,6 +355,44 @@ async function initDb() {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
     `);
+    // Moderation: member reports, member-to-member blocks, account suspensions.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS reports (
+        id BIGSERIAL PRIMARY KEY,
+        reporter_user_id VARCHAR(255) REFERENCES users(id) ON DELETE SET NULL,
+        target_type VARCHAR(20) NOT NULL,
+        target_id VARCHAR(255) NOT NULL,
+        target_user_id VARCHAR(255) REFERENCES users(id) ON DELETE SET NULL,
+        target_label TEXT,
+        reason VARCHAR(30) NOT NULL,
+        details TEXT,
+        status VARCHAR(16) NOT NULL DEFAULT 'OPEN',
+        resolution VARCHAR(20),
+        admin_note TEXT,
+        handled_by VARCHAR(255),
+        handled_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uniq_report_open ON reports (reporter_user_id, target_type, target_id) WHERE status = 'OPEN'`);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_reports_status ON reports (status, created_at DESC)');
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS blocks (
+        blocker_user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        blocked_user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (blocker_user_id, blocked_user_id)
+      );
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_blocks_blocked ON blocks (blocked_user_id)');
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS suspensions (
+        user_id VARCHAR(255) PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        reason TEXT,
+        by_user_id VARCHAR(255),
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
     await pool.query(`
       CREATE TABLE IF NOT EXISTS avatars (
         alumni_id VARCHAR(255) PRIMARY KEY REFERENCES alumni(id) ON DELETE CASCADE,

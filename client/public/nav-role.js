@@ -376,6 +376,7 @@
     if (n.type === 'mentorship_accepted') return (d.name || 'Your mentor') + ' accepted your mentorship request.';
     if (n.type === 'mentorship_declined') return (d.name || 'The mentor') + ' declined your mentorship request.';
     if (n.type === 'mentorship_ended') return (d.name || 'Someone') + ' ended your mentorship.';
+    if (n.type === 'report_filed') return 'New report to review: ' + (d.label || '');
     return 'You have a new notification.';
   }
 
@@ -390,7 +391,8 @@
     mentorship_request: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
     mentorship_accepted: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
     mentorship_declined: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
-    mentorship_ended: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>'
+    mentorship_ended: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    report_filed: '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.33 2q2 0 3.67-.8a.5.5 0 0 1 .7.46v9.62a1 1 0 0 1-.4.8A6 6 0 0 1 16 15c-3 0-5-2-7.33-2q-2 0-3.67.8"/>'
   };
 
   function timeAgo(iso) {

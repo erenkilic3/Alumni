@@ -133,6 +133,7 @@
 
   <footer class="footer"></footer>
   <script src="/nav-role.js"></script>
+  <script src="/moderation.js"></script>
   <script>
     (function () {
       const LOCALE = document.documentElement.lang || 'en';
@@ -324,11 +325,17 @@
                     </div>
                   </div>
                 </section>
+                ${!isOwner && localStorage.getItem('alumni_auth_token') ? '<div class="safety-links"><button type="button" id="reportJobBtn">Report job</button></div>' : ''}
               </div>
             </aside>
           </div>`;
 
         bind(job, { myApp, isOwner, closed });
+        const reportBtn = document.getElementById('reportJobBtn');
+        if (reportBtn) {
+          AlumniModeration.injectStyles();
+          reportBtn.addEventListener('click', () => AlumniModeration.report({ targetType: 'job', targetId: job.id, label: `${job.title} · ${job.company}` }));
+        }
       }
 
       async function bindCv() {

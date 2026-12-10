@@ -14,6 +14,7 @@ const UserModel = require('../models/user.model');
 const db = require('../db');
 
 const TOKEN_PREFIX = 'as_tok_';
+const SUSPENDED_MESSAGE = 'This account has been suspended. Contact the site administrators if you think this is a mistake.';
 const SESSION_COOKIE = 'as_session';
 const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const revokedTokens = new Set(); // sha256 hashes of logged-out tokens
@@ -237,6 +238,12 @@ async function authMiddleware(req, res, next) {
     // The token only carries the user id; role and identity always come from the database.
     const user = await UserModel.findById(claims.id).catch(() => null);
     if (user) {
+      // A suspended account keeps its token but can't act until an admin lifts the suspension.
+      const { Suspensions } = require('../models/moderation.model');
+      if (await Suspensions.isSuspended(user.id).catch(() => false)) {
+        req.auth = { isAuthenticated: false, token, suspended: true };
+        return next();
+      }
       req.user = user;
       req.auth = { isAuthenticated: true, token, claims };
     }
@@ -264,6 +271,10 @@ async function requireAuth(req, res, next) {
 
   if (wantsBrowserHtml(req)) {
     return res.redirect('/login');
+  }
+
+  if (req.auth && req.auth.suspended) {
+    return res.status(401).json({ success: false, status: 401, error: SUSPENDED_MESSAGE, suspended: true });
   }
 
   const reason = req.auth && req.auth.revoked
@@ -408,3 +419,4 @@ module.exports.verifyToken = verifyToken;
 module.exports.extractToken = extractToken;
 module.exports.revokeToken = revokeToken;
 module.exports.isTokenRevoked = isTokenRevoked;
+module.exports.SUSPENDED_MESSAGE = SUSPENDED_MESSAGE;

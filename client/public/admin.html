@@ -465,6 +465,28 @@
     .viz-tip[hidden] { display: none; }
     @media (max-width: 860px) { .insights { grid-template-columns: 1fr; } }
     .tab-pane { display: none; }
+    .tab-count { display: inline-block; min-width: 18px; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--danger, #b42318); color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
+    .tab-count[hidden] { display: none; }
+    .report-filter { display: flex; gap: 6px; margin-bottom: 14px; }
+    .report-filter button { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-soft); font: inherit; font-size: 13px; cursor: pointer; }
+    .report-filter button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+    .report-list { display: grid; gap: 12px; }
+    .report-card { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 16px 18px; }
+    .report-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .report-reason { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 6px; background: var(--clay-wash); color: var(--clay); }
+    .report-type { font-size: 12px; color: var(--muted); }
+    .report-time { margin-left: auto; font-size: 12px; color: var(--muted); }
+    .report-title { font-weight: 600; font-size: 15px; margin: 0 0 4px; }
+    .report-title a { color: inherit; }
+    .report-meta { font-size: 13px; color: var(--muted); margin: 0; }
+    .report-details { margin: 10px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--surface-tint); font-size: 14px; white-space: pre-wrap; }
+    .report-flag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 6px; background: var(--surface-tint); color: var(--ink-soft); margin-left: 4px; }
+    .report-flag.warn { background: var(--clay-wash); color: var(--clay); }
+    .report-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+    .report-actions input { flex: 1 1 200px; min-width: 0; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
+    .report-outcome { margin-top: 10px; font-size: 13px; color: var(--ink-soft); }
+    .reports-empty { padding: 36px 20px; text-align: center; border: 1px dashed var(--line-strong); border-radius: 12px; color: var(--muted); }
+    .user-suspended { display: inline-block; margin-top: 4px; font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--danger, #b42318); }
     .tab-pane.active { display: block; }
 
     /* Create Forms */
@@ -653,7 +675,7 @@
       <div class="header-top">
         <div>
           <h1>Admin</h1>
-          <p>Manage members, directory records, announcements and jobs.</p>
+          <p>Manage members, directory records, announcements, jobs and reports.</p>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
           <a href="/admin/mail" class="btn btn-outline">Email</a>
@@ -697,6 +719,7 @@
       <button type="button" class="panel-tab" data-pane="announcements">Announcements</button>
       <button type="button" class="panel-tab" data-pane="jobs">Jobs</button>
       <button type="button" class="panel-tab" data-pane="applications">Applications</button>
+      <button type="button" class="panel-tab" data-pane="reports">Reports<span class="tab-count" id="reportCount" hidden></span></button>
     </div>
 
     <div class="workspace">
@@ -900,6 +923,15 @@
             </table>
           </div>
         </section>
+
+        <!-- Reports Pane -->
+        <section id="pane-reports" class="tab-pane">
+          <div class="report-filter" role="group" aria-label="Show reports">
+            <button type="button" data-report-status="OPEN" aria-pressed="true">Open</button>
+            <button type="button" data-report-status="CLOSED" aria-pressed="false">Handled</button>
+          </div>
+          <div id="reportList" class="report-list"></div>
+        </section>
       </div>
 
       <aside class="audit-panel">
@@ -990,7 +1022,10 @@
           document.getElementById('cntApplications').textContent = counts.applications;
 
           if (window.AdminInsights) window.AdminInsights.render(data);
+          suspensions = await fetch(API_BASE + '/api/admin/suspensions', { headers: getAuthHeaders() })
+            .then((r) => (r.ok ? r.json() : {})).then((d) => d.suspensions || {}).catch(() => ({}));
           renderUsers(data.users || []);
+          loadReports();
           renderAlumni(data.alumni || []);
           renderAnnouncements(data.announcements || []);
           renderJobs(data.jobs || []);
@@ -1019,12 +1054,114 @@
         }
       }
 
+      let suspensions = {};
+      let reportStatus = 'OPEN';
+      const REASON_TEXT = { SPAM: 'Spam', SCAM: 'Scam', HARASSMENT: 'Harassment', INAPPROPRIATE: 'Inappropriate', FAKE: 'Fake profile', OTHER: 'Other' };
+      const TYPE_TEXT = { profile: 'Profile', job: 'Job', event: 'Event', conversation: 'Conversation' };
+      const OUTCOME_TEXT = { dismissed: 'Dismissed', removed: 'Content removed', already_gone: 'Content was already gone', suspended: 'Member suspended' };
+
+      function when(iso) {
+        try { return new Date(iso).toLocaleString(document.documentElement.lang || 'en', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (_) { return ''; }
+      }
+
+      async function loadReports() {
+        const list = document.getElementById('reportList');
+        try {
+          const res = await fetch(API_BASE + '/api/admin/reports?status=' + reportStatus, { headers: getAuthHeaders() });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || 'Could not load reports.');
+          const badge = document.getElementById('reportCount');
+          badge.textContent = data.openCount;
+          badge.hidden = !data.openCount;
+          if (!data.reports.length) {
+            list.innerHTML = '<div class="reports-empty">' + (reportStatus === 'OPEN' ? 'No open reports. Nice and quiet.' : 'No handled reports yet.') + '</div>';
+            return;
+          }
+          list.innerHTML = data.reports.map((r) => {
+            const title = r.targetLink && r.targetExists ? `<a href="${escapeHtml(r.targetLink)}" target="_blank" rel="noopener">${escapeHtml(r.targetLabel)}</a>` : escapeHtml(r.targetLabel || '—');
+            const member = r.targetUserName
+              ? `Member: <strong>${escapeHtml(r.targetUserName)}</strong>${r.reportsAgainstUser > 1 ? `<span class="report-flag warn">${r.reportsAgainstUser} reports</span>` : ''}${r.targetUserSuspended ? '<span class="report-flag warn">Suspended</span>' : ''}`
+              : '';
+            const canRemove = r.status === 'OPEN' && r.targetType !== 'profile' && r.targetExists;
+            const canSuspend = r.status === 'OPEN' && r.targetUserId && !r.targetUserSuspended && r.targetUserRole !== 'ADMIN';
+            return `
+              <article class="report-card" data-report="${escapeHtml(r.id)}">
+                <div class="report-top">
+                  <span class="report-reason">${escapeHtml(REASON_TEXT[r.reason] || r.reason)}</span>
+                  <span class="report-type">${escapeHtml(TYPE_TEXT[r.targetType] || r.targetType)}${r.status === 'OPEN' && r.targetExists === false ? ' · <em>removed</em>' : ''}</span>
+                  <time class="report-time" datetime="${escapeHtml(r.createdAt)}">${escapeHtml(when(r.createdAt))}</time>
+                </div>
+                <p class="report-title user-content">${title}</p>
+                <p class="report-meta">Reported by ${escapeHtml(r.reporterName)}${member ? ' · ' + member : ''}</p>
+                ${r.details ? `<p class="report-details user-content">${escapeHtml(r.details)}</p>` : ''}
+                ${r.status === 'OPEN' ? `
+                  <div class="report-actions">
+                    <input type="text" maxlength="500" placeholder="Note for the record (optional)" aria-label="Note" data-note>
+                    <button type="button" class="btn btn-outline btn-sm" data-act="dismiss">Dismiss</button>
+                    ${canRemove ? `<button type="button" class="btn btn-outline btn-sm" data-act="remove">Remove ${escapeHtml((TYPE_TEXT[r.targetType] || '').toLowerCase())}</button>` : ''}
+                    ${canSuspend ? '<button type="button" class="btn btn-danger btn-sm" data-act="suspend">Suspend member</button>' : ''}
+                  </div>` : `
+                  <p class="report-outcome"><strong>${escapeHtml(OUTCOME_TEXT[r.resolution] || r.status)}</strong> · ${escapeHtml(when(r.handledAt))}${r.adminNote ? ' — <span class="user-content">' + escapeHtml(r.adminNote) + '</span>' : ''}</p>`}
+              </article>`;
+          }).join('');
+        } catch (err) {
+          list.innerHTML = '<div class="reports-empty">' + escapeHtml(err.message) + '</div>';
+        }
+      }
+
+      document.getElementById('reportList').addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-act]');
+        if (!btn) return;
+        const card = btn.closest('[data-report]');
+        const action = btn.dataset.act;
+        const confirmText = {
+          remove: 'Remove this content? This cannot be undone.',
+          suspend: 'Suspend this member? They will be signed out and unable to sign in until you lift the suspension.'
+        }[action];
+        if (confirmText && !confirm(confirmText)) return;
+        card.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+        const note = (card.querySelector('[data-note]') || {}).value || '';
+        try {
+          const res = await fetch(API_BASE + '/api/admin/reports/' + encodeURIComponent(card.dataset.report) + '/resolve', {
+            method: 'POST', headers: getAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ action, note })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || 'Could not update the report.');
+          const msg = 'Report #' + card.dataset.report + ': ' + (OUTCOME_TEXT[data.resolution] || data.resolution);
+          showBanner(msg);
+          logAudit(msg);
+          await loadOverview();
+        } catch (err) {
+          showBanner(err.message, true);
+          card.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+        }
+      });
+
+      document.querySelectorAll('[data-report-status]').forEach((b) => b.addEventListener('click', () => {
+        reportStatus = b.dataset.reportStatus;
+        document.querySelectorAll('[data-report-status]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        loadReports();
+      }));
+
+      document.getElementById('usersTableBody').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-suspend]');
+        if (!btn) return;
+        const id = btn.dataset.suspend;
+        if (btn.dataset.on) {
+          apiMutate('/api/admin/users/' + encodeURIComponent(id) + '/suspension', 'DELETE', null, 'Lifted suspension of ' + btn.dataset.name);
+          return;
+        }
+        const reason = prompt('Suspend ' + btn.dataset.name + '? They will be signed out and unable to sign in. Reason (kept for the record):', '');
+        if (reason === null) return;
+        apiMutate('/api/admin/users/' + encodeURIComponent(id) + '/suspension', 'PUT', { reason }, 'Suspended ' + btn.dataset.name);
+      });
+
       function renderUsers(users) {
         const tbody = document.getElementById('usersTableBody');
         tbody.innerHTML = users.map((u) => `
           <tr>
             <td class="mono-id">#${escapeHtml(u.id)}</td>
-            <td><strong>${escapeHtml(u.name)}</strong><br><span class="mono-id">${escapeHtml(u.email)}</span></td>
+            <td><strong>${escapeHtml(u.name)}</strong><br><span class="mono-id">${escapeHtml(u.email)}</span>${suspensions[u.id] ? '<br><span class="user-suspended">Suspended</span>' : ''}</td>
             <td><input class="inline-input" data-user-dept="${escapeHtml(u.id)}" value="${escapeHtml(u.department || '')}"></td>
             <td>
               <select class="inline-select" data-user-role="${escapeHtml(u.id)}">
@@ -1035,6 +1172,7 @@
             </td>
             <td class="row-actions">
               <button type="button" class="btn btn-outline btn-sm" onclick="window.__saveUser(${escapeHtml(JSON.stringify(String(u.id)))})">Save</button>
+              ${u.role === 'ADMIN' ? '' : `<button type="button" class="btn btn-outline btn-sm" data-suspend="${escapeHtml(u.id)}" data-name="${escapeHtml(u.name)}" data-on="${suspensions[u.id] ? '1' : ''}">${suspensions[u.id] ? 'Lift suspension' : 'Suspend'}</button>`}
               <button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteUser(${escapeHtml(JSON.stringify(String(u.id)))}, ${escapeHtml(JSON.stringify(String(u.name)))})">Delete</button>
             </td>
           </tr>
@@ -1194,6 +1332,11 @@
       });
 
       document.getElementById('refreshOverviewBtn').addEventListener('click', loadOverview);
+
+      // Deep link: /admin?tab=reports (used by report notifications)
+      const wantTab = new URLSearchParams(location.search).get('tab');
+      const tabBtn = wantTab && document.querySelector('.panel-tab[data-pane="' + wantTab.replace(/[^a-z]/g, '') + '"]');
+      if (tabBtn) tabBtn.click();
 
       loadOverview().catch((err) => showBanner(err.message, true));
     })();

@@ -5,7 +5,8 @@ const AnnouncementModel = require('../models/announcement.model');
 const JobPostingModel = require('../models/job-posting.model');
 const ApplicationModel = require('../models/application.model');
 const { MailtrapService, GoogleAuthService } = require('../services');
-const { issueToken, extractToken, revokeToken, setSessionCookie, clearSessionCookie } = require('../middlewares/auth.middleware');
+const { issueToken, extractToken, revokeToken, setSessionCookie, clearSessionCookie, SUSPENDED_MESSAGE } = require('../middlewares/auth.middleware');
+const { Suspensions } = require('../models/moderation.model');
 const { hashPassword, verifyPassword, validatePassword } = require('../utils/password');
 
 /**
@@ -366,6 +367,10 @@ class ApiUserController {
         });
       }
 
+      if (await Suspensions.isSuspended(user.id)) {
+        return res.status(403).json({ success: false, error: SUSPENDED_MESSAGE, suspended: true });
+      }
+
       const alumniProfile = await AlumniModel.findByUserId(user.id).catch(() => null);
       const token = issueToken(user);
       setSessionCookie(res, token);
@@ -616,6 +621,10 @@ class ApiUserController {
         welcomeEmail = await MailtrapService.sendWelcomeEmail(user).catch(() => null);
       } else {
         alumniProfile = await AlumniModel.findByUserId(user.id).catch(() => null);
+      }
+
+      if (!isNewUser && await Suspensions.isSuspended(user.id)) {
+        return res.status(403).json({ success: false, error: SUSPENDED_MESSAGE, suspended: true });
       }
 
       // Google only returns verified addresses (checked in GoogleAuthService).

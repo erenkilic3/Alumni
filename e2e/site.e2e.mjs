@@ -449,6 +449,58 @@ scenario('admin dashboard shows the insight charts with tooltips and table view'
   await page.waitFor(`document.querySelectorAll('.viz-alt')[0].hidden === false && document.querySelectorAll('.viz-alt')[0].querySelectorAll('tbody tr').length === 12`, { message: 'table view' });
 });
 
+scenario('moderation: a member reports and blocks a profile; an admin suspends from the report queue', async (page) => {
+  const target = verified(await member('ALUMNI', { name: 'Spam Hesap', company: 'Shady', graduationYear: 2010 }));
+  const reporter = verified(await member('STUDENT', { name: 'Elif Bildiren' }));
+
+  await page.signIn(reporter);
+  await page.goto(`/people/${target.alumni.id}`);
+  await page.waitFor(`document.getElementById('reportProfileBtn') && document.getElementById('contactForm')`, { message: 'safety links' });
+  await page.click('#reportProfileBtn');
+  await page.waitFor(`document.querySelector('dialog.mod-dialog[open]')`, { message: 'report dialog' });
+  await page.click('dialog.mod-dialog [data-send]');
+  await page.waitFor(`document.querySelector('.mod-msg').textContent === 'Choose a reason.'`, { message: 'reason required' });
+  await page.click('dialog.mod-dialog input[value="FAKE"]');
+  await page.fill('#modDetails', 'Copies another graduate\'s photo and name.');
+  await page.click('dialog.mod-dialog [data-send]');
+  await page.waitFor(`document.querySelector('.mod-msg.ok')`, { message: 'report sent' });
+  await page.click('dialog.mod-dialog [data-send]'); // Done
+  await page.waitFor(`!document.querySelector('dialog.mod-dialog')`, { message: 'dialog closed' });
+
+  await page.click('#blockBtn'); // confirm() is accepted by the test browser
+  await page.waitFor(`document.querySelector('#contactCard h2')?.textContent.startsWith('You blocked')`, { message: 'blocked state' });
+  const blocked = await api('POST', `/api/alumni/${target.alumni.id}/contact`, { token: reporter.token, body: { message: 'Should not go through at all.' } });
+  assert.equal(blocked.status, 403);
+
+  await page.goto('/profile');
+  await page.waitFor(`document.querySelector('[data-unblock]')`, { message: 'blocked list' });
+  assert.match(await page.text('#blocksList'), /Spam Hesap/);
+  await page.click('[data-unblock]');
+  await page.waitFor(`document.getElementById('blocksList').textContent.includes("You haven't blocked anyone.")`, { message: 'unblocked' });
+
+  // Admin handles it from the queue
+  await page.signIn(admin);
+  await page.goto('/admin?tab=reports');
+  await page.waitFor(`document.getElementById('pane-reports').classList.contains('active') && [...document.querySelectorAll('.report-card')].some((c) => c.textContent.includes('Spam Hesap'))`, { message: 'report in the queue' });
+  assert.ok(Number(await page.text('#reportCount')) >= 1);
+  await page.eval(`(() => {
+    const card = [...document.querySelectorAll('.report-card')].find((c) => c.textContent.includes('Spam Hesap'));
+    card.querySelector('[data-note]').value = 'Fake profile';
+    card.querySelector('[data-act="suspend"]').click();
+    return true;
+  })()`);
+  await page.waitFor(`document.getElementById('adminAlert').textContent.includes('Member suspended')`, { message: 'suspended banner' });
+
+  const login = await api('POST', '/api/login', { body: { email: target.email, password: target.password } });
+  assert.equal(login.status, 403);
+  assert.equal((await api('GET', '/api/me/conversations', { token: target.token })).json.suspended, true);
+
+  await page.click('[data-report-status="CLOSED"]');
+  await page.waitFor(`[...document.querySelectorAll('.report-card')].some((c) => c.textContent.includes('Spam Hesap') && c.textContent.includes('Member suspended'))`, { message: 'handled list' });
+  await page.click('.panel-tab[data-pane="users"]');
+  await page.waitFor(`[...document.querySelectorAll('#usersTableBody tr')].some((r) => r.textContent.includes('Spam Hesap') && r.textContent.includes('Lift suspension'))`, { message: 'suspended in users table' });
+});
+
 scenario('pwa: installable, and visited pages still open offline', async (page) => {
   const manifest = await (await fetch(APP + '/manifest.webmanifest')).json();
   assert.equal(manifest.display, 'standalone');

@@ -28,6 +28,10 @@ A modern, containerized platform designed for universities and educational insti
 - **📅 Events & Reunions** (`/events`):
   - Alumni and admins publish events (place or online link, optional capacity); members RSVP, see who is going and add the event to Google Calendar or any calendar app (`.ics`).
   - Everyone is notified of new events; people going are notified when the time or place changes or the event is cancelled.
+- **🛡️ Safety & Moderation**:
+  - Members report profiles, jobs, events and conversations (reason + details; reports are confidential) and block other members. Blocking stops messages and mentorship requests in both directions; the blocked list is on `/profile`.
+  - Admins get a notification for each new report and work through the **Reports** tab in `/admin` (`/admin?tab=reports`): dismiss, remove the content, or suspend the member. Repeat offenders are flagged by report count.
+  - Suspended accounts are signed out everywhere and can't sign in (password or Google) until an admin lifts the suspension from the Users tab.
 - **📊 Admin & Analytics Dashboard**:
   - Employment rate statistics, industry distribution charts, and user verification workflows.
 - **📱 Installable app (PWA)**:

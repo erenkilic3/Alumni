@@ -14,6 +14,7 @@ const Events = require('../models/event.model');
 const Mentorships = require('../models/mentorship.model');
 const SavedJobs = require('../models/saved-job.model');
 const { ProfileExtras, Cvs } = require('../models/profile.model');
+const { Reports, Blocks, Suspensions } = require('../models/moderation.model');
 
 async function jobsOf(user, alumni) {
   const byUser = await JobPostingModel.findByUserId(user.id).catch(() => []);
@@ -70,6 +71,10 @@ async function exportData(userId) {
   const savedJobIds = await SavedJobs.idsFor(user.id).catch(() => []);
   const extras = alumni ? await ProfileExtras.get(alumni.id).catch(() => null) : null;
   const cv = await Cvs.info(user.id).catch(() => null);
+  const reportsFiled = (await Reports.byReporter(user.id).catch(() => [])).map((r) => ({
+    targetType: r.targetType, about: r.targetLabel, reason: r.reason, details: r.details, status: r.status, createdAt: r.createdAt
+  }));
+  const blockedMembers = await Blocks.listBy(user.id).catch(() => []);
   const { avatar, ...profile } = alumni || {};
 
   return {
@@ -86,6 +91,8 @@ async function exportData(userId) {
     mentorshipsAsMentor: mentorships.asMentor,
     mentorshipsAsMentee: mentorships.asMentee,
     savedJobIds,
+    reportsFiled,
+    blockedMembers,
     notifications
   };
 }
@@ -120,6 +127,9 @@ async function deleteAccount(userId) {
   await SavedJobs.deleteForUser(user.id).catch(() => null);
   await Cvs.delete(user.id).catch(() => null);
   if (alumni) await ProfileExtras.delete(alumni.id).catch(() => null);
+  await Blocks.deleteForUser(user.id).catch(() => null);
+  await Reports.forgetUser(user.id).catch(() => null);
+  await Suspensions.lift(user.id).catch(() => null);
   await UserModel.delete(user.id);
   if (UserModel.passwordHashes) UserModel.passwordHashes.delete(String(user.id));
   return { deleted: true, ...summary, profile: Boolean(alumni) };

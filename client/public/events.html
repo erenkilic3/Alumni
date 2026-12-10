@@ -99,6 +99,7 @@
 
   <footer class="footer"></footer>
   <script src="/nav-role.js"></script>
+  <script src="/moderation.js"></script>
   <script>
     (function () {
       const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
@@ -350,8 +351,16 @@
                   <button type="button" class="btn btn-secondary btn-sm" id="deleteBtn">Cancel event</button>
                 </div><div id="formSlot"></div>` : ''}
               </article>
-              <aside>${rsvpCard(e)}${attendeesCard(e, attendees)}</aside>
+              <aside>${rsvpCard(e)}${attendeesCard(e, attendees)}
+                ${token() && !e.canManage ? '<div class="safety-links"><button type="button" id="reportEventBtn">Report event</button></div>' : ''}
+              </aside>
             </div>`;
+
+          const reportBtn = document.getElementById('reportEventBtn');
+          if (reportBtn) {
+            AlumniModeration.injectStyles();
+            reportBtn.addEventListener('click', () => AlumniModeration.report({ targetType: 'event', targetId: e.id, label: e.title }));
+          }
 
           const rsvp = document.getElementById('rsvpBtn');
           if (rsvp) rsvp.addEventListener('click', async () => {
