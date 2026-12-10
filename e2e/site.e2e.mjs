@@ -4,7 +4,7 @@
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServers, Browser, api, member, APP } from './lib.mjs';
+import { startServers, Browser, api, member, APP, API } from './lib.mjs';
 
 let servers;
 let browser;
@@ -542,6 +542,19 @@ scenario('pwa: installable, and visited pages still open offline', async (page) 
   } finally {
     await setOffline(false);
   }
+});
+
+scenario('monitoring: a browser error shows up in Admin → System and can be resolved', async (page) => {
+  const tag = 'E2E browser boom ' + Date.now().toString(36);
+  const sent = await fetch(API + '/api/client-errors', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: tag, source: APP + '/app.js', line: 7, page: '/jobs' }) });
+  assert.equal(sent.status, 204);
+  await page.signIn(admin);
+  await page.goto('/admin?tab=system');
+  await page.waitFor(`document.getElementById('pane-system').classList.contains('active') && document.querySelector('#sysTiles .sys-tile')`, { message: 'system tiles' });
+  await page.waitFor(`[...document.querySelectorAll('#errorList .report-card')].some((c) => c.textContent.includes(${JSON.stringify(tag)}))`, { message: 'error listed' });
+  assert.match(await page.text('#sysTiles'), /Running/);
+  await page.eval(`[...document.querySelectorAll('#errorList .report-card')].find((c) => c.textContent.includes(${JSON.stringify(tag)})).querySelector('[data-resolve]').click(), true`);
+  await page.waitFor(`[...document.querySelectorAll('#errorList .report-card.resolved')].some((c) => c.textContent.includes(${JSON.stringify(tag)}))`, { message: 'resolved' });
 });
 
 scenario('paging: long lists show a page at a time with "Show more"', async (page) => {

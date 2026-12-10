@@ -39,6 +39,7 @@ app.use(requireDatabaseInProduction);
 app.use('/api/', limits.api);
 app.use(authMiddleware);
 app.use(require('./middlewares/audit.middleware').auditMiddleware);
+app.use(require('./services/monitor.service').serverErrors);
 
 // In-memory alumni used only when PostgreSQL is unavailable. No placeholder profiles.
 let mockAlumni = [];
@@ -497,6 +498,7 @@ app.use(require('./routes/api-saved-job.routes'));
 app.use(require('./routes/api-profile.routes'));
 app.use(require('./routes/api-moderation.routes'));
 app.use(require('./routes/api-audit.routes'));
+app.use(require('./routes/api-system.routes'));
 
 // ==========================================================================
 // Swagger / OpenAPI 3.0 Documentation Module
@@ -2280,9 +2282,11 @@ app.use((err, req, res, next) => {
   return res.status(status).json({ success: false, error: messages[status] || 'The request could not be processed.' });
 });
 
+app.use(require('./services/monitor.service').keepError);
 app.use(guardian5xxMiddleware);
 
 if (require.main === module) {
+  require('./services/monitor.service').watchProcess();
   app.listen(PORT, () => {
     console.log(`🚀 Alumni API server listening on http://localhost:${PORT}`);
     require('./services/job-match.service').startReminderSchedule();

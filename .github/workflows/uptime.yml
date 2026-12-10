@@ -1,0 +1,100 @@
+# Checks the live site every 10 minutes. When it is down (after retries) it opens
+# a GitHub issue labelled "uptime" — GitHub emails the repository owner — and it
+# closes that issue with a note once the site is back. No secrets needed.
+#
+# Note: GitHub pauses scheduled workflows in repositories with no activity for
+# 60 days; any push re-enables them.
+
+name: Uptime
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+env:
+  HTTPS_URL: https://143-198-77-124.sslip.io
+  IP_URL: http://143.198.77.124
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check the site
+        id: probe
+        shell: bash
+        run: |
+          problems=()
+          check() { # name, command
+            local name="$1"; shift
+            for attempt in 1 2 3; do
+              if out=$("$@" 2>&1); then return 0; fi
+              [ "$attempt" -lt 3 ] && sleep 30
+            done
+            problems+=("$name: ${out:-no response}")
+          }
+          health() {
+            body=$(curl -fsS --max-time 15 "$HTTPS_URL/api/health") || { echo "request failed"; return 1; }
+            echo "$body" | grep -q '"status":"ok"' || { echo "unexpected answer: $body"; return 1; }
+            echo "$body" | grep -q '"postgresConnected":true' || { echo "database not connected: $body"; return 1; }
+          }
+          page() { code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$1"); [ "$code" = 200 ] || { echo "HTTP $code"; return 1; }; }
+          cert() {
+            end=$(echo | openssl s_client -connect "${HTTPS_URL#https://}:443" -servername "${HTTPS_URL#https://}" 2>/dev/null | openssl x509 -noout -enddate | cut -d= -f2) || { echo "could not read certificate"; return 1; }
+            left=$(( ($(date -d "$end" +%s) - $(date +%s)) / 86400 ))
+            [ "$left" -ge 10 ] || { echo "certificate expires in $left days ($end)"; return 1; }
+          }
+          check "API health ($HTTPS_URL/api/health)" health
+          check "Home page over HTTPS ($HTTPS_URL/)" page "$HTTPS_URL/"
+          check "Home page on the IP address ($IP_URL/)" page "$IP_URL/"
+          check "HTTPS certificate" cert
+          if [ ${#problems[@]} -eq 0 ]; then
+            echo "status=up" >> "$GITHUB_OUTPUT"
+            echo "All checks passed."
+          else
+            echo "status=down" >> "$GITHUB_OUTPUT"
+            { echo 'report<<EOF'; printf -- '- %s\n' "${problems[@]}"; echo 'EOF'; } >> "$GITHUB_OUTPUT"
+            printf -- '- %s\n' "${problems[@]}"
+          fi
+
+      - name: Open or update the outage issue
+        if: steps.probe.outputs.status == 'down'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT: ${{ steps.probe.outputs.report }}
+        shell: bash
+        run: |
+          gh label create uptime --color B42318 --description "Site availability alerts" --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --label uptime --state open --json number --jq '.[0].number')
+          now=$(date -u '+%Y-%m-%d %H:%M UTC')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "Still failing at $now:
+          $REPORT"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --label uptime --title "Site is down ($now)" --body "The scheduled uptime check failed at $now (3 attempts, 30 s apart):
+
+          $REPORT
+
+          Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          This issue closes itself when the site is back."
+          fi
+          exit 1
+
+      - name: Close the outage issue when the site is back
+        if: steps.probe.outputs.status == 'up'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          for n in $(gh issue list --repo "$GITHUB_REPOSITORY" --label uptime --state open --json number --jq '.[].number'); do
+            gh issue close "$n" --repo "$GITHUB_REPOSITORY" --comment "Back up at $(date -u '+%Y-%m-%d %H:%M UTC'): all checks pass."
+          done

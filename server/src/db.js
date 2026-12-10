@@ -355,6 +355,26 @@ async function initDb() {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
     `);
+    // Error monitoring: server 5xx and browser errors, grouped by fingerprint.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS error_groups (
+        fingerprint CHAR(40) PRIMARY KEY,
+        source VARCHAR(10) NOT NULL,
+        message TEXT NOT NULL,
+        route TEXT,
+        method VARCHAR(10),
+        status INTEGER,
+        sample_stack TEXT,
+        user_agent TEXT,
+        count INTEGER NOT NULL DEFAULT 1,
+        first_seen TIMESTAMPTZ DEFAULT NOW(),
+        last_seen TIMESTAMPTZ DEFAULT NOW(),
+        notified_at TIMESTAMPTZ,
+        resolved_at TIMESTAMPTZ
+      );
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_error_groups_last ON error_groups (last_seen DESC)');
+    await pool.query(`DELETE FROM error_groups WHERE last_seen < NOW() - INTERVAL '90 days'`);
     // Admin audit log: every change an admin makes, kept for a year.
     await pool.query(`
       CREATE TABLE IF NOT EXISTS audit_log (

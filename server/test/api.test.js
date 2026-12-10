@@ -81,6 +81,7 @@ before(async () => {
       ...process.env,
       PORT: String(port),
       NODE_ENV: 'test',
+      MONITOR_NOTIFY_IN_TESTS: '1',
       DATABASE_URL: process.env.TEST_DATABASE_URL || 'postgres://invalid:invalid@127.0.0.1:1/none',
       DB_HOST: '127.0.0.1',
       DB_PORT: '1',
@@ -964,4 +965,40 @@ test('list endpoints page with ?limit and ?page/offset, and return everything wi
   assert.equal(bad.json.pagination.page, 1);
   const anns = await api('GET', '/api/announcements?limit=2', { headers: { Accept: 'application/json' } });
   assert.ok(anns.json.pagination && anns.json.announcements.length <= 2);
+});
+
+test('monitoring: server 5xx and browser errors are grouped, admins are told, and can resolve them', async () => {
+  const adminTok = await adminToken();
+  assert.equal((await api('GET', '/api/test/boom')).status, 500);
+  assert.equal((await api('GET', '/api/test/boom?again=1')).status, 500);
+  assert.equal((await api('POST', '/api/client-errors', { body: { message: "TypeError: Cannot read properties of undefined (reading 'name')", source: 'https://site.example/app.js', line: 42, page: '/jobs?q=x', stack: 'at render (app.js:42:7)' } })).status, 204);
+  assert.equal((await api('POST', '/api/client-errors', { body: { message: 'Script error.' } })).status, 204);
+  assert.equal((await api('POST', '/api/client-errors', { body: { message: 'boom', source: 'chrome-extension://abc/x.js' } })).status, 204);
+
+  assert.equal((await api('GET', '/api/admin/system', { token: users.guest1.token })).status, 403);
+  const sys = await api('GET', '/api/admin/system', { token: adminTok });
+  assert.equal(sys.status, 200, sys.text);
+  assert.ok(sys.json.server.uptimeSeconds >= 0 && sys.json.server.node.startsWith('v'));
+  const boom = sys.json.errors.groups.find((g) => g.route === '/api/test/boom');
+  assert.ok(boom, JSON.stringify(sys.json.errors.groups));
+  assert.equal(boom.count, 2, 'two hits, one group');
+  assert.equal(boom.status, 500);
+  assert.match(boom.message, /Test explosion/);
+  const client = sys.json.errors.groups.find((g) => g.source === 'client' && g.route === '/jobs');
+  assert.ok(client && /app\.js:42/.test(client.message), 'browser error with its location');
+  assert.ok(!sys.json.errors.groups.some((g) => /Script error|chrome-extension/.test(g.message)), 'noise is ignored');
+  assert.ok(sys.json.errors.open >= 2);
+
+  const notes = await api('GET', '/api/me/notifications', { token: adminTok });
+  assert.ok(notes.json.notifications.some((n) => n.type === 'system_error'), 'admins are told');
+
+  assert.equal((await api('POST', `/api/admin/errors/${boom.fingerprint}/resolve`, { token: adminTok })).status, 200);
+  assert.equal((await api('POST', '/api/admin/errors/nope/resolve', { token: adminTok })).status, 404);
+  let after = (await api('GET', '/api/admin/system', { token: adminTok })).json.errors.groups.find((g) => g.fingerprint === boom.fingerprint);
+  assert.ok(after.resolvedAt);
+  await api('GET', '/api/test/boom');
+  await new Promise((r) => setTimeout(r, 100));
+  after = (await api('GET', '/api/admin/system', { token: adminTok })).json.errors.groups.find((g) => g.fingerprint === boom.fingerprint);
+  assert.equal(after.resolvedAt, null, 'comes back when it happens again');
+  assert.equal(after.count, 3);
 });

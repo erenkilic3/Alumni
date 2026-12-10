@@ -377,6 +377,7 @@
     if (n.type === 'mentorship_declined') return (d.name || 'The mentor') + ' declined your mentorship request.';
     if (n.type === 'mentorship_ended') return (d.name || 'Someone') + ' ended your mentorship.';
     if (n.type === 'report_filed') return 'New report to review: ' + (d.label || '');
+    if (n.type === 'system_error') return (d.source === 'client' ? 'Browser error: ' : 'Server error: ') + (d.message || '');
     return 'You have a new notification.';
   }
 
@@ -392,6 +393,7 @@
     mentorship_accepted: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
     mentorship_declined: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
     mentorship_ended: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    system_error: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
     report_filed: '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.33 2q2 0 3.67-.8a.5.5 0 0 1 .7.46v9.62a1 1 0 0 1-.4.8A6 6 0 0 1 16 15c-3 0-5-2-7.33-2q-2 0-3.67.8"/>'
   };
 
@@ -681,6 +683,36 @@
 
   if (typeof global !== 'undefined') {
     global.AlumniNav = AlumniNav;
+  }
+
+  // Report JavaScript errors so admins see them in Admin → System. A few per page at most.
+  if (typeof window !== 'undefined' && window.addEventListener && !global.__alumniErrorReporter) {
+    global.__alumniErrorReporter = true;
+    let sent = 0;
+    const seen = new Set();
+    const report = function (p) {
+      if (sent >= 5 || !p.message) return;
+      const key = p.message + '|' + (p.source || '') + '|' + (p.line || '');
+      if (seen.has(key)) return;
+      seen.add(key);
+      sent++;
+      try {
+        fetch(BACKEND_ORIGIN + '/api/client-errors', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(Object.assign({}, p, { page: location.pathname + location.search })),
+          keepalive: true
+        }).catch(function () {});
+      } catch (e) { /* ignore */ }
+    };
+    window.addEventListener('error', function (e) {
+      if (!e || !e.message) return; // failed images/scripts carry no message
+      report({ message: String(e.message).slice(0, 500), source: e.filename, line: e.lineno, col: e.colno, stack: e.error && e.error.stack ? String(e.error.stack).slice(0, 3000) : '' });
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      const r = e && e.reason;
+      report({ message: 'Unhandled promise rejection: ' + String((r && r.message) || r).slice(0, 400), stack: r && r.stack ? String(r.stack).slice(0, 3000) : '' });
+    });
   }
 
   // Installable app + offline copies of visited pages. Needs a secure origin (HTTPS or localhost).

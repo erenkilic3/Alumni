@@ -465,6 +465,19 @@
     .viz-tip[hidden] { display: none; }
     @media (max-width: 860px) { .insights { grid-template-columns: 1fr; } }
     .tab-pane { display: none; }
+    .sys-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 22px; }
+    .sys-tile { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--surface); }
+    .sys-tile span { display: block; font-size: 12px; color: var(--muted); }
+    .sys-tile strong { display: block; margin-top: 4px; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+    .sys-ok { color: var(--success, #0b7a5f); }
+    .sys-bad { color: var(--danger, #b42318); }
+    .sys-head h3 { margin: 0 0 4px; font-size: 16px; }
+    .sys-head p { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+    .err-msg { margin: 0 0 4px; font: 500 13px/1.45 var(--font-mono); overflow-wrap: anywhere; }
+    .err-stack { margin: 8px 0 0; }
+    .err-stack summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+    .err-stack pre { margin: 6px 0 0; padding: 10px; border-radius: 8px; background: var(--surface-tint); font: 11px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
+    .report-card.resolved { opacity: .65; }
     .table-more { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 4px; font-size: 13px; color: var(--muted); }
     .tab-count { display: inline-block; min-width: 18px; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--danger, #b42318); color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
     .tab-count[hidden] { display: none; }
@@ -727,6 +740,7 @@
       <button type="button" class="panel-tab" data-pane="jobs">Jobs</button>
       <button type="button" class="panel-tab" data-pane="applications">Applications</button>
       <button type="button" class="panel-tab" data-pane="reports">Reports<span class="tab-count" id="reportCount" hidden></span></button>
+      <button type="button" class="panel-tab" data-pane="system">System<span class="tab-count" id="errorCount" hidden></span></button>
     </div>
 
     <div class="workspace">
@@ -939,6 +953,16 @@
           </div>
           <div id="reportList" class="report-list"></div>
         </section>
+
+        <!-- System Pane -->
+        <section id="pane-system" class="tab-pane">
+          <div class="sys-tiles" id="sysTiles"></div>
+          <div class="sys-head">
+            <h3>Errors</h3>
+            <p>Server errors and errors in visitors' browsers, grouped. Admins get a notification when a new one appears.</p>
+          </div>
+          <div id="errorList" class="report-list"></div>
+        </section>
       </div>
 
       <aside class="audit-panel">
@@ -1062,6 +1086,7 @@
           renderUsers(data.users || []);
           loadReports();
           loadAudit(false);
+          loadSystem();
           renderAlumni(data.alumni || []);
           renderAnnouncements(data.announcements || []);
           renderJobs(data.jobs || []);
@@ -1116,7 +1141,7 @@
           list.innerHTML = data.reports.map((r) => {
             const title = r.targetLink && r.targetExists ? `<a href="${escapeHtml(r.targetLink)}" target="_blank" rel="noopener">${escapeHtml(r.targetLabel)}</a>` : escapeHtml(r.targetLabel || '—');
             const member = r.targetUserName
-              ? `Member: <strong>${escapeHtml(r.targetUserName)}</strong>${r.reportsAgainstUser > 1 ? `<span class="report-flag warn">${r.reportsAgainstUser} reports</span>` : ''}${r.targetUserSuspended ? '<span class="report-flag warn">Suspended</span>' : ''}`
+              ? `<span>Member:</span> <strong>${escapeHtml(r.targetUserName)}</strong>${r.reportsAgainstUser > 1 ? `<span class="report-flag warn">${r.reportsAgainstUser} reports</span>` : ''}${r.targetUserSuspended ? '<span class="report-flag warn">Suspended</span>' : ''}`
               : '';
             const canRemove = r.status === 'OPEN' && r.targetType !== 'profile' && r.targetExists;
             const canSuspend = r.status === 'OPEN' && r.targetUserId && !r.targetUserSuspended && r.targetUserRole !== 'ADMIN';
@@ -1128,7 +1153,7 @@
                   <time class="report-time" datetime="${escapeHtml(r.createdAt)}">${escapeHtml(when(r.createdAt))}</time>
                 </div>
                 <p class="report-title user-content">${title}</p>
-                <p class="report-meta">Reported by ${escapeHtml(r.reporterName)}${member ? ' · ' + member : ''}</p>
+                <p class="report-meta"><span>Reported by ${escapeHtml(r.reporterName)}</span>${member ? ' · ' + member : ''}</p>
                 ${r.details ? `<p class="report-details user-content">${escapeHtml(r.details)}</p>` : ''}
                 ${r.status === 'OPEN' ? `
                   <div class="report-actions">
@@ -1144,6 +1169,57 @@
           list.innerHTML = '<div class="reports-empty">' + escapeHtml(err.message) + '</div>';
         }
       }
+
+      function duration(sec) {
+        const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+        return d ? d + 'd ' + h + 'h' : h ? h + 'h ' + m + 'm' : m + 'm';
+      }
+
+      async function loadSystem() {
+        const tiles = document.getElementById('sysTiles');
+        const list = document.getElementById('errorList');
+        try {
+          const res = await fetch(API_BASE + '/api/admin/system', { headers: getAuthHeaders() });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || 'Could not load the system status.');
+          const sv = data.server;
+          const tile = (label, value, cls) => '<div class="sys-tile"><span>' + escapeHtml(label) + '</span><strong class="' + (cls || '') + '">' + escapeHtml(value) + '</strong></div>';
+          tiles.innerHTML = tile('Status', 'Running', 'sys-ok')
+            + tile('Up for', duration(sv.uptimeSeconds))
+            + tile('Database', sv.database === 'connected' ? 'Connected' : 'In-memory', sv.database === 'connected' ? 'sys-ok' : 'sys-bad')
+            + tile('Version', sv.commit || '—')
+            + tile('Memory', sv.memoryMb + ' MB')
+            + tile('Errors (24h)', String(data.errors.last24h), data.errors.last24h ? 'sys-bad' : 'sys-ok');
+          const badge = document.getElementById('errorCount');
+          badge.textContent = data.errors.open;
+          badge.hidden = !data.errors.open;
+          const groups = data.errors.groups;
+          if (!groups.length) { list.innerHTML = '<div class="reports-empty">No errors recorded. All clear.</div>'; return; }
+          list.innerHTML = groups.map((g) => `
+            <article class="report-card${g.resolvedAt ? ' resolved' : ''}" data-fp="${escapeHtml(g.fingerprint)}">
+              <div class="report-top">
+                <span class="report-reason">${g.source === 'client' ? 'Browser' : 'Server'}${g.status ? ' ' + escapeHtml(g.status) : ''}</span>
+                <span class="report-type">${escapeHtml([g.method, g.route].filter(Boolean).join(' '))}</span>
+                <time class="report-time" datetime="${escapeHtml(g.lastSeen)}">${escapeHtml(when(g.lastSeen))}</time>
+              </div>
+              <p class="err-msg">${escapeHtml(g.message)}</p>
+              <p class="report-meta"><span>${escapeHtml(g.count === 1 ? 'Seen once' : 'Seen ' + g.count + ' times')}</span> · <span>${escapeHtml('first ' + when(g.firstSeen))}</span>${g.resolvedAt ? ' · <span>' + escapeHtml('resolved ' + when(g.resolvedAt)) + '</span>' : ''}</p>
+              ${g.sampleStack || g.userAgent ? `<details class="err-stack"><summary>Details</summary><pre>${escapeHtml([g.sampleStack, g.userAgent ? 'User agent: ' + g.userAgent : ''].filter(Boolean).join('\n\n'))}</pre></details>` : ''}
+              ${g.resolvedAt ? '' : '<div class="report-actions"><button type="button" class="btn btn-outline btn-sm" data-resolve>Mark resolved</button></div>'}
+            </article>`).join('');
+        } catch (err) {
+          list.innerHTML = '<div class="reports-empty">' + escapeHtml(err.message) + '</div>';
+        }
+      }
+
+      document.getElementById('errorList').addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-resolve]');
+        if (!btn) return;
+        const card = btn.closest('[data-fp]');
+        btn.disabled = true;
+        const res = await fetch(API_BASE + '/api/admin/errors/' + card.dataset.fp + '/resolve', { method: 'POST', headers: getAuthHeaders() }).catch(() => null);
+        if (res && res.ok) loadSystem(); else btn.disabled = false;
+      });
 
       document.getElementById('reportList').addEventListener('click', async (e) => {
         const btn = e.target.closest('[data-act]');

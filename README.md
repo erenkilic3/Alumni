@@ -35,6 +35,10 @@ A modern, containerized platform designed for universities and educational insti
 - **📄 Paging**:
   - The directory, jobs, applications, announcements and admin tables show a page at a time with a "Show more" button (focus moves to the first new item).
   - List APIs (`/api/alumni`, `/api/jobs`, `/api/announcements`, `/api/applications`, `/api/users`) accept `?limit=` with `?page=` or `?offset=` (max 100) and then return a `pagination` block (`total`, `page`, `pages`, `hasMore`); without them they return the full list as before.
+- **🩺 Monitoring**:
+  - Server 5xx responses, crashes and JavaScript errors in visitors' browsers are recorded and grouped (one row per kind of error, with a counter, sample stack and browser). Admins get an in-app notification when a new kind appears or a resolved one comes back (at most once a day each).
+  - **System** tab in `/admin`: server status (uptime, database, version, memory), errors in the last 24 hours, and the grouped list with "Mark resolved".
+  - Uptime: `.github/workflows/uptime.yml` checks the health endpoint (including the database), both home page addresses and the HTTPS certificate every 10 minutes. If the site is down after three tries it opens a GitHub issue labelled `uptime` (GitHub emails the repository owner) and closes it automatically when the site is back.
 - **🧾 Admin audit log**:
   - Every change an admin makes through the API (members, roles, directory records, announcements, jobs, applications, events, report decisions, suspensions) is recorded with who, what, when and from which IP, and kept for a year. Admins' personal actions as members are not logged.
   - The **Audit log** panel in `/admin` lists it newest first, with search and "Show older" paging (`GET /api/admin/audit?limit=&before=&q=`).
