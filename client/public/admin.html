@@ -403,6 +403,64 @@
       background: var(--clay-wash);
     }
 
+
+    /* ---- Insights (charts) ---- */
+    .insights { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0 0 28px; }
+    .insights {
+      --viz-surface: var(--surface, #ffffff); --viz-grid: #e7e7e7; --viz-axis: #c2c2c2; --viz-ink: #191919; --viz-ink-2: #666666;
+      --viz-1: #257de0; --viz-2: #f47230; --viz-3: #00b894; --viz-4: #f2a600; --viz-5: #ee7fac;
+      --viz-other: #b8b8b8; --viz-on-4: #0b0b0b;
+    }
+    [data-theme="dark"] .insights {
+      --viz-surface: var(--surface, #16191d); --viz-grid: #303030; --viz-axis: #474747; --viz-ink: #efefef; --viz-ink-2: #9c9c9c;
+      --viz-1: #338ced; --viz-2: #e76624; --viz-3: #00a888; --viz-4: #d28e05; --viz-5: #e24d8b;
+      --viz-other: #5a5a5a; --viz-on-4: #ffffff;
+    }
+    .viz-card { background: var(--viz-surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px 20px; min-width: 0; }
+    .viz-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+    .viz-head h3 { margin: 0; font-family: var(--font-body); font-size: 15px; font-weight: 600; color: var(--viz-ink); }
+    .viz-sub { margin: 3px 0 0; font-size: 13px; color: var(--viz-ink-2); }
+    .viz-toggle { border: 1px solid var(--line); background: transparent; color: var(--viz-ink-2); border-radius: 6px; padding: 3px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+    .viz-toggle:hover { color: var(--viz-ink); border-color: var(--line-strong); }
+    .viz-svg { display: block; width: 100%; height: auto; overflow: visible; }
+    .viz-grid { stroke: var(--viz-grid); stroke-width: 1; }
+    .viz-axis { stroke: var(--viz-axis); stroke-width: 1; }
+    .viz-tick { fill: var(--viz-ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+    .viz-value { fill: var(--viz-ink); font-size: 12px; font-weight: 600; }
+    .viz-bar { fill: var(--viz-1); }
+    .viz-hit { fill: transparent; }
+    .viz-mark { outline: none; cursor: default; }
+    .viz-mark.is-hover .viz-hit, .viz-mark:focus-visible .viz-hit { fill: var(--viz-grid); fill-opacity: .55; }
+    .viz-empty { margin: 8px 0; font-size: 13px; color: var(--viz-ink-2); }
+    .viz-seg-wrap + .viz-seg-wrap { margin-top: 22px; }
+    .viz-seg-label { font-size: 13px; color: var(--viz-ink-2); margin-bottom: 8px; }
+    .viz-seg { display: flex; gap: 2px; height: 28px; }
+    .viz-seg-part { min-width: 3px; border-radius: 4px; display: flex; align-items: center; padding: 0 8px; color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: visible; outline: none; }
+    .viz-seg-part.is-hover, .viz-seg-part:focus-visible { filter: brightness(1.08); box-shadow: 0 0 0 2px var(--viz-surface), 0 0 0 3px var(--viz-ink-2); }
+    .viz-slot-1 { background: var(--viz-1); } .viz-slot-2 { background: var(--viz-2); } .viz-slot-3 { background: var(--viz-3); }
+    .viz-slot-4 { background: var(--viz-4); color: var(--viz-on-4); } .viz-slot-5 { background: var(--viz-5); }
+    .viz-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; padding: 0; font-size: 13px; color: var(--viz-ink-2); }
+    .viz-legend li { display: inline-flex; align-items: center; gap: 6px; }
+    .viz-legend strong { color: var(--viz-ink); font-weight: 600; }
+    .viz-key { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+    .viz-rank { display: grid; gap: 4px; }
+    .viz-rank-row { display: grid; grid-template-columns: minmax(90px, 38%) 1fr 36px; align-items: center; gap: 10px; padding: 5px 4px; border-radius: 6px; outline: none; }
+    .viz-rank-row.is-hover, .viz-rank-row:focus-visible { background: var(--viz-grid); }
+    .viz-rank-name { font-size: 13px; color: var(--viz-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .viz-rank-track { display: block; height: 12px; }
+    .viz-rank-bar { display: block; height: 12px; background: var(--viz-1); border-radius: 0 4px 4px 0; }
+    .viz-rank-bar.is-other { background: var(--viz-other); }
+    .viz-rank-value { font-size: 13px; font-weight: 600; color: var(--viz-ink); text-align: right; font-variant-numeric: tabular-nums; }
+    .viz-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .viz-table th, .viz-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); color: var(--viz-ink); font-weight: 400; }
+    .viz-table thead th { color: var(--viz-ink-2); font-weight: 600; }
+    .viz-table td { text-align: right; font-variant-numeric: tabular-nums; }
+    .viz-alt { max-height: 260px; overflow: auto; }
+    .viz-tip { position: fixed; z-index: 1000; pointer-events: none; background: var(--ink); color: var(--paper); border-radius: 8px; padding: 7px 10px; font-size: 12px; display: grid; gap: 1px; box-shadow: 0 6px 20px rgba(0,0,0,.18); max-width: 260px; }
+    .viz-tip strong { font-size: 13px; font-weight: 600; }
+    .viz-tip span { opacity: .8; }
+    .viz-tip[hidden] { display: none; }
+    @media (max-width: 860px) { .insights { grid-template-columns: 1fr; } }
     .tab-pane { display: none; }
     .tab-pane.active { display: block; }
 
@@ -628,6 +686,8 @@
   <div class="container">
     <div id="adminAlert" class="alert-banner" role="alert" aria-live="polite"></div>
 
+    <div id="adminInsights" class="insights" aria-label="Insights"></div>
+
     <div class="tabs-bar" role="tablist">
       <button type="button" class="panel-tab active" data-pane="users">Users</button>
       <button type="button" class="panel-tab" data-pane="alumni">Alumni</button>
@@ -851,6 +911,7 @@
   </div>
 
   <script src="/nav-role.js"></script>
+  <script src="/admin-insights.js"></script>
   <script>
     (function () {
       const API_BASE = ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && window.location.port === '3000') ? 'http://localhost:5001' : '';
@@ -925,6 +986,7 @@
           document.getElementById('cntJobs').textContent = counts.jobs;
           document.getElementById('cntApplications').textContent = counts.applications;
 
+          if (window.AdminInsights) window.AdminInsights.render(data);
           renderUsers(data.users || []);
           renderAlumni(data.alumni || []);
           renderAnnouncements(data.announcements || []);
