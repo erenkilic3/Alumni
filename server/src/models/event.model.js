@@ -1,0 +1,224 @@
+/**
+ * Events (reunions, career days, talks) and RSVPs.
+ * PostgreSQL when connected, in-memory otherwise.
+ */
+const db = require('../db');
+
+const iso = (v) => (v instanceof Date ? v.toISOString() : v || null);
+
+function mapRow(row) {
+  if (!row) return null;
+  return {
+    id: String(row.id),
+    title: row.title,
+    description: row.description || '',
+    location: row.location || '',
+    onlineUrl: row.online_url ?? row.onlineUrl ?? '',
+    startsAt: iso(row.starts_at ?? row.startsAt),
+    endsAt: iso(row.ends_at ?? row.endsAt),
+    capacity: row.capacity == null ? null : Number(row.capacity),
+    createdBy: row.created_by ?? row.createdBy ?? null,
+    organizerName: row.organizer_name ?? row.organizerName ?? '',
+    goingCount: Number(row.going_count ?? row.goingCount ?? 0),
+    createdAt: iso(row.created_at ?? row.createdAt),
+    updatedAt: iso(row.updated_at ?? row.updatedAt)
+  };
+}
+
+const COLUMNS = `e.id, e.title, e.description, e.location, e.online_url, e.starts_at, e.ends_at, e.capacity,
+  e.created_by, e.organizer_name, e.created_at, e.updated_at,
+  (SELECT COUNT(*)::int FROM event_rsvps r WHERE r.event_id = e.id) AS going_count`;
+
+const FIELDS = { title: 'title', description: 'description', location: 'location', onlineUrl: 'online_url', startsAt: 'starts_at', endsAt: 'ends_at', capacity: 'capacity' };
+
+class EventModel {
+  constructor() {
+    this.events = [];
+    this.rsvps = []; // { eventId, userId, createdAt }
+    this.seq = 0;
+  }
+
+  withCount(e) {
+    return mapRow({ ...e, goingCount: this.rsvps.filter((r) => r.eventId === e.id).length });
+  }
+
+  /** @param {{ when?: 'upcoming'|'past'|'all', limit?: number }} opts */
+  async list({ when = 'upcoming', limit = 100 } = {}) {
+    const max = Math.min(Math.max(Number(limit) || 100, 1), 200);
+    // An event stays "upcoming" until it ends (or 3 hours after it starts when no end is set).
+    if (db.isDbConnected) {
+      const endExpr = `COALESCE(e.ends_at, e.starts_at + INTERVAL '3 hours')`;
+      const where = when === 'past' ? `WHERE ${endExpr} < NOW()` : when === 'all' ? '' : `WHERE ${endExpr} >= NOW()`;
+      const order = when === 'past' ? 'e.starts_at DESC' : 'e.starts_at ASC';
+      const res = await db.query(`SELECT ${COLUMNS} FROM events e ${where} ORDER BY ${order}, e.id LIMIT ${max}`);
+      return res.rows.map(mapRow);
+    }
+    const now = Date.now();
+    const end = (e) => new Date(e.endsAt || new Date(new Date(e.startsAt).getTime() + 3 * 3600e3)).getTime();
+    let list = this.events.slice();
+    if (when === 'past') list = list.filter((e) => end(e) < now).sort((a, b) => new Date(b.startsAt) - new Date(a.startsAt));
+    else if (when !== 'all') list = list.filter((e) => end(e) >= now).sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt));
+    return list.slice(0, max).map((e) => this.withCount(e));
+  }
+
+  async findById(id) {
+    if (!/^\d+$/.test(String(id))) return null;
+    if (db.isDbConnected) {
+      const res = await db.query(`SELECT ${COLUMNS} FROM events e WHERE e.id = $1`, [String(id)]);
+      return mapRow(res.rows[0]);
+    }
+    const e = this.events.find((x) => x.id === String(id));
+    return e ? this.withCount(e) : null;
+  }
+
+  async findByCreator(userId) {
+    if (db.isDbConnected) {
+      const res = await db.query(`SELECT ${COLUMNS} FROM events e WHERE e.created_by = $1 ORDER BY e.starts_at DESC`, [String(userId)]);
+      return res.rows.map(mapRow);
+    }
+    return this.events.filter((e) => e.createdBy === String(userId)).map((e) => this.withCount(e));
+  }
+
+  async create(data) {
+    if (db.isDbConnected) {
+      const res = await db.query(
+        `INSERT INTO events (title, description, location, online_url, starts_at, ends_at, capacity, created_by, organizer_name)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+        [data.title, data.description || '', data.location || null, data.onlineUrl || null, data.startsAt, data.endsAt || null,
+          data.capacity ?? null, data.createdBy ? String(data.createdBy) : null, data.organizerName || null]
+      );
+      return this.findById(res.rows[0].id);
+    }
+    const now = new Date().toISOString();
+    const e = {
+      id: String(++this.seq), title: data.title, description: data.description || '', location: data.location || '',
+      onlineUrl: data.onlineUrl || '', startsAt: data.startsAt, endsAt: data.endsAt || null, capacity: data.capacity ?? null,
+      createdBy: data.createdBy ? String(data.createdBy) : null, organizerName: data.organizerName || '', createdAt: now, updatedAt: now
+    };
+    this.events.push(e);
+    return this.withCount(e);
+  }
+
+  async update(id, changes) {
+    const keys = Object.keys(changes).filter((k) => FIELDS[k]);
+    if (!keys.length) return this.findById(id);
+    if (db.isDbConnected) {
+      const sets = keys.map((k, i) => `${FIELDS[k]} = $${i + 2}`);
+      await db.query(`UPDATE events SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1`, [String(id), ...keys.map((k) => (changes[k] === '' ? null : changes[k]))]);
+      return this.findById(id);
+    }
+    const e = this.events.find((x) => x.id === String(id));
+    if (!e) return null;
+    keys.forEach((k) => { e[k] = changes[k]; });
+    e.updatedAt = new Date().toISOString();
+    return this.withCount(e);
+  }
+
+  async delete(id) {
+    if (db.isDbConnected) {
+      const res = await db.query('DELETE FROM events WHERE id = $1', [String(id)]);
+      return res.rowCount > 0;
+    }
+    const before = this.events.length;
+    this.events = this.events.filter((e) => e.id !== String(id));
+    this.rsvps = this.rsvps.filter((r) => r.eventId !== String(id));
+    return this.events.length < before;
+  }
+
+  /** Members going, oldest RSVP first: [{ userId, name, role, alumniId, at }]. */
+  async attendees(eventId) {
+    if (db.isDbConnected) {
+      const res = await db.query(
+        `SELECT r.user_id, r.created_at, u.name, u.role, a.id AS alumni_id
+           FROM event_rsvps r JOIN users u ON u.id = r.user_id
+           LEFT JOIN alumni a ON a.user_id = r.user_id
+          WHERE r.event_id = $1 ORDER BY r.created_at, r.user_id`,
+        [String(eventId)]
+      );
+      return res.rows.map((r) => ({ userId: r.user_id, name: r.name, role: r.role, alumniId: r.alumni_id ? String(r.alumni_id) : null, at: iso(r.created_at) }));
+    }
+    const UserModel = require('./user.model');
+    const AlumniModel = require('./alumni.model');
+    const out = [];
+    for (const r of this.rsvps.filter((x) => x.eventId === String(eventId))) {
+      const u = await UserModel.findById(r.userId).catch(() => null);
+      if (!u) continue;
+      const a = await AlumniModel.findByUserId(u.id).catch(() => null);
+      out.push({ userId: String(u.id), name: u.name, role: u.role, alumniId: a ? String(a.id) : null, at: r.createdAt });
+    }
+    return out;
+  }
+
+  async isGoing(eventId, userId) {
+    if (!userId) return false;
+    if (db.isDbConnected) {
+      const res = await db.query('SELECT 1 FROM event_rsvps WHERE event_id = $1 AND user_id = $2', [String(eventId), String(userId)]);
+      return res.rowCount > 0;
+    }
+    return this.rsvps.some((r) => r.eventId === String(eventId) && r.userId === String(userId));
+  }
+
+  /** Ids of the given events the member is going to. */
+  async goingIds(userId) {
+    if (!userId) return new Set();
+    if (db.isDbConnected) {
+      const res = await db.query('SELECT event_id FROM event_rsvps WHERE user_id = $1', [String(userId)]);
+      return new Set(res.rows.map((r) => String(r.event_id)));
+    }
+    return new Set(this.rsvps.filter((r) => r.userId === String(userId)).map((r) => r.eventId));
+  }
+
+  /**
+   * RSVP, respecting capacity atomically.
+   * @returns {Promise<'added'|'already'|'full'>}
+   */
+  async addRsvp(eventId, userId, capacity) {
+    if (db.isDbConnected) {
+      const res = await db.query(
+        `INSERT INTO event_rsvps (event_id, user_id)
+         SELECT $1, $2 WHERE $3::int IS NULL OR (SELECT COUNT(*) FROM event_rsvps WHERE event_id = $1) < $3::int
+         ON CONFLICT DO NOTHING`,
+        [String(eventId), String(userId), capacity ?? null]
+      );
+      if (res.rowCount) return 'added';
+      return (await this.isGoing(eventId, userId)) ? 'already' : 'full';
+    }
+    if (await this.isGoing(eventId, userId)) return 'already';
+    if (capacity != null && this.rsvps.filter((r) => r.eventId === String(eventId)).length >= capacity) return 'full';
+    this.rsvps.push({ eventId: String(eventId), userId: String(userId), createdAt: new Date().toISOString() });
+    return 'added';
+  }
+
+  async removeRsvp(eventId, userId) {
+    if (db.isDbConnected) {
+      const res = await db.query('DELETE FROM event_rsvps WHERE event_id = $1 AND user_id = $2', [String(eventId), String(userId)]);
+      return res.rowCount > 0;
+    }
+    const before = this.rsvps.length;
+    this.rsvps = this.rsvps.filter((r) => !(r.eventId === String(eventId) && r.userId === String(userId)));
+    return this.rsvps.length < before;
+  }
+
+  /** Events the member said they are going to. */
+  async rsvpsOf(userId) {
+    const ids = await this.goingIds(userId);
+    const out = [];
+    for (const id of ids) {
+      const e = await this.findById(id);
+      if (e) out.push({ id: e.id, title: e.title, startsAt: e.startsAt });
+    }
+    return out;
+  }
+
+  /** Remove a member's RSVPs and the events they organised. */
+  async deleteForUser(userId) {
+    const own = await this.findByCreator(userId);
+    for (const e of own) await this.delete(e.id);
+    if (db.isDbConnected) await db.query('DELETE FROM event_rsvps WHERE user_id = $1', [String(userId)]);
+    else this.rsvps = this.rsvps.filter((r) => r.userId !== String(userId));
+    return own.length;
+  }
+}
+
+module.exports = new EventModel();
+module.exports.EventModel = EventModel;

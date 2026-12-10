@@ -69,6 +69,7 @@
     if (role !== 'GUEST') items.push({ label: 'Applications', href: '/#applications', tab: 'applications' });
     items.push({ label: 'Alumni map', href: '/integrations' });
     items.push({ label: 'News', href: '/news' });
+    items.push({ label: 'Events', href: '/events' });
     if (role !== 'GUEST') items.push({ label: 'Messages', href: '/messages', badge: 'unread' });
     if (DASHBOARD_BY_ROLE[role]) items.push(DASHBOARD_BY_ROLE[role]);
     return items;
@@ -283,7 +284,7 @@
       '<div class="container site-footer">' +
         '<div class="site-footer-brand"><strong>AlumniSphere</strong><span>The alumni network for our graduates and students.</span></div>' +
         '<nav class="site-footer-links" aria-label="Footer">' +
-          '<a href="/">Directory</a><a href="/#jobs">Jobs</a><a href="/integrations">Alumni map</a><a href="/news">Announcements</a>' +
+          '<a href="/">Directory</a><a href="/#jobs">Jobs</a><a href="/integrations">Alumni map</a><a href="/news">Announcements</a><a href="/events">Events</a>' +
         '</nav>' +
         '<div class="site-footer-copy">&copy; ' + new Date().getFullYear() + ' AlumniSphere</div>' +
       '</div>';
@@ -317,6 +318,35 @@
   }
 
 
+  /* Collapse the menu when it does not fit ---------------------------------- */
+  let fitQueued = false;
+  function fitNav() {
+    fitQueued = false;
+    const navbar = document.querySelector('.navbar');
+    const nav = navbar && navbar.querySelector('.primary-nav');
+    if (!nav) return;
+    const wasCompact = navbar.classList.contains('nav-compact');
+    navbar.classList.remove('nav-compact');
+    if (global.matchMedia && global.matchMedia('(max-width: 860px)').matches) return;
+    const overflows = nav.scrollWidth > nav.clientWidth + 1;
+    navbar.classList.toggle('nav-compact', overflows);
+    if (!overflows && wasCompact) navbar.classList.remove('nav-open');
+  }
+  function queueFitNav() {
+    if (fitQueued) return;
+    fitQueued = true;
+    (global.requestAnimationFrame || setTimeout)(fitNav);
+  }
+  function watchNavFit() {
+    const nav = document.querySelector('.navbar .primary-nav');
+    if (!nav || nav.dataset.fitWatched) return;
+    nav.dataset.fitWatched = '1';
+    global.addEventListener('resize', queueFitNav);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(queueFitNav);
+    // Labels change when the language switches or the menu is re-rendered.
+    if (global.MutationObserver) new MutationObserver(queueFitNav).observe(nav, { childList: true, subtree: true, characterData: true });
+  }
+
   /* Notifications bell ---------------------------------------------------- */
   let notifCount = 0;
   const STATUS_LABEL = { PENDING: 'Pending', REVIEWING: 'In review', SHORTLISTED: 'Shortlisted', ACCEPTED: 'Accepted', REJECTED: 'Not selected' };
@@ -337,13 +367,19 @@
     if (n.type === 'application_status') return 'Your application for ' + (d.jobTitle || 'a job') + ' is now ' + (STATUS_LABEL[d.status] || d.status) + '.';
     if (n.type === 'application_received') return (d.applicantName || 'Someone') + ' applied to ' + (d.jobTitle || 'your job') + '.';
     if (n.type === 'announcement') return 'New announcement: ' + (d.title || '');
+    if (n.type === 'event') return 'New event: ' + (d.title || '');
+    if (n.type === 'event_changed') return 'Time or place changed: ' + (d.title || '');
+    if (n.type === 'event_cancelled') return 'Event cancelled: ' + (d.title || '');
     return 'You have a new notification.';
   }
 
   const NOTIF_ICONS = {
     application_status: '<path d="M20 6 9 17l-5-5"/>',
     application_received: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>',
-    announcement: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>'
+    announcement: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+    event: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+    event_changed: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+    event_cancelled: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M10 14l4 4M14 14l-4 4"/>'
   };
 
   function timeAgo(iso) {
@@ -601,6 +637,8 @@
     // 4. Render dynamic nav bars on standalone pages (login, register, admin)
     renderChrome(user, role);
     pollUnread(role);
+    watchNavFit();
+    queueFitNav();
 
     // 5. Resolve backend-hosted links cleanly across localhost:3000 and production domains
     document.querySelectorAll('a[data-backend-path]').forEach(function (link) {

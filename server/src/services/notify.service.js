@@ -37,4 +37,28 @@ function announcement(item, author) {
   }, `/news/${encodeURIComponent(item.id)}`, { exceptUserId: author && author.id }));
 }
 
-module.exports = { applicationStatus, applicationReceived, announcement };
+const eventData = (e) => ({ eventId: String(e.id), title: e.title, startsAt: e.startsAt });
+
+/** A new event goes to every member except its organiser. */
+function event(e, organiser) {
+  if (!e) return null;
+  return safe(Notifications.createForEveryone('event', eventData(e), `/events/${encodeURIComponent(e.id)}`, { exceptUserId: organiser && organiser.id }));
+}
+
+const toAttendees = (attendees, by, fn) => safe(Promise.all((attendees || [])
+  .filter((a) => !by || String(a.userId) !== String(by.id))
+  .map(fn)));
+
+/** Time or place changed: tell the people going. */
+function eventChanged(e, attendees, by) {
+  if (!e) return null;
+  return toAttendees(attendees, by, (a) => Notifications.create(a.userId, 'event_changed', eventData(e), `/events/${encodeURIComponent(e.id)}`));
+}
+
+/** Event cancelled: tell the people going. */
+function eventCancelled(e, attendees, by) {
+  if (!e) return null;
+  return toAttendees(attendees, by, (a) => Notifications.create(a.userId, 'event_cancelled', eventData(e), '/events'));
+}
+
+module.exports = { applicationStatus, applicationReceived, announcement, event, eventChanged, eventCancelled };

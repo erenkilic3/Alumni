@@ -78,6 +78,12 @@ app.get(['/news', '/news/:id'], (req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, 'news.html'));
 });
 
+// Events: /events and /events/<event id>
+app.get(['/events', '/events/:id'], (req, res) => {
+  res.set('Cache-Control', 'no-cache');
+  res.sendFile(path.join(PUBLIC_DIR, 'events.html'));
+});
+
 // Public alumni profile: /people/<alumni id>
 app.get('/people/:id', (req, res) => {
   res.set('Cache-Control', 'no-cache');

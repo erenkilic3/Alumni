@@ -541,3 +541,89 @@ test('members can download their data and delete their account', async () => {
   const again = await api('POST', '/api/register', { body: { name: 'Leaver Again', email: leaver.email, password: 'password123', role: 'STUDENT' } });
   assert.equal(again.status, 201, again.text);
 });
+
+test('events: alumni organise, members RSVP within capacity, attendees hear about changes', async () => {
+  const host = await register('host', 'ALUMNI', { graduationYear: 2012, company: 'Umbrella' });
+  const s1 = await register('guest1', 'STUDENT');
+  const s2 = await register('guest2', 'STUDENT');
+  const soon = (h) => new Date(Date.now() + h * 3600e3).toISOString();
+  const body = { title: 'Career night', description: 'Talks and networking.', location: 'Main hall', startsAt: soon(48), endsAt: soon(50), capacity: 1 };
+
+  // Who can create, and validation
+  assert.equal((await api('POST', '/api/events', { body })).status, 401);
+  assert.equal((await api('POST', '/api/events', { token: s1.token, body })).status, 403);
+  assert.equal((await api('POST', '/api/events', { token: host.token, body: { ...body, title: '' } })).status, 400);
+  assert.equal((await api('POST', '/api/events', { token: host.token, body: { ...body, startsAt: soon(-24) } })).status, 400);
+  assert.equal((await api('POST', '/api/events', { token: host.token, body: { ...body, endsAt: soon(47) } })).status, 400);
+  assert.equal((await api('POST', '/api/events', { token: host.token, body: { ...body, location: '', onlineUrl: 'javascript:alert(1)' } })).status, 400);
+  const created = await api('POST', '/api/events', { token: host.token, body });
+  assert.equal(created.status, 201, created.text);
+  const id = created.json.event.id;
+  assert.equal(created.json.event.organizerName, host.user.name);
+
+  // Everyone else hears about it
+  const n1 = await api('GET', '/api/me/notifications', { token: s1.token });
+  assert.ok(n1.json.notifications.some((n) => n.type === 'event' && n.data.eventId === id));
+
+  // Public list and detail; attendees only for members
+  const list = await api('GET', '/api/events');
+  assert.ok(list.json.events.some((e) => e.id === id && e.goingCount === 0));
+  assert.equal((await api('GET', `/api/events/${id}`)).json.attendees, null);
+
+  // RSVP with capacity 1
+  assert.equal((await api('POST', `/api/events/${id}/rsvp`)).status, 401);
+  const going = await api('POST', `/api/events/${id}/rsvp`, { token: s1.token });
+  assert.equal(going.status, 201, going.text);
+  assert.equal(going.json.event.going, true);
+  assert.equal(going.json.event.full, true);
+  assert.equal((await api('POST', `/api/events/${id}/rsvp`, { token: s1.token })).status, 200, 'second RSVP is a no-op');
+  assert.equal((await api('POST', `/api/events/${id}/rsvp`, { token: s2.token })).status, 409, 'full');
+  const detail = await api('GET', `/api/events/${id}`, { token: s2.token });
+  assert.deepEqual(detail.json.attendees.map((a) => a.userId), [String(s1.user.id)]);
+  assert.ok(!JSON.stringify(detail.json).includes(s1.email), 'attendee emails are not exposed');
+
+  // Organiser rules
+  assert.equal((await api('PATCH', `/api/events/${id}`, { token: s1.token, body: { title: 'Hijack' } })).status, 403);
+  assert.equal((await api('PATCH', `/api/events/${id}`, { token: host.token, body: { capacity: 0 } })).status, 400);
+  const moved = await api('PATCH', `/api/events/${id}`, { token: host.token, body: { location: 'Room 101', capacity: 2 } });
+  assert.equal(moved.status, 200, moved.text);
+  const n2 = await api('GET', '/api/me/notifications', { token: s1.token });
+  assert.ok(n2.json.notifications.some((n) => n.type === 'event_changed' && n.data.eventId === id), 'attendee told about the change');
+  assert.equal((await api('POST', `/api/events/${id}/rsvp`, { token: s2.token })).status, 201, 'room after raising capacity');
+
+  // Calendar file
+  const ics = await api('GET', `/api/events/${id}/ics`);
+  assert.equal(ics.status, 200);
+  assert.match(ics.headers.get('content-type'), /text\/calendar/);
+  assert.match(ics.text, /BEGIN:VEVENT[\s\S]*SUMMARY:Career night[\s\S]*LOCATION:Room 101/);
+
+  // Leaving and cancelling
+  const left = await api('DELETE', `/api/events/${id}/rsvp`, { token: s2.token });
+  assert.equal(left.json.event.going, false);
+  assert.equal((await api('DELETE', `/api/events/${id}`, { token: s1.token })).status, 403);
+  assert.equal((await api('DELETE', `/api/events/${id}`, { token: host.token })).status, 200);
+  assert.equal((await api('GET', `/api/events/${id}`)).status, 404);
+  const n3 = await api('GET', '/api/me/notifications', { token: s1.token });
+  assert.ok(n3.json.notifications.some((n) => n.type === 'event_cancelled' && n.data.eventId === id), 'attendee told about the cancellation');
+  assert.equal((await api('GET', '/api/events/abc')).status, 404);
+});
+
+test('deleting an account removes the events it organised and its RSVPs', async () => {
+  const host = await register('host2', 'ALUMNI', { graduationYear: 2011 });
+  const guest = users.guest2; // registering is rate limited, so reuse members from the test above
+  const startsAt = new Date(Date.now() + 72 * 3600e3).toISOString();
+  const e1 = (await api('POST', '/api/events', { token: host.token, body: { title: 'Reunion', onlineUrl: 'https://meet.example/x', startsAt } })).json.event;
+  const other = users.host;
+  const e2 = (await api('POST', '/api/events', { token: other.token, body: { title: 'Panel', location: 'Hall B', startsAt } })).json.event;
+  await api('POST', `/api/events/${e2.id}/rsvp`, { token: guest.token });
+  await api('POST', `/api/events/${e1.id}/rsvp`, { token: guest.token });
+
+  const exp = JSON.parse((await api('GET', '/api/me/export', { token: guest.token })).text);
+  assert.equal(exp.eventsGoing.length, 2);
+  assert.equal(JSON.parse((await api('GET', '/api/me/export', { token: host.token })).text).eventsOrganised.length, 1);
+
+  assert.equal((await api('DELETE', '/api/me', { token: host.token, body: { password: 'password123' } })).status, 200);
+  assert.equal((await api('GET', `/api/events/${e1.id}`)).status, 404);
+  assert.equal((await api('DELETE', '/api/me', { token: guest.token, body: { password: 'password123' } })).status, 200);
+  assert.equal((await api('GET', `/api/events/${e2.id}`)).json.event.goingCount, 0);
+});

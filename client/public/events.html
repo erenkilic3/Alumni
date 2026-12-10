@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <title>Events — AlumniSphere</title>
+  <meta name="description" content="Reunions, career days and talks for AlumniSphere graduates and students.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    .events-page { flex: 1 0 auto; padding: 40px 0 80px; }
+    .ev-head { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; }
+    .ev-head h1 { margin: 0; font-size: clamp(28px, 3.4vw, 38px); letter-spacing: -0.02em; }
+    .ev-head p { margin: 8px 0 0; color: var(--muted); font-size: 16px; max-width: 620px; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 28px 0 20px; }
+    .chip { border: 1px solid var(--line); background: var(--surface, #fff); color: var(--ink); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+    .chip:hover { border-color: var(--ink); }
+    .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg, #fff); border-color: var(--ink); }
+
+    .ev-list { display: grid; gap: 14px; }
+    .ev-item { display: flex; gap: 18px; align-items: flex-start; padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface, #fff); color: inherit; text-decoration: none; transition: border-color .15s, box-shadow .15s; }
+    a.ev-item:hover { border-color: var(--ink); box-shadow: 0 4px 16px rgba(0,0,0,.05); }
+    .ev-date { flex: 0 0 56px; text-align: center; border: 1px solid var(--line); border-radius: 10px; padding: 6px 0 8px; background: var(--surface-tint, #f6f7f6); }
+    .ev-date .m { display: block; font-size: 12px; font-weight: 600; text-transform: uppercase; color: var(--accent-ink, #b4461c); letter-spacing: .04em; }
+    .ev-date .d { display: block; font-size: 22px; font-weight: 700; line-height: 1.1; }
+    .ev-body { min-width: 0; flex: 1; }
+    .ev-body h2 { margin: 0 0 6px; font-size: 18px; line-height: 1.35; letter-spacing: -0.01em; }
+    .ev-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; color: var(--muted); }
+    .ev-meta span { display: inline-flex; align-items: center; gap: 5px; }
+    .ev-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--surface-tint, #f1f3f2); color: var(--ink); }
+    .tag-going { background: #e7f6ec; color: #17693a; }
+    .tag-full { background: #fdeaea; color: #b42318; }
+    [data-theme="dark"] .tag-going { background: #17321f; color: #8fdcaa; }
+    [data-theme="dark"] .tag-full { background: #3d1f1f; color: #ffaba3; }
+
+    .ev-form { margin: 24px 0 8px; padding: 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface, #fff); max-width: 720px; }
+    .ev-form h2 { margin: 0 0 16px; font-size: 18px; }
+    .ev-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .ev-grid .full { grid-column: 1 / -1; }
+    .ev-form label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+    .ev-form .hint { font-weight: 400; color: var(--muted); }
+    .ev-form input, .ev-form textarea { width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg, #fff); color: var(--ink); font: inherit; font-size: 15px; }
+    .ev-form textarea { min-height: 110px; resize: vertical; }
+    .ev-form-actions { display: flex; gap: 10px; align-items: center; margin-top: 18px; flex-wrap: wrap; }
+    .form-msg { font-size: 14px; }
+    .form-msg.error { color: var(--danger, #b42318); }
+
+    .back-link { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; text-decoration: none; margin-bottom: 20px; }
+    .back-link:hover { color: var(--ink); }
+    .ev-detail { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 40px; align-items: start; }
+    .ev-detail h1 { margin: 10px 0 14px; font-size: clamp(26px, 3.2vw, 36px); line-height: 1.2; letter-spacing: -0.02em; }
+    .ev-facts { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 15px; }
+    .ev-facts li { display: flex; gap: 10px; align-items: flex-start; }
+    .ev-facts svg { flex: 0 0 auto; margin-top: 2px; color: var(--muted); }
+    .ev-facts a { overflow-wrap: anywhere; }
+    .ev-desc { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); font-size: 16px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .side-card { border: 1px solid var(--line); border-radius: 12px; padding: 18px; background: var(--surface, #fff); }
+    .side-card + .side-card { margin-top: 16px; }
+    .side-card h2 { margin: 0 0 10px; font-size: 15px; }
+    .side-card .btn { width: 100%; justify-content: center; }
+    .side-card .btn + .btn { margin-top: 8px; }
+    .side-note { margin: 10px 0 0; font-size: 14px; color: var(--muted); }
+    .people { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
+    .people a { color: inherit; }
+    .people .role { color: var(--muted); font-size: 12px; margin-left: 6px; }
+    @media (max-width: 860px) {
+      .ev-detail { grid-template-columns: 1fr; gap: 24px; }
+      .ev-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="events-page">
+    <div class="container" id="evRoot" aria-live="polite"></div>
+  </main>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const LOCALE = document.documentElement.lang || 'en';
+      const root = document.getElementById('evRoot');
+      const id = decodeURIComponent(location.pathname.split('/').filter(Boolean)[1] || '');
+
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const token = () => localStorage.getItem('alumni_auth_token');
+      const user = () => { try { return JSON.parse(localStorage.getItem('alumni_auth_user') || 'null'); } catch (e) { return null; } };
+      const role = () => String((user() || {}).role || '').toUpperCase();
+      const canCreate = () => Boolean(token()) && (role() === 'ALUMNI' || role() === 'ADMIN');
+
+      async function call(method, path, body) {
+        const headers = { Accept: 'application/json' };
+        if (token()) headers.Authorization = 'Bearer ' + token();
+        if (body !== undefined) headers['Content-Type'] = 'application/json';
+        const res = await fetch(API_BASE + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+        let data = {};
+        try { data = await res.json(); } catch (e) { /* empty */ }
+        return { ok: res.ok, status: res.status, data };
+      }
+
+      const icon = {
+        clock: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+        pin: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>',
+        link: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>',
+        user: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
+        people: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M22 21a7 7 0 0 0-4-6.3"/></svg>'
+      };
+
+      const d = (iso) => new Date(iso);
+      const sameDay = (a, b) => a.toDateString() === b.toDateString();
+      const dayText = (iso) => d(iso).toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      const timeText = (iso) => d(iso).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+      function whenText(e) {
+        const start = `${dayText(e.startsAt)}, ${timeText(e.startsAt)}`;
+        if (!e.endsAt) return start;
+        return sameDay(d(e.startsAt), d(e.endsAt)) ? `${start} – ${timeText(e.endsAt)}` : `${start} – ${dayText(e.endsAt)}, ${timeText(e.endsAt)}`;
+      }
+      const shortWhen = (e) => `${d(e.startsAt).toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' })} · ${timeText(e.startsAt)}`;
+      const goingText = (n) => (n === 1 ? '1 going' : n + ' going');
+      const spotsLeft = (e) => (e.capacity == null ? null : Math.max(e.capacity - e.goingCount, 0));
+
+      function tags(e) {
+        const out = [];
+        if (e.going) out.push('<span class="tag tag-going">You\'re going</span>');
+        if (e.full && !e.going && !e.ended) out.push('<span class="tag tag-full">Full</span>');
+        if (e.goingCount) out.push(`<span class="tag">${esc(goingText(e.goingCount))}</span>`);
+        return out.join('');
+      }
+
+      const itemHtml = (e) => `
+        <a class="ev-item" href="/events/${encodeURIComponent(e.id)}">
+          <div class="ev-date" aria-hidden="true"><span class="m">${esc(d(e.startsAt).toLocaleDateString(LOCALE, { month: 'short' }))}</span><span class="d">${d(e.startsAt).getDate()}</span></div>
+          <div class="ev-body">
+            <h2 class="user-content">${esc(e.title)}</h2>
+            <div class="ev-meta">
+              <span>${icon.clock}<time datetime="${esc(e.startsAt)}">${esc(shortWhen(e))}</time></span>
+              <span>${e.location ? icon.pin + `<span class="user-content">${esc(e.location)}</span>` : icon.link + 'Online'}</span>
+            </div>
+            <div class="ev-tags">${tags(e)}</div>
+          </div>
+        </a>`;
+
+      const skeleton = () => Array.from({ length: 3 }, () => `
+        <div class="ev-item" aria-hidden="true">
+          <div class="skeleton" style="width:56px;height:58px;border-radius:10px"></div>
+          <div class="ev-body"><div class="skeleton" style="height:20px;width:55%"></div><div class="skeleton" style="height:14px;width:35%;margin-top:10px"></div></div>
+        </div>`).join('');
+
+      // ---------------------------------------------------------------- form
+      const pad = (n) => String(n).padStart(2, '0');
+      const toLocalInput = (iso) => { if (!iso) return ''; const x = d(iso); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}T${pad(x.getHours())}:${pad(x.getMinutes())}`; };
+
+      function formHtml(e) {
+        return `
+          <form class="ev-form" id="eventForm" novalidate>
+            <h2>${e ? 'Edit event' : 'New event'}</h2>
+            <div class="ev-grid">
+              <div class="full"><label for="evTitle">Title</label><input id="evTitle" maxlength="200" required value="${esc(e ? e.title : '')}"></div>
+              <div><label for="evStart">Starts</label><input id="evStart" type="datetime-local" required value="${esc(toLocalInput(e && e.startsAt))}"></div>
+              <div><label for="evEnd">Ends <span class="hint">(optional)</span></label><input id="evEnd" type="datetime-local" value="${esc(toLocalInput(e && e.endsAt))}"></div>
+              <div><label for="evLocation">Place</label><input id="evLocation" maxlength="200" placeholder="e.g. Main campus, Hall A" value="${esc(e ? e.location : '')}"></div>
+              <div><label for="evUrl">Online link <span class="hint">(optional)</span></label><input id="evUrl" type="url" maxlength="500" placeholder="https://" value="${esc(e ? e.onlineUrl : '')}"></div>
+              <div><label for="evCapacity">Capacity <span class="hint">(optional)</span></label><input id="evCapacity" type="number" min="1" max="100000" inputmode="numeric" placeholder="No limit" value="${esc(e && e.capacity != null ? e.capacity : '')}"></div>
+              <div class="full"><label for="evDesc">Details</label><textarea id="evDesc" maxlength="5000" placeholder="What will happen, who it is for, what to bring.">${esc(e ? e.description : '')}</textarea></div>
+            </div>
+            <div class="ev-form-actions">
+              <button class="btn btn-primary btn-sm" type="submit" id="evSave">${e ? 'Save changes' : 'Publish event'}</button>
+              <button class="btn btn-ghost btn-sm" type="button" id="evCancelForm">Cancel</button>
+              <span class="form-msg" id="evMsg" role="status"></span>
+            </div>
+          </form>`;
+      }
+
+      function bindForm(existing, onDone, onCancel) {
+        const form = document.getElementById('eventForm');
+        const msg = document.getElementById('evMsg');
+        document.getElementById('evCancelForm').addEventListener('click', onCancel);
+        form.addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          const v = (i) => document.getElementById(i).value.trim();
+          const toIso = (s) => (s ? new Date(s).toISOString() : '');
+          if (!v('evTitle') || !v('evStart')) { msg.className = 'form-msg error'; msg.textContent = 'Add a title and a start time.'; return; }
+          if (!v('evLocation') && !v('evUrl')) { msg.className = 'form-msg error'; msg.textContent = 'Add a place or an online link.'; return; }
+          const body = { title: v('evTitle'), startsAt: toIso(v('evStart')), endsAt: toIso(v('evEnd')), location: v('evLocation'), onlineUrl: v('evUrl'), capacity: v('evCapacity'), description: v('evDesc') };
+          const btn = document.getElementById('evSave');
+          btn.disabled = true; msg.className = 'form-msg'; msg.textContent = 'Saving…';
+          const res = existing ? await call('PATCH', `/api/events/${encodeURIComponent(existing.id)}`, body) : await call('POST', '/api/events', body);
+          btn.disabled = false;
+          if (!res.ok) { msg.className = 'form-msg error'; msg.textContent = res.data.error || 'Could not save the event. Please try again.'; return; }
+          onDone(res.data.event);
+        });
+        document.getElementById('evTitle').focus();
+      }
+
+      // ---------------------------------------------------------------- list
+      function renderList() {
+        let when = new URLSearchParams(location.search).get('when') === 'past' ? 'past' : 'upcoming';
+        root.innerHTML = `
+          <div class="ev-head">
+            <div><h1>Events</h1><p>Reunions, career days and talks. Say you're going and add them to your calendar.</p></div>
+            ${canCreate() ? '<button type="button" class="btn btn-primary btn-sm" id="newEventBtn">Create event</button>' : ''}
+          </div>
+          <div id="formSlot"></div>
+          <div class="chip-row" role="group" aria-label="Show events">
+            <button type="button" class="chip" data-when="upcoming" aria-pressed="${when === 'upcoming'}">Upcoming</button>
+            <button type="button" class="chip" data-when="past" aria-pressed="${when === 'past'}">Past</button>
+          </div>
+          <div class="ev-list" id="evList">${skeleton()}</div>`;
+
+        const list = document.getElementById('evList');
+        async function draw() {
+          list.innerHTML = skeleton();
+          const res = await call('GET', `/api/events?when=${when}`).catch(() => ({ ok: false, data: {} }));
+          if (!res.ok) { list.innerHTML = '<div class="empty-state" role="status"><h3>Something went wrong</h3><p>Please refresh the page in a moment.</p></div>'; return; }
+          const events = res.data.events || [];
+          if (!events.length) {
+            list.innerHTML = when === 'past'
+              ? '<div class="empty-state" role="status"><h3>No past events</h3><p>Events that have taken place will be listed here.</p></div>'
+              : `<div class="empty-state" role="status"><h3>No upcoming events</h3><p>${canCreate() ? 'Organise a reunion, talk or career day for the network.' : 'New events will appear here. You will also get a notification.'}</p></div>`;
+            return;
+          }
+          list.innerHTML = events.map(itemHtml).join('');
+        }
+
+        root.querySelectorAll('.chip').forEach((chip) => chip.addEventListener('click', () => {
+          when = chip.dataset.when;
+          root.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c === chip)));
+          history.replaceState(null, '', location.pathname + (when === 'past' ? '?when=past' : ''));
+          draw();
+        }));
+
+        const newBtn = document.getElementById('newEventBtn');
+        if (newBtn) {
+          const slot = document.getElementById('formSlot');
+          newBtn.addEventListener('click', () => {
+            slot.innerHTML = formHtml(null);
+            newBtn.hidden = true;
+            bindForm(null, (event) => { location.href = `/events/${encodeURIComponent(event.id)}`; }, () => { slot.innerHTML = ''; newBtn.hidden = false; });
+          });
+        }
+        draw();
+      }
+
+      // ---------------------------------------------------------------- detail
+      function googleCalendarUrl(e) {
+        const fmt = (iso) => d(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+        const end = e.endsAt || new Date(d(e.startsAt).getTime() + 2 * 3600e3).toISOString();
+        const p = new URLSearchParams({
+          action: 'TEMPLATE', text: e.title, dates: `${fmt(e.startsAt)}/${fmt(end)}`,
+          details: [e.description, e.onlineUrl, location.origin + '/events/' + e.id].filter(Boolean).join('\n\n'),
+          location: e.location || e.onlineUrl || ''
+        });
+        return 'https://calendar.google.com/calendar/render?' + p.toString();
+      }
+
+      function rsvpCard(e) {
+        const left = spotsLeft(e);
+        const capacityNote = e.capacity != null && !e.ended ? `<p class="side-note">${left === 0 ? 'No places left.' : (left === 1 ? '1 place left' : left + ' places left') + ' of ' + e.capacity + '.'}</p>` : '';
+        let body;
+        if (e.ended) body = '<p class="side-note" style="margin:0">This event has ended.</p>';
+        else if (!token()) body = `<a class="btn btn-primary btn-sm" href="/login?next=${encodeURIComponent(location.pathname)}">Log in to RSVP</a>`;
+        else if (e.going) body = '<p style="margin:0 0 10px;font-weight:600">You\'re going ✓</p><button type="button" class="btn btn-secondary btn-sm" id="rsvpBtn" data-action="leave">Can\'t make it</button>';
+        else if (e.full) body = '<button type="button" class="btn btn-primary btn-sm" disabled>Event is full</button>';
+        else body = '<button type="button" class="btn btn-primary btn-sm" id="rsvpBtn" data-action="join">I\'m going</button>';
+        return `
+          <section class="side-card">
+            <h2>Are you going?</h2>
+            ${body}
+            ${capacityNote}
+            <p class="form-msg error" id="rsvpMsg" role="status" style="margin:8px 0 0"></p>
+          </section>
+          ${e.ended ? '' : `<section class="side-card">
+            <h2>Add to calendar</h2>
+            <a class="btn btn-secondary btn-sm" href="${esc(googleCalendarUrl(e))}" target="_blank" rel="noopener">Google Calendar</a>
+            <a class="btn btn-secondary btn-sm" href="${esc(API_BASE + '/api/events/' + encodeURIComponent(e.id) + '/ics')}" download>Apple / Outlook (.ics)</a>
+          </section>`}`;
+      }
+
+      function attendeesCard(e, attendees) {
+        if (!attendees) return `<section class="side-card"><h2>Who's going (${e.goingCount})</h2><p class="side-note" style="margin:0">Log in to see who's going.</p></section>`;
+        const roleText = (r) => ({ ALUMNI: 'Alumni', STUDENT: 'Student', ADMIN: 'Admin' }[String(r).toUpperCase()] || '');
+        return `
+          <section class="side-card">
+            <h2>Who's going (${attendees.length})</h2>
+            ${attendees.length ? `<ul class="people">${attendees.map((a) => `<li>${a.alumniId ? `<a class="user-content" href="/people/${encodeURIComponent(a.alumniId)}">${esc(a.name)}</a>` : `<span class="user-content">${esc(a.name)}</span>`}<span class="role">${esc(roleText(a.role))}</span></li>`).join('')}</ul>` : '<p class="side-note" style="margin:0">Nobody yet. Be the first.</p>'}
+          </section>`;
+      }
+
+      function renderDetail() {
+        root.innerHTML = `
+          <a class="back-link" href="/events">&larr; All events</a>
+          <div aria-hidden="true"><div class="skeleton" style="height:34px;width:60%"></div><div class="skeleton" style="height:14px;width:40%;margin-top:16px"></div></div>`;
+
+        async function load() {
+          const res = await call('GET', `/api/events/${encodeURIComponent(id)}`).catch(() => ({ ok: false, status: 0, data: {} }));
+          if (!res.ok) {
+            document.title = (res.status === 404 ? 'Event not found' : 'Events') + ' — AlumniSphere';
+            root.innerHTML = `
+              <a class="back-link" href="/events">&larr; All events</a>
+              <div class="empty-state" role="status">
+                ${res.status === 404 ? '<h3>This event isn\'t available</h3><p>It may have been cancelled, or the link is incomplete.</p>' : '<h3>Something went wrong</h3><p>Please refresh the page in a moment.</p>'}
+                <a class="btn btn-primary btn-sm empty-cta" href="/events">See all events</a>
+              </div>`;
+            return;
+          }
+          draw(res.data.event, res.data.attendees);
+        }
+
+        function draw(e, attendees) {
+          document.title = `${e.title} — AlumniSphere`;
+          root.innerHTML = `
+            <a class="back-link" href="/events">&larr; All events</a>
+            <div class="ev-detail">
+              <article>
+                <div class="ev-tags">${tags(e)}</div>
+                <h1 class="user-content">${esc(e.title)}</h1>
+                <ul class="ev-facts">
+                  <li>${icon.clock}<time datetime="${esc(e.startsAt)}">${esc(whenText(e))}</time></li>
+                  ${e.location ? `<li>${icon.pin}<span class="user-content">${esc(e.location)}</span></li>` : ''}
+                  ${e.onlineUrl ? `<li>${icon.link}<a href="${esc(e.onlineUrl)}" target="_blank" rel="noopener nofollow" class="user-content">${esc(e.onlineUrl)}</a></li>` : ''}
+                  ${e.organizerName ? `<li>${icon.user}<span>Organised by <span class="user-content">${esc(e.organizerName)}</span></span></li>` : ''}
+                </ul>
+                ${e.description ? `<div class="ev-desc user-content">${esc(e.description)}</div>` : ''}
+                ${e.canManage ? `<div class="ev-form-actions" id="manageRow">
+                  <button type="button" class="btn btn-secondary btn-sm" id="editBtn">Edit event</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="deleteBtn">Cancel event</button>
+                </div><div id="formSlot"></div>` : ''}
+              </article>
+              <aside>${rsvpCard(e)}${attendeesCard(e, attendees)}</aside>
+            </div>`;
+
+          const rsvp = document.getElementById('rsvpBtn');
+          if (rsvp) rsvp.addEventListener('click', async () => {
+            rsvp.disabled = true;
+            const leaving = rsvp.dataset.action === 'leave';
+            const res = await call(leaving ? 'DELETE' : 'POST', `/api/events/${encodeURIComponent(e.id)}/rsvp`);
+            if (!res.ok) {
+              rsvp.disabled = false;
+              document.getElementById('rsvpMsg').textContent = res.data.error || 'Something went wrong. Please try again.';
+              if (res.status === 409) load();
+              return;
+            }
+            load();
+          });
+
+          const edit = document.getElementById('editBtn');
+          if (edit) edit.addEventListener('click', () => {
+            const slot = document.getElementById('formSlot');
+            document.getElementById('manageRow').hidden = true;
+            slot.innerHTML = formHtml(e);
+            bindForm(e, () => load(), () => { slot.innerHTML = ''; document.getElementById('manageRow').hidden = false; });
+          });
+          const del = document.getElementById('deleteBtn');
+          if (del) del.addEventListener('click', async () => {
+            const msg = e.goingCount ? `Cancel this event? ${e.goingCount === 1 ? 'The 1 person going' : 'The ' + e.goingCount + ' people going'} will be notified.` : 'Cancel this event?';
+            if (!window.confirm(msg)) return;
+            del.disabled = true;
+            const res = await call('DELETE', `/api/events/${encodeURIComponent(e.id)}`);
+            if (res.ok) location.href = '/events';
+            else { del.disabled = false; window.alert(res.data.error || 'Could not cancel the event.'); }
+          });
+        }
+
+        load();
+      }
+
+      if (id) renderDetail(); else renderList();
+    })();
+  </script>
+</body>
+</html>

@@ -636,6 +636,25 @@ main select, main input, main textarea { max-width: 100%; }
   main .layout, main .grid, main .workspace, main .two-col { grid-template-columns: minmax(0, 1fr) !important; }
 }
 
+/* Wide screens whose menu does not fit (long labels, more items, Turkish):
+   nav-role.js adds .nav-compact and the menu collapses as on phones. */
+.navbar.nav-compact .nav-container { position: relative; }
+.navbar.nav-compact .nav-menu-toggle {
+  display: grid; place-items: center; order: 10; width: 36px; height: 36px; margin-left: 4px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); cursor: pointer;
+}
+.navbar.nav-compact .brand { order: 0; }
+.navbar.nav-compact .nav-right { order: 5; margin-left: auto; }
+.navbar.nav-compact .primary-nav {
+  display: none; position: absolute; top: 60px; right: -16px; width: 300px;
+  flex-direction: column; align-items: stretch; gap: 2px; padding: 8px 12px 12px;
+  background: var(--paper); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px;
+  box-shadow: 0 12px 24px rgb(16 24 40 / 8%); overflow: visible;
+}
+.navbar.nav-compact.nav-open .primary-nav { display: flex; }
+.navbar.nav-compact .primary-nav .nav-link,
+.navbar.nav-compact .primary-nav .tab-btn { height: 42px; width: 100%; justify-content: flex-start; font-size: 15px; }
+
 /* Messages (alumni dashboard) */
 .count-badge {
   display: inline-flex;

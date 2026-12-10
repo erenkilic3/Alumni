@@ -280,6 +280,32 @@ async function initDb() {
       );
     `);
     await pool.query('CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications (user_id, created_at DESC)');
+    // Events organised by alumni or admins, and who is going.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS events (
+        id BIGSERIAL PRIMARY KEY,
+        title VARCHAR(200) NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        location VARCHAR(200),
+        online_url TEXT,
+        starts_at TIMESTAMPTZ NOT NULL,
+        ends_at TIMESTAMPTZ,
+        capacity INTEGER,
+        created_by VARCHAR(255) REFERENCES users(id) ON DELETE CASCADE,
+        organizer_name VARCHAR(255),
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_events_starts ON events (starts_at)');
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS event_rsvps (
+        event_id BIGINT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+        user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (event_id, user_id)
+      );
+    `);
     await pool.query(`
       CREATE TABLE IF NOT EXISTS avatars (
         alumni_id VARCHAR(255) PRIMARY KEY REFERENCES alumni(id) ON DELETE CASCADE,

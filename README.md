@@ -21,8 +21,9 @@ A modern, containerized platform designed for universities and educational insti
   - In-app messaging and meeting requests.
 - **💼 Job & Internship Board**:
   - Alumni-exclusive and alumni-posted career opportunities.
-- **📅 Events & Reunions**:
-  - Event registration, RSVP tracking, and announcement feeds.
+- **📅 Events & Reunions** (`/events`):
+  - Alumni and admins publish events (place or online link, optional capacity); members RSVP, see who is going and add the event to Google Calendar or any calendar app (`.ics`).
+  - Everyone is notified of new events; people going are notified when the time or place changes or the event is cancelled.
 - **📊 Admin & Analytics Dashboard**:
   - Employment rate statistics, industry distribution charts, and user verification workflows.
 - **🌙 Theme Customization**:

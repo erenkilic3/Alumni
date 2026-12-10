@@ -182,6 +182,66 @@ scenario('student contacts an alumna from her profile; she replies in Messages',
   await page.waitFor(`document.querySelector('[data-unread]').hidden`, { message: 'badge cleared' });
 });
 
+/* ------------------------------------------------------------------ events */
+
+scenario('events: an alumna creates an event, a student RSVPs, the place fills up and calendar links work', async (page) => {
+  const alumna = verified(await member('ALUMNI', { name: 'Elif Organizer', company: 'Acme', graduationYear: 2015 }));
+  const student = verified(await member('STUDENT', { name: 'Mert Katılımcı' }));
+  const pad = (n) => String(n).padStart(2, '0');
+  const t = new Date(Date.now() + 3 * 864e5);
+  const local = (h) => `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(h)}:00`;
+
+  // Organiser creates it through the form.
+  await page.signIn(alumna);
+  await page.goto('/events');
+  await page.click('#newEventBtn');
+  await page.fill('#evTitle', 'Spring career night');
+  await page.fill('#evStart', local(18));
+  await page.fill('#evEnd', local(17));
+  await page.fill('#evLocation', 'Main campus, Hall A');
+  await page.fill('#evCapacity', '1');
+  await page.fill('#evDesc', 'Short talks from alumni, then networking.');
+  await page.eval(`document.getElementById('eventForm').requestSubmit(), true`);
+  await page.waitFor(`document.getElementById('evMsg').classList.contains('error') && document.getElementById('evMsg').textContent.includes('end after')`, { message: 'end-before-start error' });
+  await page.fill('#evEnd', local(20));
+  await page.eval(`document.getElementById('eventForm').requestSubmit(), true`);
+  await page.waitFor(`/^\\/events\\/\\d+$/.test(location.pathname) && document.querySelector('h1')?.textContent === 'Spring career night'`, { message: 'event page after publishing' });
+  const eventId = await page.eval(`location.pathname.split('/').pop()`);
+  assert.ok(await page.eval(`!!document.getElementById('editBtn')`), 'organiser can edit');
+
+  // Student finds it, RSVPs and sees themselves listed.
+  await page.signIn(student);
+  await page.goto('/events');
+  await page.waitFor(`[...document.querySelectorAll('#evList a.ev-item')].some((a) => a.getAttribute('href') === '/events/${eventId}')`, { message: 'event in the list' });
+  await page.goto(`/events/${eventId}`);
+  await page.waitFor(`document.querySelector('.ev-facts') && document.body.innerText.includes('1 place left of 1.')`, { message: 'capacity note' });
+  assert.ok(await page.eval(`!document.getElementById('editBtn')`), 'others cannot edit');
+  assert.match(await page.eval(`[...document.querySelectorAll('aside a')].map((a) => a.href).join(' ')`), /calendar\.google\.com.*\/api\/events\/\d+\/ics/s);
+  const ics = await fetch(`http://localhost:5001/api/events/${eventId}/ics`).then((r) => r.text());
+  assert.match(ics, /SUMMARY:Spring career night/);
+  await page.click('#rsvpBtn');
+  await page.waitFor(`document.body.innerText.includes("You're going ✓") && [...document.querySelectorAll('.people li')].some((li) => li.textContent.includes('Mert'))`, { message: 'RSVP recorded' });
+
+  // A second student finds it full (in Turkish).
+  const late = verified(await member('STUDENT', { name: 'Geç Kalan' }));
+  await page.signIn(late, { lang: 'tr' });
+  await page.goto(`/events/${eventId}`);
+  await page.waitFor(`[...document.querySelectorAll('aside button')].some((b) => b.disabled && b.textContent === 'Kontenjan dolu')`, { message: 'full, in Turkish' });
+
+  // The student cancels their RSVP; the place opens again.
+  await page.signIn(student, { lang: 'en' });
+  await page.goto(`/events/${eventId}`);
+  await page.click('#rsvpBtn');
+  await page.waitFor(`document.getElementById('rsvpBtn')?.dataset.action === 'join'`, { message: 'RSVP cancelled' });
+
+  // Organiser cancels the event.
+  await page.signIn(alumna);
+  await page.goto(`/events/${eventId}`);
+  await page.click('#deleteBtn');
+  await page.waitFor(`location.pathname === '/events'`, { message: 'back to the list' });
+  assert.equal((await api('GET', `/api/events/${eventId}`)).status, 404);
+});
+
 /* ------------------------------------------------------------------ account */
 
 scenario('email verification: banner, resend, confirm page, badge', async (page) => {
@@ -275,7 +335,7 @@ scenario('admin dashboard shows the insight charts with tooltips and table view'
 scenario('mobile: navigation and pages fit a phone screen', async (page) => {
   const student = verified(await member('STUDENT', { name: 'Ece Mobil' }));
   await page.signIn(student);
-  for (const path of ['/', '/news', '/messages', '/profile']) {
+  for (const path of ['/', '/news', '/events', '/messages', '/profile']) {
     await page.goto(path);
     await page.waitFor(`document.readyState === 'complete' && document.querySelector('header, nav')`, { message: `page ${path}` });
     const overflow = await page.eval(`document.documentElement.scrollWidth - window.innerWidth`);
