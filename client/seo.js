@@ -18,7 +18,7 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const API = (process.env.INTERNAL_API_URL || 'http://localhost:5001').replace(/\/$/, '');
 const SITE = 'AlumniSphere';
 const DEFAULT_DESCRIPTION = 'The alumni network for our graduates and students: find classmates, ask alumni for career advice, and see jobs, internships and events shared by graduates.';
-const PRIVATE_PATHS = ['/admin', '/profile', '/messages', '/alumni-portal', '/student', '/mentorship', '/login', '/register', '/reset-password', '/verify-email', '/api/'];
+const PRIVATE_PATHS = ['/admin', '/profile', '/messages', '/alumni-portal', '/student', '/mentorship', '/referrals', '/login', '/register', '/reset-password', '/verify-email', '/api/'];
 
 const cache = new Map();
 function template(file) {

@@ -105,7 +105,23 @@ function mentorshipEnded(m, by) {
   return safe(Notifications.create(other, 'mentorship_ended', { mentorshipId: m.id, name: by.name }, '/mentorship'));
 }
 
+/** A member asked a graduate for a referral. */
+function referralRequested(r, requester) {
+  if (!r) return null;
+  return safe(Notifications.create(r.referrerUserId, 'referral_request', {
+    referralId: r.id, name: requester ? requester.name : '', jobTitle: r.jobTitle, company: r.company
+  }, '/referrals'));
+}
+
+/** The graduate accepted, declined, or has referred the member. */
+function referralAnswered(r, referrer, outcome) {
+  if (!r) return null;
+  return safe(Notifications.create(r.requesterUserId, `referral_${outcome}`, {
+    referralId: r.id, name: referrer ? referrer.name : '', jobTitle: r.jobTitle, company: r.company
+  }, '/referrals'));
+}
+
 module.exports = {
   applicationStatus, applicationReceived, announcement, event, eventChanged, eventCancelled, groupEvent, groupPost,
-  mentorshipRequested, mentorshipAnswered, mentorshipEnded
+  mentorshipRequested, mentorshipAnswered, mentorshipEnded, referralRequested, referralAnswered
 };

@@ -10,7 +10,7 @@ const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const KEEP = ['name', 'email', 'role', 'department', 'status', 'title', 'company', 'category', 'priority', 'isPinned', 'isMentor', 'graduationYear', 'action', 'reason', 'note', 'startsAt', 'capacity', 'decision'];
 const PERSONAL = [
   /^\/api\/me(\/|$)/, /^\/api\/(login|logout|register|forgot-password|reset-password|auth\/)/,
-  /^\/api\/alumni\/[^/]+\/(contact|mentorship)$/, /^\/api\/mentorships\//, /^\/api\/events\/[^/]+\/rsvp$/,
+  /^\/api\/alumni\/[^/]+\/(contact|mentorship|referral)$/, /^\/api\/(mentorships|referrals)\//, /^\/api\/events\/[^/]+\/rsvp$/,
   /^\/api\/jobs\/[^/]+\/save$/, /^\/api\/reports$/, /^\/api\/users\/[^/]+\/block$/, /^\/api\/notifications/,
   /^\/api\/verify/, /^\/api\/me$/, /^\/api\/groups\/[^/]+\/join$/, /^\/api\/groups\/[^/]+\/posts$/
 ];

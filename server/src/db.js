@@ -365,6 +365,26 @@ async function initDb() {
     `);
     await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uniq_mentorship_open ON mentorships (mentor_user_id, mentee_user_id) WHERE status IN ('PENDING', 'ACCEPTED')`);
     await pool.query('CREATE INDEX IF NOT EXISTS idx_mentorships_mentee ON mentorships (mentee_user_id)');
+    // Referral requests: a member asks a graduate to refer them for a job at the graduate's company.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS referrals (
+        id BIGSERIAL PRIMARY KEY,
+        requester_user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        referrer_user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        alumni_id VARCHAR(255),
+        job_id VARCHAR(255),
+        company VARCHAR(200) NOT NULL,
+        job_title VARCHAR(200) NOT NULL,
+        job_url VARCHAR(500),
+        message TEXT NOT NULL,
+        status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
+        note TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        decided_at TIMESTAMPTZ
+      );
+    `);
+    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uniq_referral_open ON referrals (referrer_user_id, requester_user_id, lower(job_title), lower(company)) WHERE status IN ('PENDING', 'ACCEPTED')`);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_referrals_requester ON referrals (requester_user_id)');
     // Jobs a member bookmarked; reminded_at is set once a deadline reminder was sent.
     await pool.query(`
       CREATE TABLE IF NOT EXISTS saved_jobs (

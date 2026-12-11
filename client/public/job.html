@@ -52,6 +52,13 @@
       border-radius: 8px; background: var(--surface-raised, #fff); color: var(--ink);
     }
     .side-card textarea { min-height: 130px; resize: vertical; }
+    .ref-people { list-style: none; margin: 0; padding: 0; }
+    .ref-people li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+    .ref-people li:first-child { border-top: 0; padding-top: 0; }
+    .ref-people li > div { flex: 1; min-width: 0; display: grid; font-size: 14px; }
+    .ref-people small { color: var(--muted); font-size: 13px; }
+    .ref-people .avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-tint, #f1f3f2); font-weight: 600; font-size: 13px; flex: none; }
+    .ref-state { color: var(--muted); font-size: 13px; white-space: nowrap; }
     .form-msg { margin-top: 10px; font-size: 14px; }
     .form-msg.error { color: var(--danger, #b42318); }
     .sticky { position: sticky; top: 84px; }
@@ -325,17 +332,42 @@
                     </div>
                   </div>
                 </section>
+                ${!isOwner && localStorage.getItem('alumni_auth_token') ? '<section class="side-card" id="referrersCard" aria-live="polite" hidden></section>' : ''}
                 ${!isOwner && localStorage.getItem('alumni_auth_token') ? '<div class="safety-links"><button type="button" id="reportJobBtn">Report job</button></div>' : ''}
               </div>
             </aside>
           </div>`;
 
         bind(job, { myApp, isOwner, closed });
+        if (!closed) loadReferrers(job);
         const reportBtn = document.getElementById('reportJobBtn');
         if (reportBtn) {
           AlumniModeration.injectStyles();
           reportBtn.addEventListener('click', () => AlumniModeration.report({ targetType: 'job', targetId: job.id, label: `${job.title} · ${job.company}` }));
         }
+      }
+
+      // Graduates at this company who can refer the member.
+      async function loadReferrers(job) {
+        const card = document.getElementById('referrersCard');
+        if (!card) return;
+        let data;
+        try { data = await api(`/api/jobs/${encodeURIComponent(job.id)}/referrers`); } catch (_) { return; }
+        const list = data.referrers || [];
+        if (!list.length) return;
+        const STATE = { PENDING: 'Requested', ACCEPTED: 'Agreed to refer' };
+        card.innerHTML = `
+          <h2>Get referred</h2>
+          <p>Graduates who work there can refer you. A referral often gets your application seen sooner.</p>
+          <ul class="ref-people">${list.map((a) => `
+            <li>
+              <span class="avatar" aria-hidden="true">${esc(initials(a.name))}</span>
+              <div><a class="user-content" href="/people/${encodeURIComponent(a.alumniId)}">${esc(a.name)}</a><small class="user-content">${esc([a.role, a.graduationYear ? 'Class of ' + a.graduationYear : ''].filter(Boolean).join(' · '))}</small></div>
+              ${a.requested
+                ? `<span class="ref-state">${STATE[a.requested] || 'Requested'}</span>`
+                : `<a class="btn btn-secondary btn-sm" href="/people/${encodeURIComponent(a.alumniId)}?job=${encodeURIComponent(job.id)}#referralCard">Ask for a referral</a>`}
+            </li>`).join('')}</ul>`;
+        card.hidden = false;
       }
 
       async function bindCv() {

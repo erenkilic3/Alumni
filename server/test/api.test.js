@@ -1417,3 +1417,96 @@ test('groups: alumni create, members join and post, owners and admins moderate, 
   assert.equal((await api('DELETE', `/api/groups/${g.id}`, { token: fan.token })).status, 200);
   assert.equal((await api('GET', `/api/groups/${g.id}`)).status, 404);
 });
+
+test('referrals: ask a graduate at the company, share the CV while open, accept, refer, decline and withdraw', async () => {
+  const grad = await register('refgrad', 'ALUMNI', { graduationYear: 2016, company: 'Vandelay Industries Ltd.' });
+  const nocompany = await register('refnoco', 'ALUMNI', { graduationYear: 2017 });
+  const seeker = await register('refseeker', 'STUDENT');
+  const other = await register('refother', 'STUDENT');
+  const ask = (who, alumniId, body) => api('POST', `/api/alumni/${alumniId}/referral`, { token: who && who.token, body });
+  const good = { jobTitle: 'Junior Importer', jobUrl: 'https://careers.example/vandelay/1', message: 'I studied logistics and ran imports for a student club for two years.' };
+
+  // Validation and who can be asked
+  assert.equal((await ask(null, grad.alumni.id, good)).status, 401);
+  assert.equal((await ask(seeker, grad.alumni.id, { ...good, message: 'short' })).status, 400);
+  assert.equal((await ask(seeker, grad.alumni.id, { ...good, jobTitle: '' })).status, 400);
+  assert.equal((await ask(seeker, grad.alumni.id, { ...good, jobUrl: 'javascript:alert(1)' })).status, 400);
+  assert.equal((await ask(seeker, grad.alumni.id, { ...good, company: 'Kramerica' })).status, 409, 'graduate works elsewhere');
+  assert.equal((await ask(seeker, nocompany.alumni.id, good)).status, 409, 'no company listed');
+  assert.equal((await ask(grad, grad.alumni.id, good)).status, 400, 'not yourself');
+  assert.equal((await ask(seeker, 'nope', good)).status, 404);
+
+  // The seeker has a CV; a stranger graduate cannot read it before a request.
+  const pdf = Buffer.from('%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n');
+  const up = await fetch(`${BASE}/api/me/cv`, { method: 'PUT', body: pdf, headers: { 'Content-Type': 'application/pdf', 'X-File-Name': 'cv.pdf', Authorization: `Bearer ${seeker.token}` } });
+  assert.equal(up.status, 200);
+  const cv = () => api('GET', `/api/users/${seeker.user.id}/cv`, { token: grad.token });
+  assert.equal((await cv()).status, 404);
+
+  const r1 = await ask(seeker, grad.alumni.id, { ...good, company: 'vandelay industries' });
+  assert.equal(r1.status, 201, r1.text);
+  const id = r1.json.referral.id;
+  assert.equal(r1.json.referral.company, 'Vandelay Industries Ltd.', 'stored as the graduate spells it');
+  assert.equal(r1.json.referral.status, 'PENDING');
+  assert.equal((await ask(seeker, grad.alumni.id, { ...good, jobTitle: 'junior importer' })).status, 409, 'one open request per role');
+  assert.equal((await cv()).status, 200, 'the graduate can read the CV while the request is open');
+
+  // The graduate sees it with the CV link and a notification; no emails exposed.
+  const mine = await api('GET', '/api/me/referrals', { token: grad.token });
+  assert.equal(mine.json.pending, 1);
+  const row = mine.json.received.find((r) => r.id === id);
+  assert.equal(row.requester.name, seeker.user.name);
+  assert.equal(row.requester.cvUrl, `/api/users/${seeker.user.id}/cv`);
+  assert.ok(!JSON.stringify(mine.json).includes(seeker.email), 'no emails');
+  const n = await api('GET', '/api/me/notifications', { token: grad.token });
+  assert.ok(n.json.notifications.some((x) => x.type === 'referral_request' && x.data.referralId === id && x.link === '/referrals'));
+  const sent = await api('GET', '/api/me/referrals', { token: seeker.token });
+  assert.equal(sent.json.sent[0].referrer.company, 'Vandelay Industries Ltd.');
+  assert.equal(sent.json.sent[0].requester.cvUrl, null, 'only the graduate gets the CV link');
+
+  // Only the graduate answers; accept, then mark as referred.
+  assert.equal((await api('POST', `/api/referrals/${id}/accept`, { token: seeker.token })).status, 403);
+  assert.equal((await api('POST', `/api/referrals/${id}/accept`, { token: other.token })).status, 404);
+  const acc = await api('POST', `/api/referrals/${id}/accept`, { token: grad.token, body: { note: 'Will do this week.' } });
+  assert.equal(acc.json.referral.status, 'ACCEPTED');
+  assert.equal((await api('POST', `/api/referrals/${id}/accept`, { token: grad.token })).status, 409);
+  const done = await api('POST', `/api/referrals/${id}/referred`, { token: grad.token, body: { note: 'Sent to the hiring manager.' } });
+  assert.equal(done.json.referral.status, 'REFERRED');
+  assert.equal(done.json.referral.note, 'Sent to the hiring manager.');
+  assert.equal((await api('POST', `/api/referrals/${id}/withdraw`, { token: seeker.token })).status, 409, 'closed requests stay closed');
+  const n2 = await api('GET', '/api/me/notifications', { token: seeker.token });
+  assert.ok(n2.json.notifications.some((x) => x.type === 'referral_accepted'));
+  assert.ok(n2.json.notifications.some((x) => x.type === 'referral_referred' && x.data.company === 'Vandelay Industries Ltd.'));
+
+  // From a job: title and company come from the listing; the job page lists the graduate.
+  const job = await api('POST', '/api/jobs', { token: nocompany.token, body: { title: 'Latex Sales Associate', company: 'VANDELAY INDUSTRIES', description: 'Sell latex to the trade.' } });
+  const jobId = (job.json.data || job.json.job || job.json).id;
+  assert.equal((await api('GET', `/api/jobs/${jobId}/referrers`)).status, 401);
+  const refs = await api('GET', `/api/jobs/${jobId}/referrers`, { token: other.token });
+  assert.equal(refs.status, 200, refs.text);
+  assert.deepEqual(refs.json.referrers.map((a) => a.alumniId), [String(grad.alumni.id)]);
+  assert.equal(refs.json.referrers[0].requested, null);
+  const r2 = await ask(other, grad.alumni.id, { jobId, jobTitle: 'ignored', message: 'I sold cars for three summers and love talking to customers.' });
+  assert.equal(r2.status, 201, r2.text);
+  assert.equal(r2.json.referral.jobTitle, 'Latex Sales Associate');
+  assert.equal(r2.json.referral.jobId, String(jobId));
+  assert.equal((await api('GET', `/api/jobs/${jobId}/referrers`, { token: other.token })).json.referrers[0].requested, 'PENDING');
+  const dec = await api('POST', `/api/referrals/${r2.json.referral.id}/decline`, { token: grad.token, body: { note: 'Not hiring juniors right now.' } });
+  assert.equal(dec.json.referral.status, 'DECLINED');
+  assert.ok((await api('GET', '/api/me/notifications', { token: other.token })).json.notifications.some((x) => x.type === 'referral_declined'));
+
+  // Withdraw ends CV access; blocks stop requests.
+  const r3 = await ask(seeker, grad.alumni.id, { ...good, jobTitle: 'Senior Importer' });
+  assert.equal((await api('POST', `/api/referrals/${r3.json.referral.id}/withdraw`, { token: grad.token })).status, 403);
+  assert.equal((await api('POST', `/api/referrals/${r3.json.referral.id}/withdraw`, { token: seeker.token })).json.referral.status, 'WITHDRAWN');
+  assert.equal((await api('PUT', `/api/users/${other.user.id}/block`, { token: grad.token })).status, 200);
+  assert.equal((await ask(other, grad.alumni.id, { ...good, jobTitle: 'Analyst' })).status, 403);
+  assert.equal((await api('GET', `/api/jobs/${jobId}/referrers`, { token: other.token })).json.referrers.length, 0);
+
+  // Exported with the member's data; deleting the account removes the requests.
+  const exp = JSON.parse((await api('GET', '/api/me/export', { token: seeker.token })).text);
+  assert.equal(exp.referralsSent.length, 2);
+  assert.equal((await api('DELETE', '/api/me', { token: seeker.token, body: { password: 'password123' } })).status, 200);
+  const left = await api('GET', '/api/me/referrals', { token: grad.token });
+  assert.ok(!left.json.received.some((r) => r.requesterUserId === String(seeker.user.id)));
+});

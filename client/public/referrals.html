@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#111418">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <title>Referrals — AlumniSphere</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>
+    document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');
+    if (!localStorage.getItem('alumni_auth_token')) location.replace('/login?next=' + encodeURIComponent(location.pathname));
+  </script>
+  <style>
+    .ms-page { flex: 1 0 auto; padding: 40px 0 80px; }
+    .ms-head h1 { margin: 0; font-size: clamp(28px, 3.4vw, 38px); letter-spacing: -0.02em; }
+    .ms-head p { margin: 8px 0 0; color: var(--muted); font-size: 16px; max-width: 640px; }
+    .ms-section { margin-top: 36px; max-width: 820px; }
+    .ms-section > h2 { font-size: 18px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+    .ms-count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--ink); color: var(--paper, #fff); font-size: 12px; }
+    .ms-list { display: grid; gap: 12px; }
+    .ms-item { border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; background: var(--surface, #fff); }
+    .ms-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; align-items: baseline; }
+    .ms-name { font-weight: 600; font-size: 16px; color: inherit; }
+    .ms-sub { color: var(--muted); font-size: 14px; }
+    .ms-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 8px; font-size: 13px; color: var(--muted); align-items: center; }
+    .ms-msg { margin: 12px 0 0; padding: 12px 14px; border-radius: 8px; background: var(--surface-tint, #f6f7f6); font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .ms-note { margin: 10px 0 0; font-size: 14px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .ms-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
+    .ms-actions textarea { flex: 1 1 100%; min-height: 70px; resize: vertical; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg, #fff); color: var(--ink); font: inherit; font-size: 14px; }
+    .tag { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--surface-tint, #f1f3f2); color: var(--ink); }
+    .st-pending { background: #fff4e0; color: #9a5b00; }
+    .st-accepted { background: #e6effc; color: #1d4f91; }
+    .st-referred { background: #e7f6ec; color: #17693a; }
+    .st-declined, .st-withdrawn { background: var(--surface-tint, #f1f3f2); color: var(--muted); }
+    [data-theme="dark"] .st-pending { background: #3a2c14; color: #ffd08a; }
+    [data-theme="dark"] .st-accepted { background: #172a45; color: #9cc3f5; }
+    [data-theme="dark"] .st-referred { background: #17321f; color: #8fdcaa; }
+    .form-msg { font-size: 14px; }
+    .form-msg.error { color: var(--danger, #b42318); }
+    details.ms-history { margin-top: 28px; max-width: 820px; }
+    details.ms-history summary { cursor: pointer; font-weight: 600; font-size: 15px; }
+    details.ms-history .ms-list { margin-top: 12px; }
+    .ms-role { font-weight: 600; }
+    .ms-role a { color: inherit; }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="ms-page">
+    <div class="container">
+      <div class="ms-head">
+        <h1>Referrals</h1>
+        <p>Ask graduates to refer you for roles at their company, and answer the requests you receive. Find graduates from a job page or a profile.</p>
+      </div>
+      <div id="refRoot" aria-live="polite"><div class="ms-section"><div class="skeleton" style="height:90px;border-radius:12px"></div></div></div>
+    </div>
+  </main>
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const LOCALE = document.documentElement.lang || 'en';
+      const root = document.getElementById('refRoot');
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const user = (() => { try { return JSON.parse(localStorage.getItem('alumni_auth_user') || 'null'); } catch (e) { return null; } })();
+      const isAlumni = user && ['ALUMNI', 'ADMIN'].includes(String(user.role).toUpperCase());
+      const STATUS = { PENDING: 'Waiting for reply', ACCEPTED: 'Will refer', REFERRED: 'Referred', DECLINED: 'Declined', WITHDRAWN: 'Withdrawn' };
+      const ROLE = { STUDENT: 'Student', ALUMNI: 'Alumni', ADMIN: 'Admin' };
+      const dateText = (iso) => (iso ? new Date(iso).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+      const OPEN = ['PENDING', 'ACCEPTED'];
+
+      async function call(method, path, body) {
+        const res = await fetch(API_BASE + path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+        const data = await res.json().catch(() => ({}));
+        return { ok: res.ok, status: res.status, data };
+      }
+      const personLink = (who) => (who.alumniId
+        ? `<a class="ms-name user-content" href="/people/${encodeURIComponent(who.alumniId)}">${esc(who.name)}</a>`
+        : `<span class="ms-name user-content">${esc(who.name)}</span>`);
+      const roleLine = (r) => {
+        const title = r.jobId
+          ? `<a class="user-content" href="/jobs/${encodeURIComponent(r.jobId)}">${esc(r.jobTitle)}</a>`
+          : r.jobUrl ? `<a class="user-content" href="${esc(r.jobUrl)}" target="_blank" rel="noopener noreferrer nofollow">${esc(r.jobTitle)}</a>` : `<span class="user-content">${esc(r.jobTitle)}</span>`;
+        return `<div class="ms-meta"><span class="ms-role">${title}</span><span aria-hidden="true">·</span><span class="user-content">${esc(r.company)}</span><span aria-hidden="true">·</span><time datetime="${esc(r.createdAt)}">${esc(dateText(r.createdAt))}</time></div>`;
+      };
+      const msgSlot = (id) => `<span class="form-msg error" data-msg="${id}" role="status"></span>`;
+
+      function item(r, side) {
+        const other = side === 'received' ? r.requester : r.referrer;
+        const sub = side === 'received'
+          ? [ROLE[String(other.role || '').toUpperCase()], other.department].filter(Boolean).join(' · ')
+          : [other.jobTitle, other.company].filter(Boolean).join(' at ');
+        let actions = '';
+        if (side === 'received' && OPEN.includes(r.status)) {
+          actions = `
+            <div class="ms-actions">
+              <label class="visually-hidden" for="note-${r.id}">Note</label>
+              <textarea id="note-${r.id}" maxlength="1000" placeholder="Add a note (optional)."></textarea>
+              ${r.requester.cvUrl ? `<button type="button" class="btn btn-secondary btn-sm" data-cv="${esc(r.requester.cvUrl)}">Download CV</button>` : '<span class="ms-sub">No CV uploaded</span>'}
+              ${r.status === 'PENDING' ? `<button type="button" class="btn btn-primary btn-sm" data-act="accept" data-id="${r.id}">I'll refer</button>` : ''}
+              <button type="button" class="btn ${r.status === 'ACCEPTED' ? 'btn-primary' : 'btn-secondary'} btn-sm" data-act="referred" data-id="${r.id}">Mark as referred</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-act="decline" data-id="${r.id}">Decline</button>
+              ${msgSlot(r.id)}
+            </div>`;
+        } else if (side === 'sent' && OPEN.includes(r.status)) {
+          actions = `<div class="ms-actions"><button type="button" class="btn btn-secondary btn-sm" data-act="withdraw" data-id="${r.id}">Withdraw request</button>${msgSlot(r.id)}</div>`;
+        }
+        return `
+          <article class="ms-item" data-referral="${r.id}">
+            <div class="ms-top">
+              <div>${personLink(other)}${sub ? ` <span class="ms-sub user-content">${esc(sub)}</span>` : ''}</div>
+              <span class="tag st-${r.status.toLowerCase()}">${STATUS[r.status] || r.status}</span>
+            </div>
+            ${roleLine(r)}
+            ${side === 'received' || r.status === 'PENDING' ? `<p class="ms-msg user-content">${esc(r.message)}</p>` : ''}
+            ${r.note && side === 'sent' && r.status !== 'PENDING' ? `<p class="ms-note user-content">${esc(r.note)}</p>` : ''}
+            ${actions}
+          </article>`;
+      }
+      function section(title, list, side, empty, count) {
+        return `
+          <section class="ms-section">
+            <h2>${title}${count ? ` <span class="ms-count">${count}</span>` : ''}</h2>
+            ${list.length ? `<div class="ms-list">${list.map((r) => item(r, side)).join('')}</div>` : `<div class="empty-state" role="status">${empty}</div>`}
+          </section>`;
+      }
+      async function load() {
+        const res = await call('GET', '/api/me/referrals');
+        if (!res.ok) {
+          root.innerHTML = '<div class="ms-section"><div class="empty-state" role="status"><h3>Something went wrong</h3><p>Please refresh the page in a moment.</p></div></div>';
+          return;
+        }
+        const received = res.data.received || [];
+        const sent = res.data.sent || [];
+        const order = (a, b) => (a.status === 'PENDING' ? 0 : 1) - (b.status === 'PENDING' ? 0 : 1);
+        const past = [...received.map((r) => [r, 'received']), ...sent.map((r) => [r, 'sent'])]
+          .filter(([r]) => !OPEN.includes(r.status)).sort((a, b) => new Date(b[0].createdAt) - new Date(a[0].createdAt));
+        root.innerHTML =
+          (isAlumni || received.length ? section('Requests to you', received.filter((r) => OPEN.includes(r.status)).sort(order), 'received',
+            '<h3>No requests right now</h3><p>Members can ask you for a referral when your profile lists the company you work at.</p><a class="btn btn-secondary btn-sm empty-cta" href="/alumni-portal">Edit profile</a>',
+            received.filter((r) => r.status === 'PENDING').length) : '') +
+          section('Your requests', sent.filter((r) => OPEN.includes(r.status)).sort(order), 'sent',
+            '<h3>No referral requests yet</h3><p>Open a job and look for graduates who work at that company, or ask from a graduate\'s profile.</p><a class="btn btn-primary btn-sm empty-cta" href="/#jobs">Browse jobs</a>') +
+          (past.length ? `<details class="ms-history"><summary>Past requests (${past.length})</summary><div class="ms-list">${past.map(([r, side]) => item(r, side)).join('')}</div></details>` : '');
+      }
+      root.addEventListener('click', async (e) => {
+        const cv = e.target.closest('button[data-cv]');
+        if (cv) {
+          cv.disabled = true;
+          const res = await fetch(API_BASE + cv.dataset.cv).catch(() => null);
+          cv.disabled = false;
+          if (!res || !res.ok) { cv.textContent = 'CV not available'; return; }
+          const url = URL.createObjectURL(await res.blob());
+          window.open(url, '_blank', 'noopener');
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+          return;
+        }
+        const btn = e.target.closest('button[data-act]');
+        if (!btn) return;
+        const { act, id } = btn.dataset;
+        if (act === 'decline' && !window.confirm('Decline this referral request?')) return;
+        const noteEl = document.getElementById('note-' + id);
+        const note = noteEl && act !== 'withdraw' ? noteEl.value.trim() : '';
+        btn.disabled = true;
+        const res = await call('POST', `/api/referrals/${encodeURIComponent(id)}/${act}`, note ? { note } : {});
+        if (!res.ok) {
+          btn.disabled = false;
+          const msg = root.querySelector(`[data-msg="${id}"]`);
+          if (msg) msg.textContent = res.data.error || 'Something went wrong. Please try again.';
+          if (res.status === 409) setTimeout(load, 1500);
+          return;
+        }
+        load();
+      });
+      window.addEventListener('alumni:live', (e) => {
+        const d = e.detail || {};
+        if (/^referral_/.test(String((d.notification || {}).type || ''))) load();
+      });
+      if (user) load();
+    })();
+  </script>
+</body>
+</html>

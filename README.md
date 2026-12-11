@@ -20,6 +20,7 @@ A modern, containerized platform designed for universities and educational insti
 - **🤝 Mentorship & Networking**:
   - Connect current students with experienced alumni mentors.
   - Mentorship requests (`/mentorship`): a member asks a mentor from their profile with a topic and a short note; the mentor accepts (which opens a conversation in Messages) or declines; either side can end it. Everyone involved is notified.
+  - Referral requests (`/referrals`): a member asks a graduate to refer them for a role at the graduate's company, from the graduate's profile or from a job page, which lists the graduates who work at that company. The graduate can read the member's CV while the request is open, then agrees, marks it as referred or declines. The member can withdraw. Both sides are notified, at most 5 requests a day.
   - In-app messaging and meeting requests.
 - **💼 Job & Internship Board**:
   - Alumni-exclusive and alumni-posted career opportunities.

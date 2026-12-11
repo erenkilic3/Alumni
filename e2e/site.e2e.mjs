@@ -299,6 +299,50 @@ scenario('mentorship: a student requests, the mentor accepts into Messages, the 
   await page.waitFor(`document.querySelector('details.ms-history') && !document.querySelector('button[data-act="end"]')`, { message: 'moved to history' });
 });
 
+scenario('referrals: a student finds a graduate on a job page, asks for a referral, the graduate refers them', async (page) => {
+  const grad = verified(await member('ALUMNI', { name: 'Selin Mezun', company: 'Initrode Labs A.Ş.', jobTitle: 'Engineering Manager', graduationYear: 2012 }));
+  const poster = verified(await member('ALUMNI', { name: 'Kerem Poster', company: 'Elsewhere', graduationYear: 2015 }));
+  const student = verified(await member('STUDENT', { name: 'Deniz Öğrenci' }));
+  const job = await api('POST', '/api/jobs', { token: poster.token, body: { title: 'Platform Intern', company: 'Initrode Labs', location: 'Ankara', type: 'Internship', description: 'Help us run our build systems.' } });
+  const jobId = (job.json.data || job.json.job || job.json).id;
+
+  // The job page lists the graduate who works there; the link opens her profile with the role filled in.
+  await page.signIn(student);
+  await page.goto(`/jobs/${jobId}`);
+  await page.waitFor(`!document.getElementById('referrersCard')?.hidden && document.querySelector('.ref-people li')`, { message: 'graduates at the company' });
+  assert.match(await page.text('#referrersCard'), /Selin Mezun/);
+  await page.click('#referrersCard a.btn');
+  await page.waitFor(`location.pathname === '/people/${grad.alumni.id}' && document.getElementById('refTitle')?.value === 'Platform Intern'`, { message: 'referral form filled from the job' });
+  await page.fill('#refText', 'short');
+  await page.eval(`document.getElementById('refForm').requestSubmit(), true`);
+  await page.waitFor(`document.getElementById('refMsg').textContent.includes('20 characters')`, { message: 'length check' });
+  await page.fill('#refText', 'I maintain the build scripts for our student robotics team and love CI work.');
+  await page.eval(`document.getElementById('refForm').requestSubmit(), true`);
+  await page.waitFor(`document.querySelector('#referralCard h2')?.textContent === 'Referral requested'`, { message: 'request sent' });
+
+  // The graduate gets a notification, agrees, then marks it referred.
+  await page.signIn(grad);
+  await page.goto('/');
+  await page.click('.notif-trigger');
+  await page.waitFor(`document.querySelector('.notif-item .notif-text')?.textContent === 'Deniz Öğrenci asked you for a referral: Platform Intern at Initrode Labs.'`, { message: 'request notification' });
+  await page.click('.notif-item');
+  await page.waitFor(`location.pathname === '/referrals' && document.querySelector('button[data-act="accept"]')`, { message: 'request on the referrals page' });
+  assert.match(await page.text('.ms-item'), /robotics team/);
+  await page.click('button[data-act="accept"]');
+  await page.waitFor(`document.querySelector('.ms-item .tag')?.textContent === 'Will refer'`, { message: 'accepted' });
+  const id = await page.eval(`document.querySelector('button[data-act="referred"]').dataset.id`);
+  await page.fill(`#note-${id}`, 'Sent your profile to the hiring manager.');
+  await page.click('button[data-act="referred"]');
+  await page.waitFor(`document.querySelector('details.ms-history') && !document.querySelector('button[data-act="referred"]')`, { message: 'moved to history' });
+
+  // The student sees the outcome, in Turkish.
+  await page.signIn(student, { lang: 'tr' });
+  await page.goto('/referrals');
+  await page.waitFor(`document.querySelector('details.ms-history')`, { message: 'history' });
+  await page.eval(`document.querySelector('details.ms-history').open = true`);
+  await page.waitFor(`document.querySelector('.ms-item .tag')?.textContent === 'Önerildi' && /hiring manager/.test(document.querySelector('.ms-note')?.textContent || '')`, { message: 'referred, with the note (Turkish)' });
+});
+
 /* ------------------------------------------------------------------ events */
 
 scenario('events: an alumna creates an event, a student RSVPs, the place fills up and calendar links work', async (page) => {

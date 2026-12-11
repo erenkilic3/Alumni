@@ -12,6 +12,7 @@ const ContactModel = require('../models/contact.model');
 const Notifications = require('../models/notification.model');
 const Events = require('../models/event.model');
 const Mentorships = require('../models/mentorship.model');
+const Referrals = require('../models/referral.model');
 const SavedJobs = require('../models/saved-job.model');
 const { ProfileExtras, Cvs } = require('../models/profile.model');
 const { Reports, Blocks, Suspensions } = require('../models/moderation.model');
@@ -71,6 +72,7 @@ async function exportData(userId) {
   const eventsOrganised = await Events.findByCreator(user.id).catch(() => []);
   const eventsGoing = await Events.rsvpsOf(user.id).catch(() => []);
   const mentorships = await Mentorships.forUser(user.id).catch(() => ({ asMentor: [], asMentee: [] }));
+  const referrals = await Referrals.forUser(user.id).catch(() => ({ received: [], sent: [] }));
   const savedJobIds = await SavedJobs.idsFor(user.id).catch(() => []);
   const extras = alumni ? await ProfileExtras.get(alumni.id).catch(() => null) : null;
   const cv = await Cvs.info(user.id).catch(() => null);
@@ -101,6 +103,8 @@ async function exportData(userId) {
     eventsGoing,
     mentorshipsAsMentor: mentorships.asMentor,
     mentorshipsAsMentee: mentorships.asMentee,
+    referralsReceived: referrals.received,
+    referralsSent: referrals.sent,
     savedJobIds,
     reportsFiled,
     blockedMembers,
@@ -139,6 +143,7 @@ async function deleteAccount(userId) {
   await Notifications.deleteForUser(user.id).catch(() => null);
   summary.events = await Events.deleteForUser(user.id).catch(() => 0);
   await Mentorships.deleteForUser(user.id).catch(() => 0);
+  await Referrals.deleteForUser(user.id).catch(() => 0);
   await SavedJobs.deleteForUser(user.id).catch(() => null);
   await Cvs.delete(user.id).catch(() => null);
   if (alumni) await ProfileExtras.delete(alumni.id).catch(() => null);

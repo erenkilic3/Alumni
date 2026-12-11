@@ -142,6 +142,8 @@ router.delete('/api/me/cv', signedIn, async (req, res, next) => {
 /** May the signed-in member read `userId`'s CV? */
 async function canReadCv(req, userId) {
   if (String(req.user.id) === String(userId) || isAdmin(req)) return true;
+  // A graduate the member asked for a referral can read the CV while the request is open.
+  if (await require('../models/referral.model').hasOpenFrom(userId, req.user.id).catch(() => false)) return true;
   const apps = (await ApplicationModel.findByUserId(userId).catch(() => [])) || [];
   for (const a of apps) {
     const job = await JobPostingModel.findById(a.jobId).catch(() => null);

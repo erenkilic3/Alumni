@@ -91,6 +91,7 @@ app.get('/news/:id', seo.page('news.html', 'news'));
 
 // Mentorship requests (signed-in members)
 app.get('/mentorship', seo.page('mentorship.html'));
+app.get('/referrals', seo.page('referrals.html'));
 
 // Events: /events and /events/<event id>
 app.get('/events', seo.page('events.html'));

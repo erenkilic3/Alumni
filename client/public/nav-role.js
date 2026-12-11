@@ -408,6 +408,7 @@
     if (dashboard) links.push('<a role="menuitem" href="' + dashboard.href + '">' + (role === 'ADMIN' ? 'Admin dashboard' : 'Dashboard') + '</a>');
     links.push('<a role="menuitem" href="/profile">My profile</a>');
     links.push('<a role="menuitem" href="/mentorship">Mentorship</a>');
+    links.push('<a role="menuitem" href="/referrals">Referrals</a>');
     if (role === 'ADMIN') links.push('<a role="menuitem" href="/admin/mail">Email</a>');
 
     area.innerHTML =
@@ -545,6 +546,10 @@
     if (n.type === 'mentorship_accepted') return (d.name || 'Your mentor') + ' accepted your mentorship request.';
     if (n.type === 'mentorship_declined') return (d.name || 'The mentor') + ' declined your mentorship request.';
     if (n.type === 'mentorship_ended') return (d.name || 'Someone') + ' ended your mentorship.';
+    if (n.type === 'referral_request') return (d.name || 'Someone') + ' asked you for a referral: ' + (d.jobTitle || '') + ' at ' + (d.company || '') + '.';
+    if (n.type === 'referral_accepted') return (d.name || 'The graduate') + ' agreed to refer you for ' + (d.jobTitle || 'the role') + '.';
+    if (n.type === 'referral_referred') return (d.name || 'The graduate') + ' referred you for ' + (d.jobTitle || 'the role') + ' at ' + (d.company || '') + '.';
+    if (n.type === 'referral_declined') return (d.name || 'The graduate') + " can't refer you for " + (d.jobTitle || 'the role') + '.';
     if (n.type === 'report_filed') return 'New report to review: ' + (d.label || '');
     if (n.type === 'group_post') return (d.name || 'Someone') + ' posted in ' + (d.groupName || 'your group') + '.';
     if (n.type === 'group_event') return 'New event in ' + (d.groupName || 'your group') + ': ' + (d.title || '');
@@ -567,6 +572,10 @@
     mentorship_accepted: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
     mentorship_declined: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
     mentorship_ended: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    referral_request: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+    referral_accepted: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+    referral_referred: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+    referral_declined: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
     system_error: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
     group_post: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     group_event: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
