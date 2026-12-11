@@ -1,4 +1,12 @@
-# Deploys AlumniSphere to the DigitalOcean Droplet on every push to main.
+# Delivery pipeline for AlumniSphere. Every push to main goes through:
+#
+#   1. CI          (ci.yml) static checks, API tests on memory + PostgreSQL,
+#                  browser tests, Docker build — all must pass
+#   2. Release     pull on the Droplet, rebuild the app containers, wait until
+#                  /api/health reports the new commit with the database; if it
+#                  doesn't, roll back to the previous commit automatically
+#   3. Smoke test  the public site on both addresses; on failure roll back
+#   4. Summary     what is live, shown on the run page
 #
 # Required repository secrets (Settings → Secrets and variables → Actions):
 #   DROPLET_HOST      Droplet IP or hostname, e.g. 143.198.77.124
@@ -11,63 +19,34 @@ name: Deploy
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'postman/**'
   workflow_dispatch:
 
 concurrency:
   group: deploy-production
   cancel-in-progress: false
 
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: server/package-lock.json
-      - name: Install server dependencies
-        working-directory: server
-        run: npm ci
-      - name: Run API tests
-        working-directory: server
-        run: npm test
+permissions:
+  contents: read
 
-  e2e:
-    # Browser tests: the real pages against the API (in-memory store) in headless Chrome.
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Install dependencies
-        run: |
-          npm ci --prefix server
-          npm ci --prefix client
-      - name: Run browser tests
-        env:
-          E2E_ARTIFACTS: ${{ runner.temp }}/e2e-artifacts
-        run: |
-          export CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
-          node --test e2e/site.e2e.mjs
-      - name: Upload failure screenshots
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-screenshots
-          path: ${{ runner.temp }}/e2e-artifacts
-          if-no-files-found: ignore
-          retention-days: 7
+env:
+  HTTPS_URL: https://143-198-77-124.sslip.io
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
 
   deploy:
-    needs: [test, e2e]
+    name: Deploy to production
+    needs: ci
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+    timeout-minutes: 25
+    environment:
+      name: production
+      url: https://143-198-77-124.sslip.io
     steps:
       - name: Check required secrets
         env:
@@ -85,7 +64,8 @@ jobs:
           done
           exit $missing
 
-      - name: Pull latest code and rebuild containers
+      - name: Release (rolls back automatically if unhealthy)
+        id: release
         uses: appleboy/ssh-action@v1.2.0
         env:
           APP_DIR: ${{ secrets.DROPLET_APP_DIR }}
@@ -95,51 +75,139 @@ jobs:
           username: ${{ secrets.DROPLET_USER }}
           key: ${{ secrets.DROPLET_SSH_KEY }}
           envs: APP_DIR,SHA
-          command_timeout: 10m
+          command_timeout: 15m
           script: |
             set -euo pipefail
             cd "$APP_DIR"
+            mkdir -p .deploy
 
-            echo "Deploying $SHA"
+            # Start the app containers on a commit and wait until both answer on it.
+            release() {
+              local commit="$1"
+              export GIT_COMMIT="$commit"
+              # Kept in .env so other restarts (e.g. the HTTPS workflow) keep reporting it.
+              touch .env
+              sed -i '/^GIT_COMMIT=/d' .env
+              echo "GIT_COMMIT=$GIT_COMMIT" >> .env
+              docker compose up -d --build --remove-orphans server client
+              for i in $(seq 1 40); do
+                health="$(curl -fsS http://127.0.0.1:5001/api/health 2>/dev/null || true)"
+                if [[ "$health" == *"\"commit\":\"$commit\""* && "$health" == *'"postgresConnected":true'* ]] \
+                   && curl -fsS -o /dev/null http://127.0.0.1:3000/; then
+                  return 0
+                fi
+                sleep 3
+              done
+              return 1
+            }
+
+            PREV="$(git rev-parse --short=7 HEAD)"
+            echo "$PREV" > .deploy/previous
+            echo "Live now: $PREV. Deploying ${SHA:0:7}"
             git fetch --prune origin main
             # Fast-forward only: refuses to overwrite commits made directly on the server.
             git merge --ff-only origin/main
+            NEW="$(git rev-parse --short=7 HEAD)"
 
-            # Rebuild app containers; the database container and its volume are left as-is.
-            # GIT_COMMIT is reported by /api/health so anyone can see which commit is live.
-            export GIT_COMMIT="$(git rev-parse --short=7 HEAD)"
-            # Also kept in .env so other restarts (e.g. the HTTPS workflow) keep reporting it.
-            touch .env
-            sed -i '/^GIT_COMMIT=/d' .env
-            echo "GIT_COMMIT=$GIT_COMMIT" >> .env
-            docker compose up -d --build --remove-orphans server client
-            docker image prune -f >/dev/null
+            if release "$NEW"; then
+              echo "$NEW" > .deploy/current
+              echo "✅ Healthy on $NEW"
+              docker compose ps
+              docker image prune -f >/dev/null
+              exit 0
+            fi
 
-            echo "Waiting for the API to report healthy..."
-            for i in $(seq 1 30); do
-              health="$(curl -fsS http://127.0.0.1:5001/api/health 2>/dev/null || true)"
-              if [[ "$health" == *"\"commit\":\"$GIT_COMMIT\""* ]]; then
-                echo "API healthy on $GIT_COMMIT"
-                docker compose ps
-                exit 0
+            echo "❌ $NEW did not become healthy. Recent logs:"
+            docker compose logs --tail=80 server client || true
+            if [ "$PREV" != "$NEW" ]; then
+              echo "↩️ Rolling back to $PREV"
+              git reset --hard "$PREV"
+              if release "$PREV"; then echo "Rolled back to $PREV"; else echo "Rollback to $PREV is not healthy either"; fi
+            fi
+            exit 1
+
+      - name: Smoke test the public site
+        id: smoke
+        env:
+          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
+          SHA: ${{ github.sha }}
+        run: |
+          short="${SHA:0:7}"
+          fail=0
+          check() { # description, url, expected text (optional)
+            local desc="$1" url="$2" want="${3:-}" out code body
+            for i in $(seq 1 10); do
+              out="$(curl -sS --max-time 15 -w '\n%{http_code}' "$url" 2>/dev/null || true)"
+              code="${out##*$'\n'}"
+              body="${out%$'\n'*}"
+              if [ "$code" = 200 ] && { [ -z "$want" ] || [[ "$body" == *"$want"* ]]; }; then
+                echo "✅ $desc"; return 0
               fi
               sleep 3
             done
-            echo "API did not become healthy in time"
-            docker compose logs --tail=80 server
+            echo "::error::$desc failed (HTTP $code) — $url"
+            fail=1
+          }
+          check "API health reports $short" "$HTTPS_URL/api/health" "\"commit\":\"$short\""
+          check "Home page (HTTPS)" "$HTTPS_URL/" "AlumniSphere"
+          check "Home page (IP address)" "http://$DROPLET_HOST/" "AlumniSphere"
+          check "Announcements page" "$HTTPS_URL/news" "AlumniSphere"
+          check "Events page" "$HTTPS_URL/events" "AlumniSphere"
+          check "Public API: jobs" "$HTTPS_URL/api/jobs?limit=1" '"success":true'
+          check "Public API: directory" "$HTTPS_URL/api/alumni?limit=1" '"success":true'
+          check "App manifest" "$HTTPS_URL/manifest.webmanifest" '"AlumniSphere"'
+          exit $fail
+
+      - name: Roll back after a failed smoke test
+        if: failure() && steps.smoke.outcome == 'failure'
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          APP_DIR: ${{ secrets.DROPLET_APP_DIR }}
+        with:
+          host: ${{ secrets.DROPLET_HOST }}
+          username: ${{ secrets.DROPLET_USER }}
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          envs: APP_DIR
+          command_timeout: 15m
+          script: |
+            set -euo pipefail
+            cd "$APP_DIR"
+            PREV="$(cat .deploy/previous 2>/dev/null || true)"
+            [ -n "$PREV" ] || { echo "No previous release recorded"; exit 1; }
+            echo "↩️ Rolling back to $PREV"
+            git reset --hard "$PREV"
+            touch .env
+            sed -i '/^GIT_COMMIT=/d' .env
+            echo "GIT_COMMIT=$PREV" >> .env
+            GIT_COMMIT="$PREV" docker compose up -d --build --remove-orphans server client
+            for i in $(seq 1 40); do
+              if curl -fsS http://127.0.0.1:5001/api/health 2>/dev/null | grep -q "\"commit\":\"$PREV\""; then
+                echo "Rolled back to $PREV"; exit 0
+              fi
+              sleep 3
+            done
+            echo "Rollback to $PREV is not healthy"
             exit 1
 
-      - name: Smoke test public site
+      - name: Summary
+        if: always()
         env:
-          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
+          SHA: ${{ github.sha }}
+          RELEASE: ${{ steps.release.outcome }}
+          SMOKE: ${{ steps.smoke.outcome }}
         run: |
-          for i in $(seq 1 10); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "http://$DROPLET_HOST/" || true)
-            if [ "$code" = "200" ]; then
-              echo "Site responded 200"
-              exit 0
+          {
+            echo "## Deploy ${SHA:0:7}"
+            echo ""
+            echo "| Stage | Result |"
+            echo "|---|---|"
+            echo "| CI: checks, API tests (memory + PostgreSQL), browser tests, Docker build | success |"
+            echo "| Release on the Droplet | ${RELEASE:-skipped} |"
+            echo "| Smoke test (8 checks) | ${SMOKE:-skipped} |"
+            echo ""
+            if [ "$RELEASE" = success ] && [ "$SMOKE" = success ]; then
+              echo "Live: $HTTPS_URL and http://143.198.77.124"
+            else
+              echo "This commit is **not** live; the previous release was restored. See the step logs."
             fi
-            sleep 3
-          done
-          echo "::error::Public site did not return 200 (last status: $code)"
-          exit 1
+          } >> "$GITHUB_STEP_SUMMARY"

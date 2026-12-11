@@ -1,0 +1,127 @@
+# Continuous integration: runs on every pull request and as the first stage of
+# every deploy (deploy.yml calls it). A deploy only starts when all of it passes.
+#
+#   checks      syntax of every JS file, JSON files, workflow files (actionlint)
+#   api-tests   API test suite against the in-memory store AND a real PostgreSQL
+#   e2e         browser tests: real pages + API in headless Chrome
+#   docker      the production images still build
+
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+# When deploy.yml calls this, github.workflow is "Deploy", so the groups never collide.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: JavaScript syntax
+        run: |
+          status=0
+          while IFS= read -r -d '' f; do
+            node --check "$f" || { echo "::error file=$f::Syntax error"; status=1; }
+          done < <(find server/src server/test client/server.js client/public e2e scripts \
+                     \( -name node_modules -prune \) -o \( -name '*.js' -o -name '*.mjs' \) -type f -print0 2>/dev/null)
+          exit $status
+      - name: JSON files parse
+        run: |
+          for f in client/public/manifest.webmanifest server/package.json client/package.json package.json; do
+            [ -f "$f" ] || continue
+            node -e "JSON.parse(require('fs').readFileSync('$f','utf8'))" || { echo "::error file=$f::Invalid JSON"; exit 1; }
+          done
+      - name: Workflow files (actionlint, advisory)
+        # Advisory for now: reports problems in the workflow files without blocking a deploy.
+        continue-on-error: true
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color -shellcheck=
+
+  api-tests:
+    name: API tests (${{ matrix.store }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        store: [memory, postgres]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: pw
+          POSTGRES_DB: alumni
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Install server dependencies
+        working-directory: server
+        run: npm ci
+      - name: Run API tests
+        working-directory: server
+        env:
+          TEST_DATABASE_URL: ${{ matrix.store == 'postgres' && 'postgres://postgres:pw@127.0.0.1:5432/alumni' || '' }}
+        run: npm test
+
+  e2e:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+      - name: Install dependencies
+        run: |
+          npm ci --prefix server
+          npm ci --prefix client
+      - name: Run browser tests
+        env:
+          E2E_ARTIFACTS: ${{ runner.temp }}/e2e-artifacts
+        run: |
+          CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
+          export CHROME_PATH
+          node --test e2e/site.e2e.mjs
+      - name: Upload failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: ${{ runner.temp }}/e2e-artifacts
+          if-no-files-found: ignore
+          retention-days: 7
+
+  docker:
+    name: Docker images build
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build server and client images
+        run: docker compose build server client

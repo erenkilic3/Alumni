@@ -571,7 +571,21 @@ The app runs on a DigitalOcean Droplet and is publicly available at:
 - **Swagger API Documentation**: [http://143.198.77.124/api/swagger](http://143.198.77.124/api/swagger)
 - **System Health Check**: [http://143.198.77.124/api/health](http://143.198.77.124/api/health)
 
-Every push to `main` is deployed automatically by GitHub Actions ([`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)): the workflow connects to the Droplet over SSH, pulls the latest code into `/opt/alumni`, rebuilds the `server` and `client` containers (the database container and its volume are left untouched), and checks that the API and the public site respond. It can also be run manually from **Actions → Deploy → Run workflow**. The deploy only starts after the API tests and the browser tests pass.
+#### CI/CD pipeline
+
+```
+push to main ─▶ CI ─────────────────────────────────────────────▶ Release ─▶ Smoke test ─▶ live
+               ├ static checks (JS syntax, JSON, workflow lint)    │            │
+               ├ API tests · in-memory store                       │ unhealthy  │ failing
+               ├ API tests · PostgreSQL 16                         ▼            ▼
+               ├ browser tests (headless Chrome)                 automatic rollback to the
+               └ Docker images build                             previous release
+```
+
+- **CI** ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) runs on every pull request and as the first stage of every deploy. Nothing is released unless every job passes.
+- **Release** ([`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)): over SSH, fast-forwards the Droplet checkout, rebuilds the `server` and `client` containers (the database and its volume are untouched) and waits until `/api/health` reports the new commit with the database connected. If it doesn't, the previous commit is restored automatically.
+- **Smoke test**: 8 checks against the public site on both addresses (health, home, news, events, public APIs, manifest). A failure also rolls back.
+- The run page shows a summary of what is live; the deployment appears under the repository's **production** environment. Manual run: **Actions → Deploy → Run workflow**. Changes to Markdown files only don't trigger a deploy.
 
 ### 5. Tests & Maintenance
 
