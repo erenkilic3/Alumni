@@ -44,9 +44,14 @@ async function api(method, url, { body, token, headers = {}, raw } = {}) {
 const uid = Date.now().toString(36);
 const users = {};
 
+let signups = 0;
 async function register(key, role, extra = {}) {
   const email = `${key}.${uid}@test.local`;
+  // Each sign-up comes from its own address (through the trusted local proxy), so the
+  // sign-up rate limit, which is per address, does not cap how many members tests create.
+  signups += 1;
   const res = await api('POST', '/api/register', {
+    headers: { 'X-Forwarded-For': `10.77.${Math.floor(signups / 250)}.${signups % 250 + 1}` },
     body: { name: `${key[0].toUpperCase()}${key.slice(1)} Tester`, email, password: 'password123', role, department: 'Computer Engineering', ...extra }
   });
   assert.equal(res.status, 201, `register ${key}: ${res.text}`);
@@ -73,7 +78,23 @@ async function adminToken() {
   return (await api('POST', '/api/login', { body: { email: 'eren@alumni.edu', password: 'password123' } })).json.token;
 }
 
+// A stand-in push service: records what the API sends to subscribed browsers.
+const pushInbox = [];
+let pushReceiver;
+let PUSH_ORIGIN;
+
 before(async () => {
+  pushReceiver = require('node:http').createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      pushInbox.push({ path: req.url, headers: req.headers, body: Buffer.concat(chunks) });
+      res.statusCode = req.url.includes('/gone') ? 410 : 201;
+      res.end();
+    });
+  });
+  await new Promise((r) => pushReceiver.listen(0, '127.0.0.1', r));
+  PUSH_ORIGIN = `http://127.0.0.1:${pushReceiver.address().port}`;
   const port = await freePort();
   BASE = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'index.js')], {
@@ -82,6 +103,8 @@ before(async () => {
       PORT: String(port),
       NODE_ENV: 'test',
       MONITOR_NOTIFY_IN_TESTS: '1',
+      PUSH_TEST_ORIGIN: PUSH_ORIGIN,
+      LIVE_WAIT_MS: '1500',
       DATABASE_URL: process.env.TEST_DATABASE_URL || 'postgres://invalid:invalid@127.0.0.1:1/none',
       DB_HOST: '127.0.0.1',
       DB_PORT: '1',
@@ -109,7 +132,7 @@ before(async () => {
   throw new Error('server did not start:\n' + log);
 });
 
-after(() => { if (server) server.kill(); });
+after(() => { if (server) server.kill(); if (pushReceiver) pushReceiver.close(); });
 
 // ---------------------------------------------------------------- platform
 
@@ -447,10 +470,11 @@ test('email verification: changing the address invalidates older links', async (
   assert.equal(ok.status, 200);
 });
 
-test('alumni profiles say whether the owner confirmed their email', async () => {
+test('alumni profiles say whether the owner is a verified graduate and confirmed their email', async () => {
   const res = await api('GET', `/api/alumni/${users.alumna.alumni.id}`);
   assert.equal(res.status, 200);
   assert.equal(res.json.alumni.verified, false);
+  assert.equal(res.json.alumni.emailConfirmed, false);
 });
 
 // ---------------------------------------------------------------- notifications
@@ -1001,4 +1025,283 @@ test('monitoring: server 5xx and browser errors are grouped, admins are told, an
   after = (await api('GET', '/api/admin/system', { token: adminTok })).json.errors.groups.find((g) => g.fingerprint === boom.fingerprint);
   assert.equal(after.resolvedAt, null, 'comes back when it happens again');
   assert.equal(after.count, 3);
+});
+
+// ---------------------------------------------------------------- live updates & push
+
+test('live updates: a held request answers as soon as a message or notification arrives', async () => {
+  const alum = await register('livealum', 'ALUMNI', { graduationYear: 2013, company: 'Hooli' });
+  const fan = await register('livefan', 'STUDENT');
+
+  assert.equal((await api('GET', '/api/me/live')).status, 401);
+  const first = await api('GET', '/api/me/live', { token: alum.token });
+  assert.equal(first.status, 200);
+  assert.match(first.json.cursor, /^[0-9a-f]{8}\.\d+$/);
+  assert.deepEqual(first.json.events, []);
+
+  // Nothing happens: answers empty after the wait (1.5 s in tests).
+  let t0 = Date.now();
+  const idle = await api('GET', `/api/me/live?cursor=${first.json.cursor}`, { token: alum.token });
+  assert.deepEqual(idle.json.events, []);
+  assert.ok(Date.now() - t0 >= 1200, 'the request was held');
+
+  // A message arrives while the request is held: it answers at once.
+  t0 = Date.now();
+  const held = api('GET', `/api/me/live?cursor=${idle.json.cursor}`, { token: alum.token });
+  await new Promise((r) => setTimeout(r, 150));
+  const sent = await api('POST', `/api/alumni/${alum.alumni.id}/contact`, { token: fan.token, body: { message: 'Hello, could we talk about careers?' } });
+  assert.equal(sent.status, 201, sent.text);
+  const woke = await held;
+  assert.ok(Date.now() - t0 < 1200, 'answered before the wait ran out');
+  assert.equal(woke.json.events.length, 1);
+  assert.equal(woke.json.events[0].type, 'message');
+  assert.equal(woke.json.events[0].conversationId, String(sent.json.conversationId));
+
+  // Events that happened between two requests are not lost.
+  const reply = await api('POST', `/api/me/conversations/${sent.json.conversationId}/messages`, { token: alum.token, body: { message: 'Sure, happy to.' } });
+  assert.equal(reply.status, 201);
+  const fanFirst = await api('GET', '/api/me/live', { token: fan.token });
+  const job = await api('POST', '/api/jobs', { token: alum.token, body: { title: 'Live Engineer', company: 'Hooli', location: 'Remote', type: 'Full-time', description: 'Build realtime things for members.' } });
+  assert.ok(job.status < 300, job.text);
+  const jobId = (job.json.data || job.json.job || job.json).id;
+  const applied = await api('POST', '/api/applications', { token: fan.token, body: { jobId, coverLetter: 'I would love to build this.' } });
+  assert.ok(applied.status < 300, applied.text);
+  // Poll like a page does: keep asking with the latest cursor until the notification shows up.
+  let cursor = woke.json.cursor;
+  let note = null;
+  const seen = [];
+  for (let i = 0; i < 4 && !note; i++) {
+    const r = await api('GET', `/api/me/live?cursor=${cursor}`, { token: alum.token });
+    cursor = r.json.cursor;
+    seen.push(...r.json.events);
+    note = r.json.events.find((e) => e.type === 'notification');
+  }
+  assert.ok(note, JSON.stringify(seen));
+  assert.ok(seen.some((e) => e.type === 'message' && e.mine), 'their own reply reached their other tabs');
+  assert.equal(note.notification.type, 'application_received');
+  // The sender's own other tabs hear about their reply too, but strangers hear nothing.
+  const fanEvents = await api('GET', `/api/me/live?cursor=${fanFirst.json.cursor}`, { token: fan.token });
+  assert.ok(!fanEvents.json.events.some((e) => e.type === 'notification' && e.notification.type === 'application_received'));
+
+  // A cursor from before a restart is answered with a reset and a fresh cursor.
+  const stale = await api('GET', '/api/me/live?cursor=deadbeef.12', { token: alum.token });
+  assert.equal(stale.json.reset, true);
+  assert.notEqual(stale.json.cursor, 'deadbeef.12');
+});
+
+const b64u = (buf) => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const fromB64u = (s) => Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+
+/** A browser's side of a push subscription: its keys, and decryption of what arrives (RFC 8291). */
+function fakeBrowser(name) {
+  const crypto = require('node:crypto');
+  const ecdh = crypto.createECDH('prime256v1');
+  const pub = ecdh.generateKeys();
+  const auth = crypto.randomBytes(16);
+  const hkdf = (salt, ikm, info, len) => Buffer.from(crypto.hkdfSync('sha256', ikm, salt, info, len));
+  return {
+    subscription: { endpoint: `${PUSH_ORIGIN}/push/${name}`, keys: { p256dh: b64u(pub), auth: b64u(auth) } },
+    decrypt(body) {
+      const salt = body.subarray(0, 16);
+      const idlen = body.readUInt8(20);
+      const asPub = body.subarray(21, 21 + idlen);
+      const ct = body.subarray(21 + idlen);
+      const shared = ecdh.computeSecret(asPub);
+      const ikm = hkdf(auth, shared, Buffer.concat([Buffer.from('WebPush: info\0'), pub, asPub]), 32);
+      const cek = hkdf(salt, ikm, Buffer.from('Content-Encoding: aes128gcm\0'), 16);
+      const nonce = hkdf(salt, ikm, Buffer.from('Content-Encoding: nonce\0'), 12);
+      const d = crypto.createDecipheriv('aes-128-gcm', cek, nonce);
+      d.setAuthTag(ct.subarray(ct.length - 16));
+      const plain = Buffer.concat([d.update(ct.subarray(0, ct.length - 16)), d.final()]);
+      assert.equal(plain[plain.length - 1], 2, 'last-record delimiter');
+      return JSON.parse(plain.subarray(0, -1).toString());
+    }
+  };
+}
+
+/** Checks the VAPID header: a valid ES256 token for the push service, signed with the advertised key. */
+function checkVapid(headers, publicKey) {
+  const crypto = require('node:crypto');
+  const m = /^vapid t=([^,]+), k=(.+)$/.exec(headers.authorization || '');
+  assert.ok(m, headers.authorization);
+  assert.equal(m[2], publicKey);
+  const [h, c, sig] = m[1].split('.');
+  const claims = JSON.parse(fromB64u(c).toString());
+  assert.equal(claims.aud, PUSH_ORIGIN);
+  assert.ok(claims.exp > Date.now() / 1000 && claims.exp <= Date.now() / 1000 + 24 * 3600);
+  assert.match(claims.sub, /^(mailto:|https:)/);
+  const raw = fromB64u(publicKey);
+  const key = crypto.createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: b64u(raw.subarray(1, 33)), y: b64u(raw.subarray(33)) }, format: 'jwk' });
+  assert.ok(crypto.verify('sha256', Buffer.from(`${h}.${c}`), { key, dsaEncoding: 'ieee-p1363' }, fromB64u(sig)), 'signature');
+  assert.equal(headers['content-encoding'], 'aes128gcm');
+  assert.ok(Number(headers.ttl) > 0);
+}
+
+test('push: browsers subscribe, get encrypted notifications and messages, and gone ones are dropped', async () => {
+  const keyRes = await api('GET', '/api/push/key');
+  assert.equal(keyRes.status, 200);
+  const publicKey = keyRes.json.publicKey;
+  assert.equal(fromB64u(publicKey).length, 65);
+  assert.equal((await api('GET', '/api/push/key')).json.publicKey, publicKey, 'the key stays the same');
+
+  const alum = await register('pushalum', 'ALUMNI', { graduationYear: 2010, company: 'Pied Piper' });
+  const kid = await register('pushkid', 'STUDENT');
+  const phone = fakeBrowser(`phone-${uid}`);
+
+  // Validation: sign-in, allowed push services only, real keys.
+  assert.equal((await api('POST', '/api/me/push', { body: { subscription: phone.subscription } })).status, 401);
+  for (const endpoint of ['http://169.254.169.254/latest', 'https://evil.example/push', 'https://fcm.googleapis.com:8443/x', 'not a url']) {
+    const bad = await api('POST', '/api/me/push', { token: alum.token, body: { subscription: { ...phone.subscription, endpoint } } });
+    assert.equal(bad.status, 400, `refuses ${endpoint}`);
+  }
+  const badKeys = await api('POST', '/api/me/push', { token: alum.token, body: { subscription: { ...phone.subscription, keys: { p256dh: 'abc', auth: 'def' } } } });
+  assert.equal(badKeys.status, 400);
+
+  const sub = await api('POST', '/api/me/push', { token: alum.token, body: { subscription: phone.subscription, lang: 'tr' } });
+  assert.equal(sub.status, 201, sub.text);
+  const devices = await api('GET', `/api/me/push?endpoint=${encodeURIComponent(phone.subscription.endpoint)}`, { token: alum.token });
+  assert.equal(devices.json.devices.length, 1);
+  assert.equal(devices.json.thisDevice, true);
+  assert.ok(!('endpoint' in devices.json.devices[0]), 'endpoints are not handed back');
+
+  // A test push arrives, encrypted for this browser, in its language.
+  const before = pushInbox.length;
+  const t = await api('POST', '/api/me/push/test', { token: alum.token });
+  assert.equal(t.status, 200, t.text);
+  const testPush = pushInbox[before];
+  assert.equal(testPush.path, `/push/phone-${uid}`);
+  checkVapid(testPush.headers, publicKey);
+  assert.match(phone.decrypt(testPush.body).body, /Bildirimler bu cihazda açık/);
+
+  // A message to the alumnus is pushed with the sender and a snippet.
+  const sent = await api('POST', `/api/alumni/${alum.alumni.id}/contact`, { token: kid.token, body: { message: 'Hi! Could you look at my CV some time?' } });
+  assert.equal(sent.status, 201);
+  const msgPush = await waitFor(() => pushInbox.slice(before + 1).find((p) => phone.decrypt(p.body).tag === `c-${sent.json.conversationId}`));
+  assert.ok(msgPush, 'message pushed');
+  const msg = phone.decrypt(msgPush.body);
+  assert.equal(msg.title, 'Pushkid Tester sana mesaj gönderdi');
+  assert.match(msg.body, /look at my CV/);
+  assert.equal(msg.url, `/messages?c=${encodeURIComponent(sent.json.conversationId)}`);
+
+  // Notifications are pushed too.
+  const job = await api('POST', '/api/jobs', { token: alum.token, body: { title: 'Push Engineer', company: 'Pied Piper', location: 'Remote', type: 'Full-time', description: 'Make phones buzz at the right time.' } });
+  const pushJobId = (job.json.data || job.json.job || job.json).id;
+  const applied = await api('POST', '/api/applications', { token: kid.token, body: { jobId: pushJobId, coverLetter: 'Count me in for this one.' } });
+  assert.ok(applied.status < 300, applied.text);
+  const notePush = await waitFor(() => pushInbox.find((p) => p.path === `/push/phone-${uid}` && /başvurdu/.test(phone.decrypt(p.body).body)));
+  assert.ok(notePush, 'application notification pushed');
+  assert.equal(phone.decrypt(notePush.body).url, `/jobs/${encodeURIComponent(pushJobId)}`);
+
+  // Unsubscribing stops pushes; others cannot remove someone else's browser.
+  assert.equal((await api('DELETE', '/api/me/push', { token: kid.token, body: { endpoint: phone.subscription.endpoint } })).json.removed, 0);
+  assert.equal((await api('DELETE', '/api/me/push', { token: alum.token, body: { endpoint: phone.subscription.endpoint } })).json.removed, 1);
+  assert.equal((await api('POST', '/api/me/push/test', { token: alum.token })).status, 409);
+
+  // A browser the push service says is gone (410) is forgotten.
+  const old = fakeBrowser(`gone-${uid}`);
+  await api('POST', '/api/me/push', { token: kid.token, body: { subscription: old.subscription } });
+  assert.equal((await api('POST', '/api/me/push/test', { token: kid.token })).status, 409);
+  assert.equal((await api('GET', '/api/me/push', { token: kid.token })).json.devices.length, 0);
+});
+
+// ---------------------------------------------------------------- graduate verification
+
+test('graduate verification: members ask, admins approve or reject, badges show, school emails verify themselves', async () => {
+  const adminTok = await adminToken();
+  const grad = await register('verigrad', 'ALUMNI', { graduationYear: 2018, company: 'Initrode' });
+  const pupil = await register('veripupil', 'STUDENT');
+
+  let st = await api('GET', '/api/me/verification', { token: grad.token });
+  assert.equal(st.status, 200);
+  assert.equal(st.json.verified, false);
+  assert.equal(st.json.request, null);
+
+  // Validation.
+  const thisYear = new Date().getFullYear();
+  assert.equal((await api('POST', '/api/me/verification', { token: grad.token, body: { graduationYear: thisYear + 2, department: 'CE' } })).status, 400);
+  assert.equal((await api('POST', '/api/me/verification', { token: grad.token, body: { graduationYear: 2018 } })).status, 400);
+  assert.equal((await api('POST', '/api/me/verification', { token: grad.token, body: { graduationYear: 2018, department: 'CE', studentNumber: 'x; drop' } })).status, 400);
+  assert.equal((await api('POST', '/api/me/verification', { token: adminTok, body: { graduationYear: 2018, department: 'CE' } })).status, 400);
+
+  const asked = await api('POST', '/api/me/verification', { token: grad.token, body: { graduationYear: 2018, department: 'Computer Engineering', studentNumber: '2014-0042', note: 'Class of 2018.' } });
+  assert.equal(asked.status, 201, asked.text);
+  assert.equal(asked.json.verified, false);
+  assert.equal(asked.json.request.status, 'pending');
+  assert.equal((await api('POST', '/api/me/verification', { token: grad.token, body: { graduationYear: 2018, department: 'CE' } })).status, 409, 'one request at a time');
+
+  // A student can ask with an expected graduation year.
+  const pupilAsk = await api('POST', '/api/me/verification', { token: pupil.token, body: { graduationYear: thisYear + 2, department: 'Architecture' } });
+  assert.equal(pupilAsk.status, 201, pupilAsk.text);
+
+  // Admins hear about it and see the queue; others cannot.
+  const adminNotes = await api('GET', '/api/me/notifications', { token: adminTok });
+  assert.ok(adminNotes.json.notifications.some((n) => n.type === 'verification_request' && n.data.name === 'Verigrad Tester'));
+  assert.equal((await api('GET', '/api/admin/verifications', { token: grad.token })).status, 403);
+  const queue = await api('GET', '/api/admin/verifications', { token: adminTok });
+  assert.equal(queue.status, 200);
+  const req1 = queue.json.requests.find((r) => r.userId === String(grad.user.id));
+  assert.ok(req1 && req1.name === 'Verigrad Tester' && req1.studentNumber === '2014-0042');
+  assert.ok(queue.json.pending >= 2);
+
+  // Approve: the member is verified, told, and gets a badge in the directory.
+  assert.equal((await api('POST', `/api/admin/verifications/${req1.id}/decide`, { token: adminTok, body: { decision: 'maybe' } })).status, 400);
+  const ok = await api('POST', `/api/admin/verifications/${req1.id}/decide`, { token: adminTok, body: { decision: 'approve' } });
+  assert.equal(ok.status, 200, ok.text);
+  assert.equal((await api('POST', `/api/admin/verifications/${req1.id}/decide`, { token: adminTok, body: { decision: 'reject' } })).status, 409);
+  st = await api('GET', '/api/me/verification', { token: grad.token });
+  assert.equal(st.json.verified, true);
+  assert.equal(st.json.method, 'admin');
+  assert.ok((await api('GET', '/api/me/notifications', { token: grad.token })).json.notifications.some((n) => n.type === 'verification_approved'));
+  const profile = await api('GET', `/api/alumni/${grad.alumni.id}`);
+  assert.equal(profile.json.alumni.verified, true);
+  const list = await api('GET', '/api/alumni?verified=1');
+  assert.ok(list.json.alumni.some((a) => a.id === grad.alumni.id));
+  assert.ok(list.json.alumni.every((a) => a.verified === true));
+  assert.equal((await api('POST', '/api/me/verification', { token: grad.token, body: { graduationYear: 2018, department: 'CE' } })).status, 409);
+
+  // Reject: the member is told, with the reason, and may ask again.
+  const req2 = (await api('GET', '/api/admin/verifications', { token: adminTok })).json.requests.find((r) => r.userId === String(pupil.user.id));
+  const no = await api('POST', `/api/admin/verifications/${req2.id}/decide`, { token: adminTok, body: { decision: 'reject', note: 'Please add your student number.' } });
+  assert.equal(no.status, 200);
+  const pupilNotes = await api('GET', '/api/me/notifications', { token: pupil.token });
+  const rejected = pupilNotes.json.notifications.find((n) => n.type === 'verification_rejected');
+  assert.equal(rejected.data.note, 'Please add your student number.');
+  st = await api('GET', '/api/me/verification', { token: pupil.token });
+  assert.equal(st.json.verified, false);
+  assert.equal(st.json.request.status, 'rejected');
+  assert.equal(st.json.request.decisionNote, 'Please add your student number.');
+
+  // Admins can verify or un-verify directly; it is in the audit log.
+  assert.equal((await api('PUT', `/api/admin/users/${pupil.user.id}/verification`, { token: grad.token })).status, 403);
+  assert.equal((await api('PUT', `/api/admin/users/${pupil.user.id}/verification`, { token: adminTok })).json.user.verifiedMethod, 'admin');
+  assert.equal((await api('DELETE', `/api/admin/users/${pupil.user.id}/verification`, { token: adminTok })).json.user.verifiedAt, null);
+  const audit = await api('GET', '/api/admin/audit', { token: adminTok });
+  const actions = audit.json.entries.map((e) => e.action);
+  assert.ok(actions.includes('verification.approve') && actions.includes('verification.reject') && actions.includes('user.verify') && actions.includes('user.unverify'), actions.join(','));
+
+  // School email domains: a confirmed address on one verifies by itself.
+  assert.equal((await api('PUT', '/api/admin/settings/verification', { token: grad.token, body: { schoolDomains: ['x.edu'] } })).status, 403);
+  const set = await api('PUT', '/api/admin/settings/verification', { token: adminTok, body: { schoolDomains: ['@School.Test', 'not a domain', 'school.test'] } });
+  assert.deepEqual(set.json.schoolDomains, ['school.test']);
+  const email = `auto.${uid}@mail.school.test`;
+  const reg = await api('POST', '/api/register', { headers: { 'X-Forwarded-For': '10.78.0.1' }, body: { name: 'Auto Tester', email, password: 'password123', role: 'ALUMNI', graduationYear: 2020 } });
+  assert.equal(reg.status, 201, reg.text);
+  st = await api('GET', '/api/me/verification', { token: reg.json.token });
+  assert.equal(st.json.verified, false, 'not before the address is confirmed');
+  assert.equal(st.json.onSchoolDomain, true);
+  await api('POST', '/api/verify-email', { body: { token: reg.json.devVerifyToken } });
+  st = await api('GET', '/api/me/verification', { token: reg.json.token });
+  assert.equal(st.json.verified, true);
+  assert.equal(st.json.method, 'email');
+  // Moving to another address takes an email-based verification away.
+  await api('PATCH', `/api/user/${reg.json.user.id}`, { token: reg.json.token, body: { email: `auto.${uid}@elsewhere.test` } });
+  st = await api('GET', '/api/me/verification', { token: reg.json.token });
+  assert.equal(st.json.verified, false);
+
+  // The export lists verification requests.
+  const exp = await api('GET', '/api/me/export', { token: grad.token });
+  assert.equal(exp.status, 200, exp.text);
+  const data = exp.json.data || exp.json;
+  assert.equal(data.verificationRequests[0].status, 'approved');
+  await api('PUT', '/api/admin/settings/verification', { token: adminTok, body: { schoolDomains: [] } });
 });

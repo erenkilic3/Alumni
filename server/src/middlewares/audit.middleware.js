@@ -7,7 +7,7 @@ const Audit = require('../models/audit.model');
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 // Request fields worth keeping; never passwords, tokens or free text bodies.
-const KEEP = ['name', 'email', 'role', 'department', 'status', 'title', 'company', 'category', 'priority', 'isPinned', 'isMentor', 'graduationYear', 'action', 'reason', 'note', 'startsAt', 'capacity'];
+const KEEP = ['name', 'email', 'role', 'department', 'status', 'title', 'company', 'category', 'priority', 'isPinned', 'isMentor', 'graduationYear', 'action', 'reason', 'note', 'startsAt', 'capacity', 'decision'];
 const PERSONAL = [
   /^\/api\/me(\/|$)/, /^\/api\/(login|logout|register|forgot-password|reset-password|auth\/)/,
   /^\/api\/alumni\/[^/]+\/(contact|mentorship)$/, /^\/api\/mentorships\//, /^\/api\/events\/[^/]+\/rsvp$/,
@@ -46,6 +46,20 @@ function describe(method, path, body, before) {
     return method === 'DELETE'
       ? { action: 'user.unsuspend', targetType: 'user', targetId: m[1], summary: `Lifted suspension of user ${who}` }
       : { action: 'user.suspend', targetType: 'user', targetId: m[1], summary: `Suspended user ${who}` };
+  }
+  if ((m = path.match(/^\/api\/admin\/verifications\/([^/]+)\/decide$/))) {
+    const approve = body && body.decision === 'approve';
+    return { action: approve ? 'verification.approve' : 'verification.reject', targetType: 'verification', targetId: m[1], summary: `${approve ? 'Approved' : 'Rejected'} verification request #${m[1]}` };
+  }
+  if ((m = path.match(/^\/api\/admin\/users\/([^/]+)\/verification$/))) {
+    const who = name(before) || `#${m[1]}`;
+    return method === 'DELETE'
+      ? { action: 'user.unverify', targetType: 'user', targetId: m[1], summary: `Removed the verified mark of user ${who}` }
+      : { action: 'user.verify', targetType: 'user', targetId: m[1], summary: `Verified user ${who}` };
+  }
+  if (path === '/api/admin/settings/verification') {
+    const list = body && Array.isArray(body.schoolDomains) ? body.schoolDomains.join(', ') : '';
+    return { action: 'settings.verification', summary: `Set school email domains: ${list || '(none)'}`.slice(0, 300) };
   }
   if (path === '/api/admin/mail/test') return { action: 'mail.test', summary: 'Sent a test email' };
   if (path === '/api/admin/job-reminders') return { action: 'jobs.reminders', summary: 'Ran job deadline reminders' };

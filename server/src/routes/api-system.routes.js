@@ -35,6 +35,10 @@ router.get('/api/admin/system', admin, async (req, res, next) => {
         memoryMb: Math.round(mem.rss / 1024 / 1024),
         database: db.isDbConnected ? 'connected' : 'in-memory'
       },
+      live: {
+        membersConnected: require('../services/realtime.service').connectedCount(),
+        push: await require('../services/push.service').status().catch(() => null)
+      },
       errors: { ...summary, groups }
     });
   } catch (err) {

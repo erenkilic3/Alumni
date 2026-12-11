@@ -181,25 +181,193 @@
     if (toggle) toggle.classList.toggle('has-unread', lastUnread > 0);
   }
 
+  function refreshCounts() {
+    return fetch(BACKEND_ORIGIN + '/api/me/unread')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d) { setUnread(d.unread); setNotifCount(d.notifications); } })
+      .catch(function () { /* offline: keep the last value */ });
+  }
+
+  /* Live updates ---------------------------------------------------------- */
+  // One held request at a time (GET /api/me/live): the server answers as soon as a
+  // message or notification arrives, or after ~25 s with nothing, and we ask again.
+  // Paused while the tab is hidden; counts are refreshed when it comes back.
+  const live = { role: null, cursor: null, ctrl: null, timer: null, failures: 0, running: false };
+
+  function emitLive(event) {
+    try { window.dispatchEvent(new CustomEvent('alumni:live', { detail: event })); } catch (e) { /* old browsers */ }
+  }
+
+  function handleLive(events) {
+    let counts = false;
+    events.forEach(function (ev) {
+      if (ev.type === 'message' || ev.type === 'notification') counts = true;
+      if (ev.type === 'notification') bellChanged();
+      emitLive(ev);
+    });
+    if (counts) refreshCounts();
+  }
+
+  function liveLoop() {
+    if (live.running || live.role === 'GUEST' || !live.role || document.hidden) return;
+    live.running = true;
+    live.ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const url = BACKEND_ORIGIN + '/api/me/live' + (live.cursor ? '?cursor=' + encodeURIComponent(live.cursor) : '');
+    fetch(url, { cache: 'no-store', signal: live.ctrl ? live.ctrl.signal : undefined })
+      .then(function (r) {
+        if (r.status === 401) { live.role = 'GUEST'; return null; }
+        if (!r.ok) throw new Error('live ' + r.status);
+        return r.json();
+      })
+      .then(function (d) {
+        live.running = false;
+        if (!d) return;
+        live.failures = 0;
+        if (d.reset) refreshCounts();
+        live.cursor = d.cursor || live.cursor;
+        if (d.events && d.events.length) handleLive(d.events);
+        liveLoop();
+      })
+      .catch(function (err) {
+        live.running = false;
+        if (err && err.name === 'AbortError') return;
+        // Back off: 2 s, 4 s, 8 s … up to a minute.
+        live.failures++;
+        clearTimeout(live.timer);
+        live.timer = setTimeout(liveLoop, Math.min(60000, 1000 * Math.pow(2, live.failures)));
+      });
+  }
+
+  function stopLive() {
+    clearTimeout(live.timer);
+    if (live.ctrl) { try { live.ctrl.abort(); } catch (e) { /* ignore */ } }
+    live.running = false;
+  }
+
   function pollUnread(role) {
-    if (unreadTimer) { clearInterval(unreadTimer); unreadTimer = null; }
-    if (role === 'GUEST') { setNotifCount(0); return setUnread(0); }
-    const check = function () {
-      if (document.hidden) return;
-      fetch(BACKEND_ORIGIN + '/api/me/unread')
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (d) { if (d) { setUnread(d.unread); setNotifCount(d.notifications); } })
-        .catch(function () { /* offline: keep the last value */ });
-    };
-    check();
-    unreadTimer = setInterval(check, 60000);
+    const changed = live.role !== role;
+    live.role = role;
+    if (role === 'GUEST') { stopLive(); live.cursor = null; setNotifCount(0); return setUnread(0); }
+    if (changed) { stopLive(); live.cursor = null; }
+    refreshCounts();
+    liveLoop();
+    push.sync();
     if (!pollUnread.listening) {
       pollUnread.listening = true;
-      document.addEventListener('visibilitychange', function () { if (!document.hidden && unreadTimer) check(); });
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) { stopLive(); return; }
+        if (live.role && live.role !== 'GUEST') { refreshCounts(); liveLoop(); }
+      });
+      window.addEventListener('online', function () { live.failures = 0; liveLoop(); });
     }
   }
 
+  /* Push notifications ------------------------------------------------------ */
+  // Notifications on this device even when the site is closed (Web Push).
+  // Needs HTTPS, a service worker and the browser's permission; on iPhone/iPad the site
+  // must be added to the Home Screen first.
+  function b64uToBytes(s) {
+    const pad = '='.repeat((4 - (s.length % 4)) % 4);
+    const raw = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    const out = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+  function bytesToB64u(buf) {
+    const bytes = new Uint8Array(buf);
+    let str = '';
+    for (let i = 0; i < bytes.length; i++) str += String.fromCharCode(bytes[i]);
+    return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  const isIos = function () { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); };
+  const isStandalone = function () { return (global.matchMedia && global.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; };
+  const currentLang = function () {
+    let l = '';
+    try { l = global.localStorage.getItem('alumni_lang') || ''; } catch (e) { /* ignore */ }
+    return (l || document.documentElement.lang || 'en').slice(0, 2).toLowerCase() === 'tr' ? 'tr' : 'en';
+  };
+
+  const push = {
+    supported: function () {
+      return typeof navigator !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in global && 'Notification' in global && global.isSecureContext;
+    },
+    registration: function () {
+      if (!('serviceWorker' in navigator)) return Promise.resolve(null);
+      return navigator.serviceWorker.getRegistration('/').then(function (r) {
+        return r || navigator.serviceWorker.register('/sw.js');
+      }).then(function () { return navigator.serviceWorker.ready; });
+    },
+    /**
+     * 'on' | 'off' | 'denied' | 'insecure' (open over HTTPS) | 'ios-install' (add to Home Screen) | 'unsupported'
+     */
+    state: function () {
+      if (!global.isSecureContext) return Promise.resolve('insecure');
+      if (!push.supported()) return Promise.resolve(isIos() && !isStandalone() ? 'ios-install' : 'unsupported');
+      if (Notification.permission === 'denied') return Promise.resolve('denied');
+      return push.registration().then(function (reg) { return reg.pushManager.getSubscription(); })
+        .then(function (sub) { return sub && Notification.permission === 'granted' ? 'on' : 'off'; })
+        .catch(function () { return 'unsupported'; });
+    },
+    send: function (sub) {
+      const json = sub.toJSON ? sub.toJSON() : sub;
+      return fetch(BACKEND_ORIGIN + '/api/me/push', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subscription: { endpoint: json.endpoint, keys: json.keys }, lang: currentLang() })
+      }).then(function (r) {
+        if (r.ok) return true;
+        return r.json().catch(function () { return {}; }).then(function (d) { throw new Error(d.error || 'Could not turn on notifications.'); });
+      });
+    },
+    enable: function () {
+      if (!push.supported()) return Promise.reject(new Error('This browser cannot show notifications.'));
+      return Notification.requestPermission().then(function (perm) {
+        if (perm !== 'granted') throw new Error(perm === 'denied' ? 'Notifications are blocked. Allow them for this site in your browser settings.' : 'Notifications were not allowed.');
+        return Promise.all([push.registration(), fetch(BACKEND_ORIGIN + '/api/push/key').then(function (r) { return r.json(); })]);
+      }).then(function (both) {
+        const reg = both[0];
+        const key = both[1] && both[1].publicKey;
+        if (!key) throw new Error('Could not turn on notifications.');
+        return reg.pushManager.getSubscription().then(function (old) {
+          // A subscription made with another server key cannot receive our pushes.
+          const oldKey = old && old.options && old.options.applicationServerKey ? bytesToB64u(old.options.applicationServerKey) : null;
+          if (old && oldKey && oldKey !== key) return old.unsubscribe().then(function () { return null; });
+          return old;
+        }).then(function (sub) {
+          return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(key) });
+        });
+      }).then(function (sub) { return push.send(sub).then(function () { return 'on'; }); });
+    },
+    disable: function () {
+      if (!push.supported()) return Promise.resolve('off');
+      return push.registration().then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+        if (!sub) return 'off';
+        const endpoint = sub.endpoint;
+        return sub.unsubscribe().catch(function () {}).then(function () {
+          return fetch(BACKEND_ORIGIN + '/api/me/push', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: endpoint }) }).catch(function () {});
+        }).then(function () { return 'off'; });
+      }).catch(function () { return 'off'; });
+    },
+    test: function () {
+      return fetch(BACKEND_ORIGIN + '/api/me/push/test', { method: 'POST' }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || 'Could not send a test notification.'); return d; });
+      });
+    },
+    // Once per session: make sure the server still has this browser (and its language) for this member.
+    sync: function () {
+      if (!push.supported() || Notification.permission !== 'granted') return;
+      try { if (global.sessionStorage.getItem('alumni_push_synced') === currentLang()) return; } catch (e) { /* ignore */ }
+      push.registration().then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+        if (!sub) return;
+        return push.send(sub).then(function () { try { global.sessionStorage.setItem('alumni_push_synced', currentLang()); } catch (e) { /* ignore */ } });
+      }).catch(function () {});
+    }
+  };
+
   async function logout() {
+    stopLive();
+    try { await push.disable(); } catch (e) { /* ignore */ }
+    try { global.sessionStorage.removeItem('alumni_push_synced'); } catch (e) { /* ignore */ }
     try {
       await fetch(BACKEND_ORIGIN + '/api/logout', { method: 'POST' });
     } catch (e) { /* ignore network errors, still clear the local session */ }
@@ -377,6 +545,9 @@
     if (n.type === 'mentorship_declined') return (d.name || 'The mentor') + ' declined your mentorship request.';
     if (n.type === 'mentorship_ended') return (d.name || 'Someone') + ' ended your mentorship.';
     if (n.type === 'report_filed') return 'New report to review: ' + (d.label || '');
+    if (n.type === 'verification_request') return (d.name || 'A member') + ' asked to be verified.';
+    if (n.type === 'verification_approved') return 'Your account is now verified.';
+    if (n.type === 'verification_rejected') return 'Your verification request was not approved.';
     if (n.type === 'system_error') return (d.source === 'client' ? 'Browser error: ' : 'Server error: ') + (d.message || '');
     return 'You have a new notification.';
   }
@@ -394,6 +565,9 @@
     mentorship_declined: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
     mentorship_ended: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
     system_error: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
+    verification_request: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+    verification_approved: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+    verification_rejected: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M10 9l4 4M14 9l-4 4"/>',
     report_filed: '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.33 2q2 0 3.67-.8a.5.5 0 0 1 .7.46v9.62a1 1 0 0 1-.4.8A6 6 0 0 1 16 15c-3 0-5-2-7.33-2q-2 0-3.67.8"/>'
   };
 
@@ -410,6 +584,17 @@
       }
     }
     return '';
+  }
+
+  let bellReload = null;
+  function bellChanged() {
+    if (bellReload) bellReload();
+    const btn = document.querySelector('.notif-trigger');
+    if (btn && !(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+      btn.classList.remove('ring');
+      void btn.offsetWidth; // restart the animation
+      btn.classList.add('ring');
+    }
   }
 
   function renderBell(role) {
@@ -429,6 +614,7 @@
       '<div class="notif-panel" hidden>' +
         '<div class="notif-head"><strong>Notifications</strong><button type="button" class="notif-readall">Mark all as read</button></div>' +
         '<div class="notif-list" role="list"></div>' +
+        '<div class="notif-foot" hidden></div>' +
       '</div>';
     const account = right.querySelector('[data-chrome="account"]');
     right.insertBefore(wrap, account || null);
@@ -477,13 +663,49 @@
         .catch(function () { list.innerHTML = '<p class="notif-empty">Could not load notifications.</p>'; });
     }
 
+    // Offer notifications on this device at the bottom of the panel.
+    const foot = wrap.querySelector('.notif-foot');
+    function drawFoot() {
+      push.state().then(function (st) {
+        let dismissed = false;
+        try { dismissed = global.localStorage.getItem('alumni_push_prompt') === 'dismissed'; } catch (e) { /* ignore */ }
+        if (st === 'off' && !dismissed) {
+          foot.innerHTML = '<span>Get notifications on this device, even when the site is closed.</span><span class="notif-foot-actions"><button type="button" class="notif-push-later">Not now</button><button type="button" class="notif-push-on">Turn on</button></span>';
+          foot.hidden = false;
+          foot.querySelector('.notif-push-later').addEventListener('click', function (e) {
+            e.stopPropagation();
+            try { global.localStorage.setItem('alumni_push_prompt', 'dismissed'); } catch (err) { /* ignore */ }
+            foot.hidden = true;
+          });
+          foot.querySelector('.notif-push-on').addEventListener('click', function (e) {
+            e.stopPropagation();
+            const btn = e.currentTarget;
+            btn.disabled = true;
+            push.enable().then(function () {
+              foot.innerHTML = '<span>Notifications are on for this device.</span>';
+              setTimeout(function () { foot.hidden = true; }, 4000);
+            }).catch(function (err) {
+              foot.innerHTML = '<span class="notif-foot-error"></span>';
+              foot.firstChild.textContent = err.message;
+            });
+          });
+        } else if (st === 'ios-install' && !dismissed) {
+          foot.innerHTML = '<span>To get notifications on iPhone, add this site to your Home Screen (Share → Add to Home Screen) and open it from there.</span>';
+          foot.hidden = false;
+        } else {
+          foot.hidden = true;
+        }
+      });
+    }
+    bellReload = function () { if (!panel.hidden) load(); };
+
     const close = function () { panel.hidden = true; trigger.setAttribute('aria-expanded', 'false'); };
     trigger.addEventListener('click', function (e) {
       e.stopPropagation();
       const open = panel.hidden;
       panel.hidden = !open;
       trigger.setAttribute('aria-expanded', String(open));
-      if (open) load();
+      if (open) { load(); drawFoot(); }
     });
     document.addEventListener('click', function (e) { if (!wrap.contains(e.target)) close(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
@@ -674,6 +896,9 @@
     isRoleAllowed: isRoleAllowed,
     refresh: applyRoleNavigation,
     setUnread: setUnread,
+    refreshCounts: refreshCounts,
+    stopLive: function () { live.role = null; stopLive(); },
+    push: push,
     logout: logout
   };
 

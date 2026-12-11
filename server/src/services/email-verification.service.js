@@ -42,13 +42,18 @@ async function confirm(token) {
   const user = await UserModel.findById(data.uid);
   if (!user || String(user.email).toLowerCase() !== data.email) return null;
   if (user.emailVerified === true) return user;
-  return UserModel.setEmailVerified(user.id, true);
+  const updated = await UserModel.setEmailVerified(user.id, true);
+  // A confirmed school address also makes the member a verified graduate.
+  const verified = await require('./verification.service').autoVerify(updated);
+  return verified || updated;
 }
 
 // Accounts signed in through a provider that has already verified the address.
 async function markVerified(user) {
-  if (!user || user.emailVerified === true) return user;
-  return (await UserModel.setEmailVerified(user.id, true)) || user;
+  if (!user) return user;
+  const updated = user.emailVerified === true ? user : ((await UserModel.setEmailVerified(user.id, true)) || user);
+  if (updated.verifiedAt) return updated;
+  return (await require('./verification.service').autoVerify(updated)) || updated;
 }
 
 module.exports = { sendVerification, confirm, markVerified, createToken };

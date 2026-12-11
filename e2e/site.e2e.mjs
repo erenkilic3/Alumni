@@ -361,7 +361,7 @@ scenario('events: an alumna creates an event, a student RSVPs, the place fills u
 
 /* ------------------------------------------------------------------ account */
 
-scenario('email verification: banner, resend, confirm page, badge', async (page) => {
+scenario('email verification: banner, resend, confirm page', async (page) => {
   const m = await member('ALUMNI', { name: 'Vera Mezun', company: 'Acme', graduationYear: 2019 });
   await page.signIn(m);
   await page.goto('/');
@@ -374,8 +374,10 @@ scenario('email verification: banner, resend, confirm page, badge', async (page)
   assert.equal(await page.eval(`JSON.parse(localStorage.getItem('alumni_auth_user')).emailVerified`), true);
   await page.goto('/');
   await page.waitFor(`document.querySelector('.primary-nav') && !document.querySelector('.verify-banner')`, { message: 'banner gone' });
+  // Confirming an email address alone does not make someone a verified graduate.
   await page.goto(`/people/${m.alumni.id}`);
-  await page.waitFor(`document.querySelector('.verified-badge')`, { message: 'verified badge' });
+  await page.waitFor(`document.querySelector('.profile-hero h1, h1')?.textContent.includes('Vera Mezun')`, { message: 'profile loaded' });
+  assert.equal(await page.eval(`Boolean(document.querySelector('.verified-badge'))`), false, 'no graduate badge without verification');
   await page.goto('/verify-email?token=bogus.x');
   await page.waitFor(`document.querySelector('#verifyCard h1')?.textContent === 'This link has expired'`, { message: 'bad link message' });
 });
@@ -520,7 +522,7 @@ scenario('pwa: installable, and visited pages still open offline', async (page) 
   await page.waitFor(`navigator.serviceWorker.ready.then(() => true)`, { message: 'service worker active' });
   await page.goto('/news'); // now controlled by the worker, so it gets cached
   await page.waitFor(`!!navigator.serviceWorker.controller`, { message: 'page controlled' });
-  await page.waitFor(`caches.open('alumnisphere-v1').then((c) => c.match(location.origin + '/news')).then(Boolean)`, { message: 'page cached' });
+  await page.waitFor(`caches.keys().then((ks) => ks.find((k) => k.startsWith('alumnisphere-'))).then((k) => k && caches.open(k)).then((c) => c && c.match(location.origin + '/news')).then(Boolean)`, { message: 'page cached' });
 
   // Take both the tab and its service worker offline (the worker fetches on its own connection).
   const { targetInfos } = await page.b.send('Target.getTargets');
@@ -621,6 +623,89 @@ scenario('paging: long lists show a page at a time with "Show more"', async (pag
   await page.click('#alumniGridMore [data-show-more]');
   await page.waitFor(`document.querySelectorAll('#alumniGrid .alumni-card').length === 26 && !document.getElementById('alumniGridMore')`, { message: 'all people' });
   assert.ok(await page.eval(`document.activeElement && document.activeElement.closest('#alumniGrid .alumni-card') === document.querySelectorAll('#alumniGrid .alumni-card')[24]`), 'focus moves to the first new card');
+});
+
+/* ------------------------------------------------------------------ live updates, push, verification */
+
+scenario('live: a new message appears in the open conversation and the bell count updates, without reloading', async (page) => {
+  const alumna = verified(await member('ALUMNI', { name: 'Lale Canlı', company: 'Hooli', graduationYear: 2014 }));
+  const student = verified(await member('STUDENT', { name: 'Ege Öğrenci' }));
+  const first = await api('POST', `/api/alumni/${alumna.alumni.id}/contact`, { token: student.token, body: { message: 'Hi Lale, do you have a minute for a question?' } });
+  assert.equal(first.status, 201, first.text);
+  const convo = first.json.conversationId;
+
+  await page.signIn(alumna);
+  await page.goto(`/messages?c=${encodeURIComponent(convo)}`);
+  await page.waitFor(`/a minute for a question/.test(document.getElementById('threadMessages')?.innerText || '')`, { message: 'thread opened' });
+  await page.eval(`window.__sameDocument = true`);
+  // Let the page settle into its held live request.
+  await new Promise((r) => setTimeout(r, 600));
+
+  const reply = await api('POST', `/api/me/conversations/${encodeURIComponent(convo)}/messages`, { token: student.token, body: { message: 'It is about system design interviews.' } });
+  assert.equal(reply.status, 201, reply.text);
+  await page.waitFor(`/system design interviews/.test(document.getElementById('threadMessages')?.innerText || '')`, { timeout: 5000, message: 'new message shown live' });
+
+  const jobId = await postJob(alumna, 'Live Updates Intern');
+  const applied = await api('POST', '/api/applications', { token: student.token, body: { jobId, coverLetter: 'I would like to apply for this role.' } });
+  assert.ok(applied.status < 300, applied.text);
+  await page.waitFor(`(() => { const c = document.querySelector('[data-notif-count]'); return c && !c.hidden && c.textContent === '1'; })()`, { timeout: 5000, message: 'bell count updated live' });
+  assert.equal(await page.eval(`window.__sameDocument === true`), true, 'the page was not reloaded');
+});
+
+scenario('push: the profile offers notifications on this device; the bell prompt can be dismissed', async (page) => {
+  const m = verified(await member('STUDENT', { name: 'Pelin Bildirim' }));
+  await page.signIn(m);
+  await page.goto('/profile');
+  await page.waitFor(`document.getElementById('pushPanel')?.style.display === 'block' && document.getElementById('pushState').textContent !== 'Checking…'`, { message: 'push panel ready' });
+  assert.equal(await page.text('#pushState'), 'Off');
+  assert.equal(await page.eval(`document.getElementById('pushToggle').hidden`), false, 'Turn on is offered');
+  assert.equal(await page.eval(`document.getElementById('pushTest').hidden`), true, 'no test before it is on');
+
+  await page.goto('/');
+  await page.waitFor(`document.querySelector('.notif-trigger')`, { message: 'bell' });
+  await page.click('.notif-trigger');
+  await page.waitFor(`(() => { const f = document.querySelector('.notif-foot'); return f && !f.hidden && f.querySelector('.notif-push-on'); })()`, { message: 'prompt in the bell panel' });
+  await page.click('.notif-push-later');
+  await page.waitFor(`document.querySelector('.notif-foot').hidden`, { message: 'prompt dismissed' });
+  await page.click('.notif-trigger'); // close
+  await page.click('.notif-trigger'); // open again
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(await page.eval(`document.querySelector('.notif-foot').hidden`), true, 'stays dismissed');
+});
+
+scenario('verification: a graduate asks from the profile, an admin approves, the badge shows in the directory', async (page) => {
+  const grad = verified(await member('ALUMNI', { name: 'Derya Doğrulanmış', company: 'Initech', graduationYear: 2016 }));
+  const other = verified(await member('ALUMNI', { name: 'Kaan Bekleyen', company: 'Initrode', graduationYear: 2015 }));
+
+  await page.signIn(grad);
+  await page.goto('/profile');
+  await page.waitFor(`document.getElementById('verifyForm')`, { message: 'verification form' });
+  await page.fill('#vfYear', '2016');
+  await page.fill('#vfNumber', '2012-0099');
+  await page.eval(`document.getElementById('verifyForm').requestSubmit(), true`);
+  await page.waitFor(`/Waiting for an admin/.test(document.getElementById('verifyBody').innerText)`, { message: 'request pending' });
+
+  await page.signIn(admin);
+  await page.goto('/admin?tab=verifications');
+  await page.waitFor(`[...document.querySelectorAll('#verifList [data-verif]')].some((c) => c.innerText.includes('Derya Doğrulanmış'))`, { message: 'request in the admin queue' });
+  assert.equal(await page.eval(`document.getElementById('verifCount').hidden`), false, 'tab shows a count');
+  await page.eval(`[...document.querySelectorAll('#verifList [data-verif]')].find((c) => c.innerText.includes('Derya Doğrulanmış')).querySelector('[data-decide="approve"]').click(), true`);
+  await page.waitFor(`![...document.querySelectorAll('#verifList [data-verif]')].some((c) => c.innerText.includes('Derya Doğrulanmış'))`, { message: 'approved and gone from the queue' });
+
+  await page.signIn(grad);
+  await page.goto('/profile');
+  await page.waitFor(`document.querySelector('#verifyBody .verified-mark')?.innerText.includes('Verified graduate')`, { message: 'verified on the profile' });
+
+  await page.goto('/?verified=1');
+  await page.waitFor(`[...document.querySelectorAll('.alumni-card')].some((c) => c.innerText.includes('Derya Doğrulanmış') && c.querySelector('.verified-mark'))`, { message: 'badge on the directory card' });
+  assert.equal(await page.eval(`[...document.querySelectorAll('.alumni-card')].some((c) => c.innerText.includes('Kaan Bekleyen'))`), false, 'verified-only filter hides others');
+  assert.equal(await page.eval(`document.getElementById('verifiedFilter').checked`), true);
+
+  await page.goto(`/people/${grad.alumni.id}`);
+  await page.waitFor(`document.querySelector('.verified-badge')?.innerText.includes('Verified graduate')`, { message: 'badge on the profile page' });
+  await page.goto(`/people/${other.alumni.id}`);
+  await page.waitFor(`document.querySelector('h1')?.textContent.includes('Kaan Bekleyen')`, { message: 'other profile' });
+  assert.equal(await page.eval(`Boolean(document.querySelector('.verified-badge'))`), false);
 });
 
 scenario('mobile: navigation and pages fit a phone screen', async (page) => {

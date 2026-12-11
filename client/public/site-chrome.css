@@ -810,3 +810,22 @@ a.message-item .message-body { display: -webkit-box; -webkit-line-clamp: 2; -web
 .job-rec-company { color: var(--muted); font-size: 14px; }
 .job-rec-reasons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .job-rec-reason { padding: 3px 8px; border-radius: 6px; line-height: 1.35; background: var(--surface-tint, #f1f3f2); font-size: 12px; font-weight: 500; color: var(--ink); }
+
+/* Notifications on this device (bottom of the bell panel) */
+.notif-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.45; color: var(--ink-soft, var(--muted)); background: var(--surface-tint); }
+.notif-foot[hidden] { display: none; }
+.notif-foot-actions { display: inline-flex; gap: 6px; margin-left: auto; }
+.notif-foot button { font: inherit; font-weight: 600; padding: 6px 12px; border-radius: 6px; cursor: pointer; border: 1px solid var(--line-strong, var(--line)); background: var(--surface); color: var(--ink); }
+.notif-foot .notif-push-on { background: var(--green); border-color: var(--green); color: #fff; }
+.notif-foot button:disabled { opacity: .6; cursor: default; }
+.notif-foot-error { color: var(--danger); }
+
+/* The bell nudges when something new arrives */
+@keyframes notif-ring { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(14deg); } 40% { transform: rotate(-12deg); } 60% { transform: rotate(8deg); } 80% { transform: rotate(-4deg); } }
+.notif-trigger.ring svg { animation: notif-ring .7s ease-in-out; transform-origin: 50% 10%; }
+
+/* Verified graduate mark */
+.verified-mark { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; padding: 2px 8px; border-radius: 999px; background: #e7f6ec; color: #17693a; font-size: 12px; font-weight: 600; line-height: 1.5; white-space: nowrap; }
+.verified-mark svg { flex: none; }
+[data-theme="dark"] .verified-mark { background: #17321f; color: #8fdcaa; }
+.verified-mark.icon-only { padding: 2px; }

@@ -737,6 +737,7 @@ const URL_FILTERS = [
   ['dept', 'deptFilter', 'value'],
   ['year', 'yearFilter', 'value'],
   ['mentor', 'mentorFilter', 'checked'],
+  ['verified', 'verifiedFilter', 'checked'],
   ['jq', 'jobSearchInput', 'value'],
   ['type', 'jobTypeFilter', 'value'],
   ['saved', 'savedFilter', 'checked']
@@ -786,6 +787,7 @@ function getFilteredAlumni() {
   const dept = document.getElementById('deptFilter').value;
   const year = document.getElementById('yearFilter').value;
   const mentorOnly = document.getElementById('mentorFilter').checked;
+  const verifiedOnly = Boolean(document.getElementById('verifiedFilter') && document.getElementById('verifiedFilter').checked);
 
   return alumniData.filter(item => {
     const matchesSearch = !search ||
@@ -797,9 +799,12 @@ function getFilteredAlumni() {
     const matchesYear = year === 'All' || item.graduationYear.toString() === year;
     const matchesMentor = !mentorOnly || item.isMentor;
 
-    return matchesSearch && matchesDept && matchesYear && matchesMentor;
+    return matchesSearch && matchesDept && matchesYear && matchesMentor && (!verifiedOnly || item.verified);
   });
 }
+
+// Shown next to the names of members the school has verified.
+const VERIFIED_MARK = '<span class="verified-mark icon-only" title="Verified graduate" aria-label="Verified graduate" role="img"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>';
 
 function renderAlumni() {
   if (!alumniLoaded) return;
@@ -838,7 +843,7 @@ function renderAlumni() {
           ${realAvatar(item.avatar) ? `<img class="alumni-avatar" src="${escapeAttr(avatarSrc(item.avatar))}" alt="" loading="lazy">` : ''}
         </div>
         <div class="card-info">
-          <h3 class="alumni-name"><a class="alumni-name-link" href="/people/${encodeURIComponent(item.id)}">${h(item.name)}</a></h3>
+          <h3 class="alumni-name"><a class="alumni-name-link" href="/people/${encodeURIComponent(item.id)}">${h(item.name)}</a>${item.verified ? ' ' + VERIFIED_MARK : ''}</h3>
           <div class="alumni-role">${h([item.role, item.company].filter(Boolean).join(' at '))}</div>
         </div>
       </div>
@@ -1091,6 +1096,8 @@ function setupEventListeners() {
   document.getElementById('deptFilter').addEventListener('change', renderAlumni);
   document.getElementById('yearFilter').addEventListener('change', renderAlumni);
   document.getElementById('mentorFilter').addEventListener('change', renderAlumni);
+  const verifiedFilter = document.getElementById('verifiedFilter');
+  if (verifiedFilter) verifiedFilter.addEventListener('change', renderAlumni);
 
   // Job Filter Listeners
   const jobSearchInput = document.getElementById('jobSearchInput');

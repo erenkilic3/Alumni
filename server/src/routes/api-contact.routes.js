@@ -79,6 +79,16 @@ async function notifyAlumni(owner, sender, message, link) {
   }
 }
 
+const realtime = require('../services/realtime.service');
+const push = require('../services/push.service');
+
+/** Tell the other side at once: open pages update, subscribed browsers get a push. */
+function liveMessage(recipientId, conversationId, senderName, body) {
+  if (!recipientId) return;
+  realtime.publish(recipientId, { type: 'message', conversationId: String(conversationId) });
+  push.message(recipientId, { senderName, body, conversationId: String(conversationId) });
+}
+
 router.post('/api/alumni/:id/contact', signedIn, limits.contact, async (req, res, next) => {
   try {
     const message = String((req.body && req.body.message) || '').trim();
@@ -103,6 +113,7 @@ router.post('/api/alumni/:id/contact', signedIn, limits.contact, async (req, res
     const existing = await ContactModel.findThreadBetween(req.user.id, alumni.id);
     if (existing) {
       await ContactModel.addReply(existing.id, req.user.id, message, { fromOwner: false });
+      liveMessage(owner && owner.id, existing.id, req.user.name, message);
       const link = `${publicBase(req)}/messages?c=${encodeURIComponent(existing.id)}`;
       const delivery = await notifyReply(owner, req.user, message, link);
       return res.status(201).json({
@@ -122,6 +133,7 @@ router.post('/api/alumni/:id/contact', signedIn, limits.contact, async (req, res
       message
     });
 
+    liveMessage(owner && owner.id, saved.id, req.user.name, message);
     const link = `${publicBase(req)}/messages?c=${encodeURIComponent(saved.id)}`;
     const delivery = await notifyAlumni(owner, req.user, message, link);
 
@@ -307,6 +319,8 @@ router.post('/api/me/conversations/:id/messages', signedIn, limits.contact, asyn
     const recipient = recipientId ? await UserModel.findById(recipientId) : null;
     const senderName = asOwner ? alumni.name : convo.fromName;
     notifyReply(recipient, { name: senderName }, message, `${publicBase(req)}/messages?c=${encodeURIComponent(convo.id)}`);
+    liveMessage(recipientId, convo.id, senderName, message);
+    realtime.publish(req.user.id, { type: 'message', conversationId: String(convo.id), mine: true });
 
     return res.status(201).json({
       success: true,

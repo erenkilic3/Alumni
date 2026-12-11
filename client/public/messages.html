@@ -331,12 +331,17 @@
         if (item) openConversation(item.dataset.id);
       });
 
-      // Keep things fresh while the tab is visible.
-      setInterval(() => {
-        if (document.hidden) return;
+      // New messages arrive live (see nav-role.js); the open thread and the list update at once.
+      const refresh = () => {
         loadList();
         if (activeId) openConversation(activeId, { quiet: true });
-      }, 10000);
+      };
+      window.addEventListener('alumni:live', (e) => {
+        if (e.detail && e.detail.type === 'message') refresh();
+      });
+      // Safety net in case the live connection is down.
+      setInterval(() => { if (!document.hidden) refresh(); }, 60000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 
       (async () => {
         await loadList();

@@ -123,6 +123,14 @@
     .delete-form .hint { margin: 0; font-size: 13px; color: var(--muted); }
     .delete-actions { display: flex; gap: 10px; justify-content: flex-end; }
     @media (max-width: 640px) { .data-row { flex-direction: column; align-items: flex-start; } }
+    .verify-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; max-width: 640px; }
+    .verify-form .full { grid-column: 1 / -1; }
+    .verify-form textarea, .verify-form select { padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 2px; background: var(--surface-raised); font: inherit; font-size: 14px; color: var(--ink); }
+    .verify-form textarea { min-height: 72px; resize: vertical; }
+    .verify-status { display: flex; align-items: flex-start; gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); }
+    .verify-status p { margin: 4px 0 0; color: var(--ink-soft); font-size: 14px; line-height: 1.55; }
+    .verify-note { margin: 10px 0 16px; padding: 10px 12px; border-left: 3px solid var(--danger); background: var(--clay-wash); font-size: 13px; }
+    @media (max-width: 640px) { .verify-form { grid-template-columns: 1fr; } }
   </style>
   <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="/site-chrome.css">
@@ -204,6 +212,25 @@
         <div id="rolePortalCta" style="margin-top:22px;display:flex;flex-wrap:wrap;gap:10px;"></div>
       </aside>
     </div>
+
+    <section id="verifyPanel" class="panel data-panel" style="display:none;">
+      <h2>Verification</h2>
+      <p class="sub" id="verifyIntro">A verified mark tells other members the school has confirmed you studied here. It appears next to your name in the directory.</p>
+      <div id="verifyBody"><p class="sub" style="margin:0">Loading…</p></div>
+    </section>
+
+    <section id="pushPanel" class="panel data-panel" style="display:none;">
+      <h2>Notifications on this device</h2>
+      <p class="sub">Get new messages, mentorship answers and job updates on this phone or computer, even when the site is closed.</p>
+      <div class="data-row">
+        <div><strong id="pushState">Checking…</strong><p id="pushHint"></p></div>
+        <div class="cv-actions">
+          <button type="button" id="pushTest" class="btn btn-outline" hidden>Send a test</button>
+          <button type="button" id="pushToggle" class="btn btn-primary" hidden>Turn on</button>
+        </div>
+      </div>
+      <div id="pushMsg" class="alert" role="alert"></div>
+    </section>
 
     <section id="cvPanel" class="panel data-panel" style="display:none;">
       <h2>Your CV</h2>
@@ -345,6 +372,133 @@
         if (res && res.ok) { showCv(null); cvAlert('CV removed.'); } else cvAlert('Could not remove your CV.', true);
       });
 
+      // ---- Verification (graduates and students)
+      const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const SHIELD = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>';
+      const verifyBody = document.getElementById('verifyBody');
+      const isStudent = user.role === 'STUDENT';
+      const markLabel = isStudent ? 'Verified student' : 'Verified graduate';
+      const fmtDate = (iso) => new Date(iso).toLocaleDateString(document.documentElement.lang || 'en', { day: 'numeric', month: 'long', year: 'numeric' });
+      function drawVerify(v) {
+        if (v.verified) {
+          verifyBody.innerHTML = `<div class="verify-status"><span class="verified-mark">${SHIELD}<span>${markLabel}</span></span>
+            <div><p>${v.method === 'email' ? 'Verified by your school email address' : 'Verified by an admin'} · <span>${esc(fmtDate(v.verifiedAt))}</span></p></div></div>`;
+          return;
+        }
+        const r = v.request;
+        if (r && r.status === 'pending') {
+          verifyBody.innerHTML = `<div class="verify-status"><div><strong>Waiting for an admin</strong>
+            <p><span>Sent</span> · <span>${esc(fmtDate(r.createdAt))}</span></p><p>You'll get a notification when it's decided.</p></div></div>`;
+          return;
+        }
+        const thisYear = new Date().getFullYear();
+        const domainHint = v.schoolDomains && v.schoolDomains.length
+          ? (v.onSchoolDomain && !v.emailVerified
+              ? '<p class="sub" style="margin:0 0 16px">Your address is a school address: confirm it (see the banner at the top) and you’ll be verified automatically.</p>'
+              : `<p class="sub" style="margin:0 0 6px">Members with a confirmed school email address are verified automatically. Otherwise, an admin checks your details.</p><p class="sub" style="margin:0 0 16px"><span>School addresses:</span> <span class="user-content">${v.schoolDomains.map((d) => '@' + esc(d)).join(', ')}</span></p>`)
+          : '';
+        verifyBody.innerHTML = `
+          ${r && r.status === 'rejected' ? `<div class="verify-note"><strong>Your last request was not approved.</strong>${r.decisionNote ? `<div class="user-content" style="margin-top:4px">${esc(r.decisionNote)}</div>` : ''}</div>` : ''}
+          ${domainHint}
+          <form id="verifyForm" class="verify-form" novalidate>
+            <div class="form-group"><label for="vfYear">${isStudent ? 'Expected graduation year' : 'Graduation year'}</label>
+              <input id="vfYear" type="number" inputmode="numeric" min="1950" max="${thisYear + (isStudent ? 8 : 0)}" required></div>
+            <div class="form-group"><label for="vfDept">Department</label><input id="vfDept" maxlength="120" required value="${esc(user.department && user.department !== 'Belirtilmedi' ? user.department : '')}"></div>
+            <div class="form-group"><label for="vfNumber">Student number <span style="font-weight:400;color:var(--muted)">(optional)</span></label><input id="vfNumber" maxlength="32" autocomplete="off"></div>
+            <div class="form-group full"><label for="vfNote">Anything that helps the admin check <span style="font-weight:400;color:var(--muted)">(optional)</span></label><textarea id="vfNote" maxlength="1000"></textarea></div>
+            <div class="full"><div id="verifyMsg" class="alert" role="alert"></div><button type="submit" class="btn btn-primary" id="verifySubmit">Ask to be verified</button></div>
+          </form>`;
+        document.getElementById('verifyForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const msg = document.getElementById('verifyMsg');
+          const btn = document.getElementById('verifySubmit');
+          btn.disabled = true; msg.className = 'alert';
+          try {
+            const res = await fetch(API_BASE + '/api/me/verification', {
+              method: 'POST', headers: authHeadersCv({ 'Content-Type': 'application/json' }),
+              body: JSON.stringify({
+                graduationYear: Number(document.getElementById('vfYear').value),
+                department: document.getElementById('vfDept').value,
+                studentNumber: document.getElementById('vfNumber').value,
+                note: document.getElementById('vfNote').value
+              })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) throw new Error(data.error || 'Could not send your request.');
+            drawVerify(data);
+          } catch (err) {
+            msg.className = 'alert visible error'; msg.textContent = err.message; btn.disabled = false;
+          }
+        });
+      }
+      function loadVerify() {
+        fetch(API_BASE + '/api/me/verification', { headers: authHeadersCv() })
+          .then((r) => (r.ok ? r.json() : Promise.reject(r)))
+          .then(drawVerify)
+          .catch(() => { verifyBody.innerHTML = '<p class="sub" style="margin:0">Could not load your verification status.</p>'; });
+      }
+      if (user.role !== 'ADMIN') {
+        document.getElementById('verifyPanel').style.display = 'block';
+        loadVerify();
+        window.addEventListener('alumni:live', (e) => {
+          const t = e.detail && e.detail.notification && e.detail.notification.type;
+          if (t === 'verification_approved' || t === 'verification_rejected') loadVerify();
+        });
+      }
+
+      // ---- Notifications on this device (Web Push)
+      const P = window.AlumniNav && window.AlumniNav.push;
+      const pushState = document.getElementById('pushState');
+      const pushHint = document.getElementById('pushHint');
+      const pushToggle = document.getElementById('pushToggle');
+      const pushTest = document.getElementById('pushTest');
+      const pushMsg = document.getElementById('pushMsg');
+      const pushAlert = (text, error) => { pushMsg.className = 'alert visible' + (error ? ' error' : ''); pushMsg.textContent = text; };
+      const PUSH_TEXT = {
+        on: ['On', 'This device gets your notifications.'],
+        off: ['Off', 'Turn on to get notifications here. Your browser will ask for permission.'],
+        denied: ['Blocked', 'Notifications are blocked for this site. Allow them in your browser’s site settings, then reload the page.'],
+        insecure: ['Not available on this address', 'Notifications need the secure (https://) address of the site.'],
+        'ios-install': ['Add to Home Screen first', 'On iPhone and iPad, tap Share → Add to Home Screen, open the site from there and turn notifications on.'],
+        unsupported: ['Not supported', 'This browser can’t show notifications from websites.']
+      };
+      let pushCurrent = null;
+      function drawPush(st) {
+        pushCurrent = st;
+        const t = PUSH_TEXT[st] || PUSH_TEXT.unsupported;
+        pushState.textContent = t[0];
+        pushHint.textContent = t[1];
+        if (st === 'insecure' && /^\d+\.\d+\.\d+\.\d+$/.test(location.hostname)) {
+          const secure = 'https://' + location.hostname.replace(/\./g, '-') + '.sslip.io' + location.pathname;
+          pushHint.innerHTML = '<span>Notifications need the secure address of the site:</span> <a href="' + esc(secure) + '">' + esc(secure.replace(/\/profile$/, '')) + '</a>';
+        }
+        pushToggle.hidden = !(st === 'on' || st === 'off');
+        pushToggle.textContent = st === 'on' ? 'Turn off' : 'Turn on';
+        pushToggle.className = st === 'on' ? 'btn btn-outline' : 'btn btn-primary';
+        pushTest.hidden = st !== 'on';
+      }
+      if (P) {
+        document.getElementById('pushPanel').style.display = 'block';
+        P.state().then(drawPush);
+        pushToggle.addEventListener('click', async () => {
+          pushToggle.disabled = true; pushMsg.className = 'alert';
+          try {
+            const on = pushCurrent === 'on';
+            drawPush(on ? await P.disable() : await P.enable());
+            if (!on) pushAlert('Notifications are on. Send a test to see one.');
+          } catch (err) {
+            pushAlert(err.message, true);
+            drawPush(await P.state());
+          } finally { pushToggle.disabled = false; }
+        });
+        pushTest.addEventListener('click', async () => {
+          pushTest.disabled = true;
+          try { await P.test(); pushAlert('Test sent. It shows up when this tab is in the background or closed.'); }
+          catch (err) { pushAlert(err.message, true); }
+          finally { pushTest.disabled = false; }
+        });
+      }
+
       // ---- Blocked members
       const blocksList = document.getElementById('blocksList');
       document.getElementById('blocksPanel').style.display = 'block';
@@ -409,6 +563,8 @@
         const btn = document.getElementById('deleteBtn');
         btn.disabled = true;
         try {
+          // Close the live connection first: the deleted account's next request would sign the page out mid-way.
+          if (window.AlumniNav && window.AlumniNav.stopLive) window.AlumniNav.stopLive();
           const res = await fetch(API_BASE + '/api/me', {
             method: 'DELETE',
             headers: authHeaders({ 'Content-Type': 'application/json' }),
@@ -424,6 +580,7 @@
           deleteMsg.className = 'alert visible error';
           deleteMsg.textContent = err.message;
           btn.disabled = false;
+          if (window.AlumniNav) window.AlumniNav.refresh(); // reopen the live connection
         }
       });
 
@@ -462,6 +619,7 @@
       });
 
       document.getElementById('profileLogoutBtn').addEventListener('click', async () => {
+        if (window.AlumniNav && window.AlumniNav.logout) return window.AlumniNav.logout();
         try { await fetch(API_BASE + '/api/logout', { method: 'POST', headers: token ? { Authorization: 'Bearer ' + token } : {} }); } catch (e) {}
         localStorage.removeItem('alumni_auth_user');
         localStorage.removeItem('alumni_auth_token');

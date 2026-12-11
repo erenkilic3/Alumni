@@ -500,6 +500,13 @@
     .report-actions input { flex: 1 1 200px; min-width: 0; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
     .report-outcome { margin-top: 10px; font-size: 13px; color: var(--ink-soft); }
     .reports-empty { padding: 36px 20px; text-align: center; border: 1px dashed var(--line-strong); border-radius: 12px; color: var(--muted); }
+    .verif-help { margin: -6px 0 12px; font-size: 13px; color: var(--muted); }
+    .verif-domains { display: flex; gap: 8px; flex-wrap: wrap; }
+    .verif-domains input { flex: 1 1 280px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; }
+    .verif-facts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0 0; font-size: 13px; color: var(--ink-soft); }
+    .verif-facts b { font-weight: 600; color: var(--ink); }
+    .user-verified { display: inline-flex; align-items: center; gap: 3px; margin-top: 4px; font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: #17693a; }
+    [data-theme="dark"] .user-verified { color: #8fdcaa; }
     .user-suspended { display: inline-block; margin-top: 4px; font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--danger, #b42318); }
     .tab-pane.active { display: block; }
 
@@ -740,6 +747,7 @@
       <button type="button" class="panel-tab" data-pane="jobs">Jobs</button>
       <button type="button" class="panel-tab" data-pane="applications">Applications</button>
       <button type="button" class="panel-tab" data-pane="reports">Reports<span class="tab-count" id="reportCount" hidden></span></button>
+      <button type="button" class="panel-tab" data-pane="verifications">Verifications<span class="tab-count" id="verifCount" hidden></span></button>
       <button type="button" class="panel-tab" data-pane="system">System<span class="tab-count" id="errorCount" hidden></span></button>
     </div>
 
@@ -954,6 +962,25 @@
           <div id="reportList" class="report-list"></div>
         </section>
 
+        <!-- Verifications Pane -->
+        <section id="pane-verifications" class="tab-pane">
+          <div class="create-box">
+            <h3>School email domains</h3>
+            <p class="verif-help">Members who confirm an address on these domains are verified automatically, without a request. Leave empty to check every member by hand.</p>
+            <form id="schoolDomainsForm" class="verif-domains">
+              <label class="visually-hidden" for="schoolDomains">School email domains</label>
+              <input id="schoolDomains" placeholder="e.g. university.edu.tr, alumni.university.edu.tr" autocomplete="off">
+              <button type="submit" class="btn btn-primary btn-sm">Save</button>
+            </form>
+          </div>
+          <div class="report-filter" role="group" aria-label="Show requests">
+            <button type="button" data-verif-status="pending" aria-pressed="true">Waiting</button>
+            <button type="button" data-verif-status="approved" aria-pressed="false">Approved</button>
+            <button type="button" data-verif-status="rejected" aria-pressed="false">Rejected</button>
+          </div>
+          <div id="verifList" class="report-list"></div>
+        </section>
+
         <!-- System Pane -->
         <section id="pane-system" class="tab-pane">
           <div class="sys-tiles" id="sysTiles"></div>
@@ -1085,6 +1112,7 @@
             .then((r) => (r.ok ? r.json() : {})).then((d) => d.suspensions || {}).catch(() => ({}));
           renderUsers(data.users || []);
           loadReports();
+          loadVerifications();
           loadAudit(false);
           loadSystem();
           renderAlumni(data.alumni || []);
@@ -1189,7 +1217,9 @@
             + tile('Database', sv.database === 'connected' ? 'Connected' : 'In-memory', sv.database === 'connected' ? 'sys-ok' : 'sys-bad')
             + tile('Version', sv.commit || '—')
             + tile('Memory', sv.memoryMb + ' MB')
-            + tile('Errors (24h)', String(data.errors.last24h), data.errors.last24h ? 'sys-bad' : 'sys-ok');
+            + tile('Errors (24h)', String(data.errors.last24h), data.errors.last24h ? 'sys-bad' : 'sys-ok')
+            + (data.live ? tile('Members online', String(data.live.membersConnected)) : '')
+            + (data.live && data.live.push ? tile('Push devices', String(data.live.push.subscriptions == null ? '—' : data.live.push.subscriptions)) : '');
           const badge = document.getElementById('errorCount');
           badge.textContent = data.errors.open;
           badge.hidden = !data.errors.open;
@@ -1268,6 +1298,110 @@
         apiMutate('/api/admin/users/' + encodeURIComponent(id) + '/suspension', 'PUT', { reason }, 'Suspended ' + btn.dataset.name);
       });
 
+      // ---- Graduate verification
+      let verifStatus = 'pending';
+      const ROLE_TEXT = { ALUMNI: 'Alumni', STUDENT: 'Student', ADMIN: 'Admin' };
+      async function loadVerifications() {
+        const list = document.getElementById('verifList');
+        try {
+          const res = await fetch(API_BASE + '/api/admin/verifications?status=' + verifStatus, { headers: getAuthHeaders() });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || 'Could not load verification requests.');
+          const badge = document.getElementById('verifCount');
+          badge.textContent = data.pending;
+          badge.hidden = !data.pending;
+          if (!data.requests.length) {
+            list.innerHTML = '<div class="reports-empty">' + (verifStatus === 'pending' ? 'No one is waiting for verification.' : verifStatus === 'approved' ? 'No approved requests yet.' : 'No rejected requests.') + '</div>';
+            return;
+          }
+          list.innerHTML = data.requests.map((r) => `
+            <article class="report-card" data-verif="${escapeHtml(r.id)}">
+              <div class="report-top">
+                <span class="report-reason">${escapeHtml(ROLE_TEXT[r.role] || r.role || '')}</span>
+                <time class="report-time" datetime="${escapeHtml(r.createdAt)}">${escapeHtml(when(r.createdAt))}</time>
+              </div>
+              <p class="report-title user-content">${escapeHtml(r.name)}</p>
+              <p class="report-meta user-content">${escapeHtml(r.email)}</p>
+              <div class="verif-facts">
+                <span><span>${r.role === 'STUDENT' ? 'Expected graduation' : 'Graduated'}</span> <b>${escapeHtml(r.graduationYear)}</b></span>
+                <span><span>Department</span> <b class="user-content">${escapeHtml(r.department || '—')}</b></span>
+                <span><span>Student number</span> <b class="user-content">${escapeHtml(r.studentNumber || '—')}</b></span>
+              </div>
+              ${r.note ? `<p class="report-details user-content">${escapeHtml(r.note)}</p>` : ''}
+              ${r.status === 'pending' ? `
+                <div class="report-actions">
+                  <input type="text" maxlength="500" placeholder="Note to the member (shown if you reject)" aria-label="Note" data-note>
+                  <button type="button" class="btn btn-outline btn-sm" data-decide="reject">Reject</button>
+                  <button type="button" class="btn btn-primary btn-sm" data-decide="approve">Approve</button>
+                </div>` : `
+                <p class="report-outcome"><strong>${r.status === 'approved' ? 'Approved' : 'Rejected'}</strong> · ${escapeHtml(when(r.decidedAt))}${r.decisionNote ? ' — <span class="user-content">' + escapeHtml(r.decisionNote) + '</span>' : ''}</p>`}
+            </article>`).join('');
+        } catch (err) {
+          list.innerHTML = '<div class="reports-empty">' + escapeHtml(err.message) + '</div>';
+        }
+      }
+      document.getElementById('verifList').addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-decide]');
+        if (!btn) return;
+        const card = btn.closest('[data-verif]');
+        const decision = btn.dataset.decide;
+        card.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+        try {
+          const res = await fetch(API_BASE + '/api/admin/verifications/' + encodeURIComponent(card.dataset.verif) + '/decide', {
+            method: 'POST', headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ decision, note: (card.querySelector('[data-note]') || {}).value || '' })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || 'Could not update the request.');
+          const name = card.querySelector('.report-title').textContent;
+          const msg = (decision === 'approve' ? 'Verified ' : 'Rejected verification of ') + name;
+          showBanner(msg);
+          logAudit(msg);
+          await loadOverview();
+        } catch (err) {
+          showBanner(err.message, true);
+          card.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+        }
+      });
+      document.querySelectorAll('[data-verif-status]').forEach((b) => b.addEventListener('click', () => {
+        verifStatus = b.dataset.verifStatus;
+        document.querySelectorAll('[data-verif-status]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        loadVerifications();
+      }));
+      fetch(API_BASE + '/api/admin/settings/verification', { headers: getAuthHeaders() })
+        .then((r) => (r.ok ? r.json() : {}))
+        .then((d) => { if (d.schoolDomains) document.getElementById('schoolDomains').value = d.schoolDomains.join(', '); })
+        .catch(() => {});
+      document.getElementById('schoolDomainsForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const input = document.getElementById('schoolDomains');
+        const list = input.value.split(/[\s,;]+/).filter(Boolean);
+        try {
+          const res = await fetch(API_BASE + '/api/admin/settings/verification', {
+            method: 'PUT', headers: getAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ schoolDomains: list })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || 'Could not save.');
+          input.value = data.schoolDomains.join(', ');
+          const ignored = list.length - data.schoolDomains.length;
+          showBanner(data.schoolDomains.length
+            ? 'Saved. Members with a confirmed address on ' + data.schoolDomains.map((d) => '@' + d).join(', ') + ' are verified automatically.' + (ignored > 0 ? ' Some entries were not valid domains and were skipped.' : '')
+            : 'Saved. Every member is checked by hand.');
+          loadAudit(false);
+        } catch (err) { showBanner(err.message, true); }
+      });
+      document.getElementById('usersTableBody').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-verify]');
+        if (!btn) return;
+        const id = btn.dataset.verify;
+        if (btn.dataset.on) {
+          if (!confirm('Remove the verified mark from ' + btn.dataset.name + '?')) return;
+          apiMutate('/api/admin/users/' + encodeURIComponent(id) + '/verification', 'DELETE', null, 'Removed verified mark of ' + btn.dataset.name);
+        } else {
+          apiMutate('/api/admin/users/' + encodeURIComponent(id) + '/verification', 'PUT', null, 'Verified ' + btn.dataset.name);
+        }
+      });
+
       // Long tables show 50 rows at a time.
       const TABLE_PAGE = 50;
       const tableShown = {};
@@ -1293,7 +1427,7 @@
         tbody.innerHTML = users.map((u) => `
           <tr>
             <td class="mono-id">#${escapeHtml(u.id)}</td>
-            <td><strong>${escapeHtml(u.name)}</strong><br><span class="mono-id">${escapeHtml(u.email)}</span>${suspensions[u.id] ? '<br><span class="user-suspended">Suspended</span>' : ''}</td>
+            <td><strong>${escapeHtml(u.name)}</strong><br><span class="mono-id">${escapeHtml(u.email)}</span>${u.verifiedAt ? '<br><span class="user-verified">Verified</span>' : ''}${suspensions[u.id] ? '<br><span class="user-suspended">Suspended</span>' : ''}</td>
             <td><input class="inline-input" data-user-dept="${escapeHtml(u.id)}" value="${escapeHtml(u.department || '')}"></td>
             <td>
               <select class="inline-select" data-user-role="${escapeHtml(u.id)}">
@@ -1304,6 +1438,7 @@
             </td>
             <td class="row-actions">
               <button type="button" class="btn btn-outline btn-sm" onclick="window.__saveUser(${escapeHtml(JSON.stringify(String(u.id)))})">Save</button>
+              ${u.role === 'ADMIN' ? '' : `<button type="button" class="btn btn-outline btn-sm" data-verify="${escapeHtml(u.id)}" data-name="${escapeHtml(u.name)}" data-on="${u.verifiedAt ? '1' : ''}">${u.verifiedAt ? 'Unverify' : 'Verify'}</button>`}
               ${u.role === 'ADMIN' ? '' : `<button type="button" class="btn btn-outline btn-sm" data-suspend="${escapeHtml(u.id)}" data-name="${escapeHtml(u.name)}" data-on="${suspensions[u.id] ? '1' : ''}">${suspensions[u.id] ? 'Lift suspension' : 'Suspend'}</button>`}
               <button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteUser(${escapeHtml(JSON.stringify(String(u.id)))}, ${escapeHtml(JSON.stringify(String(u.name)))})">Delete</button>
             </td>

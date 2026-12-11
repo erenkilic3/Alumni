@@ -17,6 +17,9 @@ function mapUserRow(row) {
     role: row.role,
     department: row.department,
     emailVerified: row.emailVerified === true || row.email_verified === true,
+    verified: Boolean(row.verifiedAt || row.verified_at),
+    verifiedAt: (() => { const v = row.verifiedAt || row.verified_at || null; return v instanceof Date ? v.toISOString() : v; })(),
+    verifiedMethod: row.verifiedMethod || row.verified_method || null,
     createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : (row.createdAt || row.created_at),
     updatedAt: row.updatedAt instanceof Date ? row.updatedAt.toISOString() : (row.updatedAt || row.updated_at)
   };
@@ -149,7 +152,7 @@ class UserModel {
         const insertRes = await db.query(
           `INSERT INTO users (id, name, email, role, department, created_at, updated_at)
            VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
-           RETURNING id, name, email, role, department, email_verified AS "emailVerified", created_at AS "createdAt", updated_at AS "updatedAt"`,
+           RETURNING id, name, email, role, department, email_verified AS "emailVerified", verified_at AS "verifiedAt", verified_method AS "verifiedMethod", created_at AS "createdAt", updated_at AS "updatedAt"`,
           [newId, name.trim(), email.trim().toLowerCase(), normalizedRole, dept]
         );
 
@@ -194,7 +197,7 @@ class UserModel {
   async findAll(filter = {}) {
     if (db.isDbConnected) {
       try {
-        let sql = `SELECT id, name, email, role, department, email_verified AS "emailVerified", created_at AS "createdAt", updated_at AS "updatedAt" FROM users WHERE 1=1`;
+        let sql = `SELECT id, name, email, role, department, email_verified AS "emailVerified", verified_at AS "verifiedAt", verified_method AS "verifiedMethod", created_at AS "createdAt", updated_at AS "updatedAt" FROM users WHERE 1=1`;
         const params = [];
 
         if (filter.role) {
@@ -255,7 +258,7 @@ class UserModel {
     if (db.isDbConnected) {
       try {
         const res = await db.query(
-          `SELECT id, name, email, role, department, email_verified AS "emailVerified", created_at AS "createdAt", updated_at AS "updatedAt"
+          `SELECT id, name, email, role, department, email_verified AS "emailVerified", verified_at AS "verifiedAt", verified_method AS "verifiedMethod", created_at AS "createdAt", updated_at AS "updatedAt"
            FROM users WHERE id = $1`,
           [strId]
         );
@@ -315,7 +318,7 @@ class UserModel {
     if (db.isDbConnected) {
       const res = await db.query(
         `UPDATE users SET email_verified = $2, updated_at = NOW() WHERE id = $1
-         RETURNING id, name, email, role, department, email_verified AS "emailVerified", created_at AS "createdAt", updated_at AS "updatedAt"`,
+         RETURNING id, name, email, role, department, email_verified AS "emailVerified", verified_at AS "verifiedAt", verified_method AS "verifiedMethod", created_at AS "createdAt", updated_at AS "updatedAt"`,
         [strId, Boolean(verified)]
       );
       const updated = mapUserRow(res.rows[0]);
@@ -331,6 +334,46 @@ class UserModel {
   }
 
   /**
+   * Mark a member as a verified graduate/student, or take the mark away (method null).
+   * @param {string} id
+   * @param {{ method: 'admin'|'email'|null, by?: string }} opts
+   */
+  async setVerified(id, { method, by = null } = {}) {
+    if (!id) return null;
+    const strId = String(id);
+    const on = Boolean(method);
+    if (db.isDbConnected) {
+      const res = await db.query(
+        `UPDATE users SET verified_at = CASE WHEN $2 THEN COALESCE(verified_at, NOW()) ELSE NULL END,
+                verified_method = $3, verified_by = $4, updated_at = NOW()
+         WHERE id = $1
+         RETURNING id, name, email, role, department, email_verified AS "emailVerified", verified_at AS "verifiedAt", verified_method AS "verifiedMethod", created_at AS "createdAt", updated_at AS "updatedAt"`,
+        [strId, on, on ? method : null, on && by ? String(by) : null]
+      );
+      const updated = mapUserRow(res.rows[0]);
+      const idx = this.users.findIndex(u => u.id === strId);
+      if (idx !== -1 && updated) this.users[idx] = updated;
+      return updated;
+    }
+    const user = this.users.find(u => u.id === strId);
+    if (!user) return null;
+    Object.assign(user, on
+      ? { verified: true, verifiedAt: user.verifiedAt || new Date().toISOString(), verifiedMethod: method, verifiedBy: by ? String(by) : null }
+      : { verified: false, verifiedAt: null, verifiedMethod: null, verifiedBy: null });
+    user.updatedAt = new Date().toISOString();
+    return user;
+  }
+
+  /** Ids of verified members (for badges on lists). @returns {Promise<Set<string>>} */
+  async verifiedIds() {
+    if (db.isDbConnected) {
+      const res = await db.query('SELECT id FROM users WHERE verified_at IS NOT NULL');
+      return new Set(res.rows.map((r) => String(r.id)));
+    }
+    return new Set(this.users.filter((u) => u.verifiedAt).map((u) => String(u.id)));
+  }
+
+  /**
    * READ: Find a single user by email
    * @param {string} email - Email address
    * @returns {Promise<Object|null>|Object|null} User object or null if not found
@@ -342,7 +385,7 @@ class UserModel {
     if (db.isDbConnected) {
       try {
         const res = await db.query(
-          `SELECT id, name, email, role, department, email_verified AS "emailVerified", created_at AS "createdAt", updated_at AS "updatedAt"
+          `SELECT id, name, email, role, department, email_verified AS "emailVerified", verified_at AS "verifiedAt", verified_method AS "verifiedMethod", created_at AS "createdAt", updated_at AS "updatedAt"
            FROM users WHERE LOWER(email) = LOWER($1)`,
           [normalizedEmail]
         );
@@ -415,9 +458,11 @@ class UserModel {
         const res = await db.query(
           `UPDATE users
            SET name = $1, email = $2::text, role = $3, department = $4, updated_at = NOW(),
-               email_verified = CASE WHEN LOWER(email) = LOWER($2::text) THEN email_verified ELSE FALSE END
+               email_verified = CASE WHEN LOWER(email) = LOWER($2::text) THEN email_verified ELSE FALSE END,
+               verified_at = CASE WHEN LOWER(email) <> LOWER($2::text) AND verified_method = 'email' THEN NULL ELSE verified_at END,
+               verified_method = CASE WHEN LOWER(email) <> LOWER($2::text) AND verified_method = 'email' THEN NULL ELSE verified_method END
            WHERE id = $5
-           RETURNING id, name, email, role, department, email_verified AS "emailVerified", created_at AS "createdAt", updated_at AS "updatedAt"`,
+           RETURNING id, name, email, role, department, email_verified AS "emailVerified", verified_at AS "verifiedAt", verified_method AS "verifiedMethod", created_at AS "createdAt", updated_at AS "updatedAt"`,
           [newName, newEmail, updatedRole, newDept, strId]
         );
         const updated = mapUserRow(res.rows[0]);
@@ -447,6 +492,9 @@ class UserModel {
       emailVerified: newEmail === String(existing.email || '').toLowerCase() ? existing.emailVerified === true : false,
       updatedAt: new Date().toISOString()
     };
+    if (newEmail !== String(existing.email || '').toLowerCase() && existing.verifiedMethod === 'email') {
+      Object.assign(updatedUser, { verified: false, verifiedAt: null, verifiedMethod: null });
+    }
 
     this.users[userIndex] = updatedUser;
     return updatedUser;
@@ -476,7 +524,7 @@ class UserModel {
         const res = await db.query(
           `DELETE FROM users
            WHERE id = $1
-           RETURNING id, name, email, role, department, email_verified AS "emailVerified", created_at AS "createdAt", updated_at AS "updatedAt"`,
+           RETURNING id, name, email, role, department, email_verified AS "emailVerified", verified_at AS "verifiedAt", verified_method AS "verifiedMethod", created_at AS "createdAt", updated_at AS "updatedAt"`,
           [strId]
         );
         const deleted = mapUserRow(res.rows[0]);

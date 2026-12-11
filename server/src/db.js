@@ -137,6 +137,10 @@ async function initDb() {
     await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT');
     // Set once the member opens the confirmation link sent to their address.
     await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN DEFAULT FALSE');
+    // Graduate verification mark (who verified, how): see the verification_requests table below.
+    await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ');
+    await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS verified_by VARCHAR(255)');
+    await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS verified_method VARCHAR(20)');
 
     // 2. Announcements Table
     await pool.query(`
@@ -447,6 +451,50 @@ async function initDb() {
       );
     `);
     await pool.query('DELETE FROM revoked_tokens WHERE expires_at < NOW()');
+
+    // 8. Small server settings that must survive restarts (e.g. the Web Push key pair)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key VARCHAR(80) PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+
+    // 9. Browsers that asked for push notifications
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS push_subscriptions (
+        id BIGSERIAL PRIMARY KEY,
+        user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        endpoint TEXT NOT NULL UNIQUE,
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        lang VARCHAR(5) DEFAULT 'en',
+        user_agent TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        last_success_at TIMESTAMPTZ
+      );
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions (user_id)');
+
+    // 10. Graduate verification: requests members send, and the verified mark on the account
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS verification_requests (
+        id BIGSERIAL PRIMARY KEY,
+        user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        graduation_year INTEGER,
+        department VARCHAR(255),
+        student_number VARCHAR(64),
+        note TEXT,
+        status VARCHAR(20) NOT NULL DEFAULT 'pending',
+        decided_by VARCHAR(255),
+        decided_at TIMESTAMPTZ,
+        decision_note TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_verif_status ON verification_requests (status, created_at DESC)');
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_verif_user ON verification_requests (user_id)');
 
     // Demo data is only for local development; production starts empty.
     if (!shouldSeedDemoData()) {

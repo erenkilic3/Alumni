@@ -639,6 +639,18 @@ docker compose start server
 - Certificates renew automatically (certbot timer). `PUBLIC_URL` is set in `/opt/alumni/.env` so email links use the HTTPS address.
 - If the Droplet has a DigitalOcean cloud firewall, allow inbound TCP 443.
 
+### 8. Live updates, push notifications and graduate verification
+
+- **Live updates.** Signed-in pages hold one request to `GET /api/me/live` open. The server answers the moment a message or notification arrives for that member, or after about 25 s with nothing, and the page asks again. New messages appear in an open conversation and the bell count updates without a reload. This uses long polling rather than WebSockets or an event stream because every request completes normally, so nginx buffering can't delay it. The connection pauses while the tab is hidden. State is held in the API process, which runs as a single process.
+- **Push notifications (Web Push).** Members turn them on from the bell panel or from **Profile → Notifications on this device**. Every notification and every new message is then pushed to their subscribed browsers and phones, even when the site is closed. Pushes are in the member's language, and the service worker doesn't show one while the site is open and focused.
+  - The protocol (VAPID and aes128gcm encryption) is implemented with Node's `crypto`, with no extra dependency.
+  - The key pair is generated once and kept in the `app_settings` table. You can supply your own pair with `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`.
+  - Only the browser vendors' push services are contacted (Google, Mozilla, Apple, Microsoft).
+  - Push needs HTTPS: it works on `https://<ip-with-dashes>.sslip.io`, not on `http://<ip>`. On iPhone and iPad the site must first be added to the Home Screen (iOS 16.4 or later).
+- **Graduate verification.** Members ask from their profile with their graduation year, department and optionally a student number. Admins approve or reject them in **Admin → Verifications**, or verify someone directly from the users table. Verified members get a badge in the directory and on their profile, and the directory has a **Verified only** filter.
+  - When an admin lists the school's email domains in that tab, members who confirm an address on one of those domains are verified automatically. `SCHOOL_EMAIL_DOMAINS` adds more domains from the environment.
+  - An email-based verification is removed if the member changes to an address outside those domains.
+
 ---
 
 ## 🗄️ Veritabanı Tabloları ve Şema Dokümantasyonu (Data Definition Document - DDD)

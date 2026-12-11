@@ -9,6 +9,21 @@ const db = require('../db');
 
 const KEEP_PER_USER = 200; // older notifications are trimmed
 
+// Delivery beyond the bell: open pages hear at once, subscribed browsers get a push.
+// Required lazily so this model loads without them (and in scripts).
+function deliver(userId, n) {
+  try {
+    require('../services/realtime.service').publish(userId, { type: 'notification', notification: n });
+    require('../services/push.service').notification(userId, n);
+  } catch (err) { console.error('⚠️ Notification delivery failed:', err.message); }
+}
+function deliverToEveryone(n, exceptUserId) {
+  try {
+    require('../services/realtime.service').publishToConnected({ type: 'notification' }, { exceptUserId });
+    require('../services/push.service').notificationForEveryone(n, { exceptUserId });
+  } catch (err) { console.error('⚠️ Notification delivery failed:', err.message); }
+}
+
 function mapRow(row) {
   if (!row) return null;
   let data = row.data || {};
@@ -44,7 +59,9 @@ class NotificationModel {
            (SELECT id FROM notifications WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT ${KEEP_PER_USER})`,
         [String(userId)]
       ).catch(() => {});
-      return mapRow(res.rows[0]);
+      const created = mapRow(res.rows[0]);
+      deliver(userId, created);
+      return created;
     }
     const item = { id: String(++this.seq), userId: String(userId), type, data, link, readAt: null, createdAt: new Date().toISOString() };
     this.items.push(item);
@@ -53,7 +70,9 @@ class NotificationModel {
       const drop = new Set(mine.slice(0, mine.length - KEEP_PER_USER));
       this.items = this.items.filter((n) => !drop.has(n));
     }
-    return mapRow(item);
+    const created = mapRow(item);
+    deliver(item.userId, created);
+    return created;
   }
 
   /** One notification for every member except `exceptUserId`. @returns {Promise<number>} */
@@ -64,6 +83,7 @@ class NotificationModel {
          SELECT id, $1, $2, $3 FROM users WHERE $4::text IS NULL OR id <> $4::text`,
         [type, JSON.stringify(data), link, exceptUserId ? String(exceptUserId) : null]
       );
+      deliverToEveryone({ type, data, link }, exceptUserId ? String(exceptUserId) : null);
       return res.rowCount;
     }
     const UserModel = require('./user.model');

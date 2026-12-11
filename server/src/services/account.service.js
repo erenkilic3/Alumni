@@ -15,6 +15,8 @@ const Mentorships = require('../models/mentorship.model');
 const SavedJobs = require('../models/saved-job.model');
 const { ProfileExtras, Cvs } = require('../models/profile.model');
 const { Reports, Blocks, Suspensions } = require('../models/moderation.model');
+const PushSubscriptions = require('../models/push-subscription.model');
+const Verifications = require('../models/verification.model');
 
 async function jobsOf(user, alumni) {
   const byUser = await JobPostingModel.findByUserId(user.id).catch(() => []);
@@ -75,6 +77,13 @@ async function exportData(userId) {
     targetType: r.targetType, about: r.targetLabel, reason: r.reason, details: r.details, status: r.status, createdAt: r.createdAt
   }));
   const blockedMembers = await Blocks.listBy(user.id).catch(() => []);
+  const pushDevices = (await PushSubscriptions.listForUser(user.id).catch(() => [])).map((d) => ({
+    browser: d.userAgent, language: d.lang, since: d.createdAt, lastNotified: d.lastSuccessAt
+  }));
+  const verificationRequests = (await Verifications.listForUser(user.id).catch(() => [])).map((v) => ({
+    graduationYear: v.graduationYear, department: v.department, studentNumber: v.studentNumber, note: v.note,
+    status: v.status, decidedAt: v.decidedAt, decisionNote: v.decisionNote, createdAt: v.createdAt
+  }));
   const { avatar, ...profile } = alumni || {};
 
   return {
@@ -93,6 +102,8 @@ async function exportData(userId) {
     savedJobIds,
     reportsFiled,
     blockedMembers,
+    pushDevices,
+    verificationRequests,
     notifications
   };
 }
@@ -130,6 +141,9 @@ async function deleteAccount(userId) {
   await Blocks.deleteForUser(user.id).catch(() => null);
   await Reports.forgetUser(user.id).catch(() => null);
   await Suspensions.lift(user.id).catch(() => null);
+  await PushSubscriptions.deleteForUser(user.id).catch(() => null);
+  await Verifications.deleteForUser(user.id).catch(() => null);
+  require('./realtime.service').forget(user.id);
   await UserModel.delete(user.id);
   if (UserModel.passwordHashes) UserModel.passwordHashes.delete(String(user.id));
   return { deleted: true, ...summary, profile: Boolean(alumni) };

@@ -27,7 +27,11 @@ class ApiAlumniController {
     try {
       const { department, year, mentorOnly, search } = req.query;
       const alumni = await this.model.findAll({ department, year, mentorOnly, search });
-      const { items, pagination } = paginate(alumni, req.query);
+      // Verified graduates get a badge on their card (and can be listed on their own).
+      const verifiedIds = await require('../models/user.model').verifiedIds().catch(() => new Set());
+      const marked = alumni.map((a) => ({ ...a, verified: Boolean(a.userId && verifiedIds.has(String(a.userId))) }));
+      const wanted = ['1', 'true'].includes(String(req.query.verified || '')) ? marked.filter((a) => a.verified) : marked;
+      const { items, pagination } = paginate(wanted, req.query);
       return res.status(200).json({
         success: true,
         count: items.length,
@@ -57,11 +61,13 @@ class ApiAlumniController {
         });
       }
 
-      // Whether the member behind this profile has confirmed their email address.
+      // Whether the member behind this profile is a verified graduate, and has confirmed their email.
       let verified = false;
+      let emailConfirmed = false;
       if (alumni.userId) {
         const owner = await require('../models/user.model').findById(alumni.userId).catch(() => null);
-        verified = Boolean(owner && owner.emailVerified === true);
+        verified = Boolean(owner && owner.verifiedAt);
+        emailConfirmed = Boolean(owner && owner.emailVerified === true);
       }
 
       // Links and work experience live in their own table.
@@ -70,7 +76,7 @@ class ApiAlumniController {
 
       return res.status(200).json({
         success: true,
-        alumni: { ...alumni, ...extras, verified }
+        alumni: { ...alumni, ...extras, verified, emailConfirmed }
       });
     } catch (err) {
       return res.status(500).json({
