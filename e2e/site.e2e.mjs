@@ -557,6 +557,46 @@ scenario('monitoring: a browser error shows up in Admin → System and can be re
   await page.waitFor(`[...document.querySelectorAll('#errorList .report-card.resolved')].some((c) => c.textContent.includes(${JSON.stringify(tag)}))`, { message: 'resolved' });
 });
 
+scenario('share previews: detail pages carry their own title and Open Graph tags; robots and sitemap', async (page) => {
+  const poster = verified(await member('ALUMNI', { name: 'Seo Paylaşan', company: 'Initech', graduationYear: 2011 }));
+  const jobId = await postJob(poster, 'Data Analyst Intern');
+  const get = async (p) => { const r = await fetch(APP + p); return { status: r.status, text: await r.text(), type: r.headers.get('content-type') }; };
+  const tag = (html, prop) => (html.match(new RegExp(`<meta (?:property|name)="${prop}" content="([^"]*)"`)) || [])[1];
+
+  const job = await get(`/jobs/${jobId}`);
+  assert.equal(job.status, 200);
+  assert.match(job.text, /<title>Data Analyst Intern at Acme — AlumniSphere<\/title>/);
+  assert.equal(tag(job.text, 'og:title'), 'Data Analyst Intern at Acme');
+  assert.match(tag(job.text, 'og:description'), /Internship · Istanbul — Build interfaces/);
+  assert.equal(tag(job.text, 'og:image'), APP + '/icons/og-image.png');
+  assert.equal(tag(job.text, 'twitter:card'), 'summary_large_image');
+  assert.match(job.text, new RegExp(`<link rel="canonical" href="${APP}/jobs/${jobId}">`));
+  assert.equal((await fetch(APP + '/icons/og-image.png')).status, 200);
+
+  assert.equal((await get('/jobs/does-not-exist')).status, 404);
+
+  const person = await get(`/people/${poster.alumni.id}`);
+  assert.equal(tag(person.text, 'og:title'), 'Seo Paylaşan');
+  assert.equal(tag(person.text, 'robots'), 'noindex', 'profiles are shareable but not indexed');
+
+  const home = await get('/');
+  assert.ok(tag(home.text, 'og:description').startsWith('The alumni network'));
+  const admin = await get('/admin');
+  assert.equal(tag(admin.text, 'robots'), 'noindex');
+
+  const robots = await get('/robots.txt');
+  assert.match(robots.text, /Disallow: \/admin/);
+  assert.match(robots.text, new RegExp(`Sitemap: ${APP}/sitemap.xml`));
+  const map = await get('/sitemap.xml');
+  assert.match(map.type, /xml/);
+  assert.ok(map.text.includes(`<loc>${APP}/jobs/${jobId}</loc>`), 'open jobs are listed');
+  assert.ok(!map.text.includes('/people/'), 'profiles are not listed');
+
+  // The page itself still works in a browser.
+  await page.goto(`/jobs/${jobId}`);
+  await page.waitFor(`document.querySelector('h1')?.textContent.includes('Data Analyst Intern')`, { message: 'job page renders' });
+});
+
 scenario('paging: long lists show a page at a time with "Show more"', async (page) => {
   const stamp = Date.now().toString(36);
   for (let i = 1; i <= 14; i++) {

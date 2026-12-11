@@ -32,6 +32,9 @@ A modern, containerized platform designed for universities and educational insti
   - Members report profiles, jobs, events and conversations (reason + details; reports are confidential) and block other members. Blocking stops messages and mentorship requests in both directions; the blocked list is on `/profile`.
   - Admins get a notification for each new report and work through the **Reports** tab in `/admin` (`/admin?tab=reports`): dismiss, remove the content, or suspend the member. Repeat offenders are flagged by report count.
   - Suspended accounts are signed out everywhere and can't sign in (password or Google) until an admin lifts the suspension from the Users tab.
+- **🔗 Share previews & search engines**:
+  - Links shared on WhatsApp, LinkedIn, Slack, X etc. show a proper card: each job, event, announcement and profile page is served with its own title, description and Open Graph / Twitter tags (filled in server-side from the API by `client/seo.js`), plus a 1200×630 share image.
+  - `/robots.txt` and `/sitemap.xml` (home, news, events, map, open jobs, upcoming events, announcements). Private pages are `noindex`; member profiles can be shared but are kept out of search engines (`noindex`, not in the sitemap). Missing jobs/events/announcements/profiles return a real 404.
 - **📄 Paging**:
   - The directory, jobs, applications, announcements and admin tables show a page at a time with a "Show more" button (focus moves to the first new item).
   - List APIs (`/api/alumni`, `/api/jobs`, `/api/announcements`, `/api/applications`, `/api/users`) accept `?limit=` with `?page=` or `?offset=` (max 100) and then return a `pagination` block (`total`, `page`, `pages`, `hasMore`); without them they return the full list as before.

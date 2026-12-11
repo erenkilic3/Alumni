@@ -1,5 +1,6 @@
 const express = require('express');
 const path = require('path');
+const seo = require('./seo');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -68,11 +69,12 @@ const PAGES = {
 
 Object.entries(PAGES).forEach(([route, file]) => {
   const paths = route === '/' ? ['/', '/index.html'] : [route, '/' + file];
-  app.get(paths, (req, res) => {
-    res.set('Cache-Control', 'no-cache');
-    res.sendFile(path.join(PUBLIC_DIR, file));
-  });
+  app.get(paths, seo.page(file));
 });
+
+// Search engines
+app.get('/robots.txt', seo.robots);
+app.get('/sitemap.xml', seo.sitemap);
 
 // Job detail: /jobs/<job id>
 // Short links to the tabs of the home page.
@@ -81,34 +83,21 @@ app.get(['/jobs', '/applications', '/directory'], (req, res) => {
   res.redirect(302, `/${tab === 'directory' ? '' : '#' + tab}`);
 });
 
-app.get('/jobs/:id', (req, res) => {
-  res.set('Cache-Control', 'no-cache');
-  res.sendFile(path.join(PUBLIC_DIR, 'job.html'));
-});
+app.get('/jobs/:id', seo.page('job.html', 'job'));
 
 // Announcements: /news and /news/<announcement id>
-app.get(['/news', '/news/:id'], (req, res) => {
-  res.set('Cache-Control', 'no-cache');
-  res.sendFile(path.join(PUBLIC_DIR, 'news.html'));
-});
+app.get('/news', seo.page('news.html'));
+app.get('/news/:id', seo.page('news.html', 'news'));
 
 // Mentorship requests (signed-in members)
-app.get('/mentorship', (req, res) => {
-  res.set('Cache-Control', 'no-cache');
-  res.sendFile(path.join(PUBLIC_DIR, 'mentorship.html'));
-});
+app.get('/mentorship', seo.page('mentorship.html'));
 
 // Events: /events and /events/<event id>
-app.get(['/events', '/events/:id'], (req, res) => {
-  res.set('Cache-Control', 'no-cache');
-  res.sendFile(path.join(PUBLIC_DIR, 'events.html'));
-});
+app.get('/events', seo.page('events.html'));
+app.get('/events/:id', seo.page('events.html', 'event'));
 
 // Public alumni profile: /people/<alumni id>
-app.get('/people/:id', (req, res) => {
-  res.set('Cache-Control', 'no-cache');
-  res.sendFile(path.join(PUBLIC_DIR, 'person.html'));
-});
+app.get('/people/:id', seo.page('person.html', 'person'));
 
 app.get('/favicon.ico', (req, res) => res.redirect(301, '/favicon.svg'));
 

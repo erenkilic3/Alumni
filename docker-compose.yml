@@ -118,6 +118,8 @@ services:
       BACKEND_PUBLIC_URL: ${CLIENT_URL:-http://localhost:5001}
       VITE_API_URL: ${VITE_API_URL:-/api}
       API_URL: ${API_URL:-/api}
+      # Used server-side for link previews and the sitemap.
+      INTERNAL_API_URL: http://server:5001
     ports:
       - "127.0.0.1:${CLIENT_PORT:-3000}:3000"
     depends_on:
