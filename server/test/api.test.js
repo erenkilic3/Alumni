@@ -1510,3 +1510,58 @@ test('referrals: ask a graduate at the company, share the CV while open, accept,
   const left = await api('GET', '/api/me/referrals', { token: grad.token });
   assert.ok(!left.json.received.some((r) => r.requesterUserId === String(seeker.user.id)));
 });
+
+test('notification preferences: members turn kinds off for the bell or devices, and mute single groups', async () => {
+  const alum = await register('prefalum', 'ALUMNI', { graduationYear: 2014, company: 'Soylent' });
+  const fan = await register('preffan', 'STUDENT');
+  const adminTok = await adminToken();
+
+  assert.equal((await api('GET', '/api/me/notification-prefs')).status, 401);
+  const start = await api('GET', '/api/me/notification-prefs', { token: fan.token });
+  assert.equal(start.status, 200);
+  const cats = start.json.prefs.categories;
+  assert.ok(cats.every((c) => c.inApp && c.push), 'everything on by default');
+  assert.ok(!cats.some((c) => c.key === 'admin'), 'admin kinds only for admins');
+  assert.equal(cats.find((c) => c.key === 'messages').inAppLocked, true);
+  assert.ok((await api('GET', '/api/me/notification-prefs', { token: adminTok })).json.prefs.categories.some((c) => c.key === 'admin'));
+
+  assert.equal((await api('PUT', '/api/me/notification-prefs', { token: fan.token, body: {} })).status, 400);
+  const off = await api('PUT', '/api/me/notification-prefs', { token: fan.token, body: { categories: { events: { inApp: false }, announcements: { push: false }, messages: { inApp: false }, nope: { inApp: false } } } });
+  assert.equal(off.status, 200, off.text);
+  const by = (p, k) => p.categories.find((c) => c.key === k);
+  assert.equal(by(off.json.prefs, 'events').inApp, false);
+  assert.equal(by(off.json.prefs, 'events').push, true, 'other channel untouched');
+  assert.equal(by(off.json.prefs, 'announcements').push, false);
+  assert.equal(by(off.json.prefs, 'messages').inApp, true, 'messages always reach the inbox');
+
+  // Events no longer land in the bell; announcements still do.
+  const count = async (type) => (await api('GET', '/api/me/notifications?limit=50', { token: fan.token })).json.notifications.filter((n) => n.type === type).length;
+  const eventsBefore = await count('event');
+  const annBefore = await count('announcement');
+  const ev = await api('POST', '/api/events', { token: alum.token, body: { title: `Prefs mixer ${uid}`, startsAt: new Date(Date.now() + 7 * 864e5).toISOString(), location: 'Campus', description: 'Meet other graduates.' } });
+  assert.equal(ev.status, 201, ev.text);
+  const ann = await api('POST', '/api/announcements', { token: adminTok, body: { title: `Prefs news ${uid}`, content: 'Something to read.', category: 'GENERAL' } });
+  assert.ok(ann.status === 201 || ann.status === 200, ann.text);
+  assert.ok(await waitFor(async () => (await count('announcement')) > annBefore));
+  assert.equal(await count('event'), eventsBefore, 'muted kind skipped');
+
+  // Muting one group.
+  const g = await api('POST', '/api/groups', { token: alum.token, body: { name: `Prefs club ${uid}`, kind: 'interest', description: 'For testing preferences.' } });
+  assert.equal(g.status, 201, g.text);
+  const gid = g.json.group.id;
+  await api('POST', `/api/groups/${gid}/join`, { token: fan.token });
+  assert.equal((await api('PUT', '/api/me/notification-prefs/groups/999999', { token: fan.token, body: { muted: true } })).status, 404);
+  const mute = await api('PUT', `/api/me/notification-prefs/groups/${gid}`, { token: fan.token, body: { muted: true } });
+  assert.equal(mute.json.muted, true);
+  assert.deepEqual(mute.json.prefs.mutedGroups, [String(gid)]);
+  assert.equal((await api('GET', `/api/groups/${gid}`, { token: fan.token })).json.group.muted, true);
+  await api('POST', `/api/groups/${gid}/posts`, { token: alum.token, body: { body: 'First post while muted.' } });
+  assert.equal(await count('group_post'), 0, 'muted group is quiet');
+  await api('PUT', `/api/me/notification-prefs/groups/${gid}`, { token: fan.token, body: { muted: false } });
+  await api('POST', `/api/groups/${gid}/posts`, { token: alum.token, body: { body: 'Second post after unmuting.' } });
+  assert.ok(await waitFor(async () => (await count('group_post')) === 1));
+
+  // Part of the data export.
+  const exp = JSON.parse((await api('GET', '/api/me/export', { token: fan.token })).text);
+  assert.equal(exp.notificationPrefs.categories.events.inApp, false);
+});

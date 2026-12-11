@@ -110,6 +110,13 @@
     @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } .container, .nav-container { width: calc(100% - 36px); } .primary-nav { display: none; } }
     .data-panel { margin: -32px 0 72px; }
     .data-panel + .data-panel { margin-top: -40px; }
+    .prefs-table { width: 100%; border-collapse: collapse; font-size: 15px; }
+    .prefs-table th { text-align: left; font-size: 13px; font-weight: 600; color: var(--muted); padding: 0 0 8px; }
+    .prefs-table th.ch, .prefs-table td.ch { text-align: center; width: 84px; }
+    .prefs-table td { padding: 12px 0; border-top: 1px solid var(--line); vertical-align: middle; }
+    .prefs-table td small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+    .prefs-table input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--ink); cursor: pointer; }
+    .prefs-table input[disabled] { cursor: not-allowed; opacity: .6; }
     .cv-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
     .cv-actions label.btn { cursor: pointer; }
     .data-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 0; border-top: 1px solid var(--line); }
@@ -232,9 +239,16 @@
       <div id="pushMsg" class="alert" role="alert"></div>
     </section>
 
+    <section id="prefsPanel" class="panel data-panel" style="display:none;">
+      <h2>What you hear about</h2>
+      <p class="sub">Choose which notifications appear in the bell and which are sent to your devices. Changes are saved straight away.</p>
+      <div id="prefsBody"><p class="sub" style="margin:0">Loading…</p></div>
+      <div id="prefsMsg" class="alert" role="status"></div>
+    </section>
+
     <section id="cvPanel" class="panel data-panel" style="display:none;">
       <h2>Your CV</h2>
-      <p class="sub">Upload your CV as a PDF (max 5 MB). Only the people whose jobs you apply to can open it.</p>
+      <p class="sub">Upload your CV as a PDF (max 5 MB). Only the people whose jobs you apply to, and graduates you ask for a referral, can open it.</p>
       <div class="data-row">
         <div>
           <strong id="cvName">No CV uploaded</strong>
@@ -498,6 +512,52 @@
           finally { pushTest.disabled = false; }
         });
       }
+
+      // ---- Notification preferences
+      const PREF_TEXT = {
+        messages: ['Messages', 'New messages in your conversations. They always appear in Messages.'],
+        applications: ['Job applications', 'Updates on your applications, and new applicants to your jobs.'],
+        jobs: ['Saved job reminders', 'When a job you saved is about to close.'],
+        mentorship: ['Mentorship', 'Requests and answers.'],
+        referrals: ['Referrals', 'Requests and answers.'],
+        events: ['Events', 'New events, and changes to events you are going to.'],
+        groups: ['Groups', 'Posts and events in your groups. You can also mute a single group from its page.'],
+        announcements: ['Announcements', 'News from the school and the network.'],
+        admin: ['Admin', 'Reports, verification requests and errors to review.']
+      };
+      const prefsBody = document.getElementById('prefsBody');
+      const prefsMsg = document.getElementById('prefsMsg');
+      function drawPrefs(prefs) {
+        prefsBody.innerHTML = `
+          <table class="prefs-table">
+            <thead><tr><th scope="col">Notification</th><th scope="col" class="ch">Bell</th><th scope="col" class="ch">Device</th></tr></thead>
+            <tbody>${prefs.categories.map((c) => {
+              const t = PREF_TEXT[c.key] || [c.key, ''];
+              return `<tr>
+                <td><span>${t[0]}</span><small>${t[1]}</small></td>
+                <td class="ch"><input type="checkbox" data-cat="${c.key}" data-ch="inApp" aria-label="${t[0]}: bell"${c.inApp ? ' checked' : ''}${c.inAppLocked ? ' disabled' : ''}></td>
+                <td class="ch"><input type="checkbox" data-cat="${c.key}" data-ch="push" aria-label="${t[0]}: device"${c.push ? ' checked' : ''}></td>
+              </tr>`;
+            }).join('')}</tbody>
+          </table>
+          ${prefs.mutedGroups.length ? `<p class="sub" style="margin:12px 0 0"><span>Muted groups:</span> ${prefs.mutedGroups.length}</p>` : ''}`;
+      }
+      document.getElementById('prefsPanel').style.display = 'block';
+      fetch(API_BASE + '/api/me/notification-prefs', { headers: authHeadersCv() })
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
+        .then((d) => drawPrefs(d.prefs))
+        .catch(() => { prefsBody.innerHTML = '<p class="sub" style="margin:0">Could not load your preferences.</p>'; });
+      prefsBody.addEventListener('change', async (e) => {
+        const box = e.target.closest('input[data-cat]');
+        if (!box) return;
+        box.disabled = true;
+        const body = { categories: { [box.dataset.cat]: { [box.dataset.ch]: box.checked } } };
+        const r = await fetch(API_BASE + '/api/me/notification-prefs', { method: 'PUT', headers: authHeadersCv({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) }).catch(() => null);
+        box.disabled = false;
+        if (!r || !r.ok) { box.checked = !box.checked; prefsMsg.className = 'alert visible error'; prefsMsg.textContent = 'Could not save. Please try again.'; return; }
+        prefsMsg.className = 'alert visible success'; prefsMsg.textContent = 'Saved.';
+        clearTimeout(drawPrefs.t); drawPrefs.t = setTimeout(() => { prefsMsg.className = 'alert'; }, 2000);
+      });
 
       // ---- Blocked members
       const blocksList = document.getElementById('blocksList');

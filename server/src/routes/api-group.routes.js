@@ -82,6 +82,7 @@ router.get('/api/groups/:id', async (req, res, next) => {
     const events = await Events.list({ when: 'upcoming', groupId: g.id, limit: 20 });
     const out = { success: true, group, events };
     if (req.user) out.members = (await Groups.members_(g.id, { limit: 12 }));
+    if (req.user) group.muted = (await require('../models/notification-prefs.model').get(req.user.id)).mutedGroups.includes(String(g.id));
     return res.json(out);
   } catch (err) {
     return next(err);

@@ -141,6 +141,14 @@ async function initDb() {
     await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ');
     await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS verified_by VARCHAR(255)');
     await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS verified_method VARCHAR(20)');
+    // What each member wants to hear about, and where (bell, push): see notification-prefs.model.js.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS notification_prefs (
+        user_id VARCHAR(255) PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        prefs JSONB NOT NULL DEFAULT '{}',
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
 
     // 2. Announcements Table
     await pool.query(`

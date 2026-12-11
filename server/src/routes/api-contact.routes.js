@@ -86,7 +86,9 @@ const push = require('../services/push.service');
 function liveMessage(recipientId, conversationId, senderName, body) {
   if (!recipientId) return;
   realtime.publish(recipientId, { type: 'message', conversationId: String(conversationId) });
-  push.message(recipientId, { senderName, body, conversationId: String(conversationId) });
+  require('../models/notification-prefs.model').allows(recipientId, 'message', 'push')
+    .then((ok) => ok && push.message(recipientId, { senderName, body, conversationId: String(conversationId) }))
+    .catch(() => null);
 }
 
 router.post('/api/alumni/:id/contact', signedIn, limits.contact, async (req, res, next) => {

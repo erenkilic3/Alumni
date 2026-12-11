@@ -197,9 +197,11 @@ function notification(userId, n) {
 }
 
 /** The same notification went to everyone (announcements, events). */
-function notificationForEveryone(n, { exceptUserId = null } = {}) {
+function notificationForEveryone(n, { exceptUserId = null, excludeUserIds = [] } = {}) {
   if (disabled() || !n) return Promise.resolve(0);
-  return quietly(Subscriptions.listAll({ exceptUserId }).then((subs) => sendMany(subs, (s) => notificationPayload(n, s.lang))));
+  const skip = new Set(excludeUserIds.map(String));
+  return quietly(Subscriptions.listAll({ exceptUserId })
+    .then((subs) => sendMany(subs.filter((s) => !skip.has(String(s.userId))), (s) => notificationPayload(n, s.lang))));
 }
 
 /** A new message in a conversation. */

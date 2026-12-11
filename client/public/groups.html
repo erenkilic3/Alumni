@@ -367,7 +367,7 @@
                 <div class="gr-actions" id="actionRow">
                   <span class="count">${esc(membersText(g.memberCount))}</span>
                   ${!token() ? `<a class="btn btn-primary btn-sm" href="/login?next=${encodeURIComponent(location.pathname)}">Log in to join</a>`
-                    : g.joined ? '<button type="button" class="btn btn-secondary btn-sm" id="leaveBtn">Leave group</button>'
+                    : g.joined ? `<button type="button" class="btn btn-ghost btn-sm" id="muteBtn" aria-pressed="${g.muted ? 'true' : 'false'}">${g.muted ? 'Unmute notifications' : 'Mute notifications'}</button><button type="button" class="btn btn-secondary btn-sm" id="leaveBtn">Leave group</button>`
                     : '<button type="button" class="btn btn-primary btn-sm" id="joinBtn">Join group</button>'}
                   ${g.canManage ? '<button type="button" class="btn btn-ghost btn-sm" id="editBtn">Edit</button><button type="button" class="btn btn-ghost btn-sm" id="deleteBtn">Delete group</button>' : ''}
                   ${token() && !g.canManage ? '<button type="button" class="btn btn-ghost btn-sm" id="reportGroupBtn">Report group</button>' : ''}
@@ -401,6 +401,16 @@
           AlumniModeration.injectStyles();
           const join = document.getElementById('joinBtn');
           if (join) join.addEventListener('click', async () => { join.disabled = true; const r = await call('POST', `/api/groups/${encodeURIComponent(g.id)}/join`); if (r.ok) load(); else join.disabled = false; });
+          const mute = document.getElementById('muteBtn');
+          if (mute) mute.addEventListener('click', async () => {
+            mute.disabled = true;
+            const r = await call('PUT', `/api/me/notification-prefs/groups/${encodeURIComponent(g.id)}`, { muted: !g.muted });
+            mute.disabled = false;
+            if (!r.ok) return;
+            g.muted = r.data.muted;
+            mute.textContent = g.muted ? 'Unmute notifications' : 'Mute notifications';
+            mute.setAttribute('aria-pressed', g.muted ? 'true' : 'false');
+          });
           const leave = document.getElementById('leaveBtn');
           if (leave) leave.addEventListener('click', async () => {
             if (!confirm(g.myRole === 'owner' ? 'Leave this group? The longest-standing member becomes its owner.' : 'Leave this group?')) return;

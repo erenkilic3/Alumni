@@ -13,6 +13,7 @@ const Notifications = require('../models/notification.model');
 const Events = require('../models/event.model');
 const Mentorships = require('../models/mentorship.model');
 const Referrals = require('../models/referral.model');
+const NotificationPrefs = require('../models/notification-prefs.model');
 const SavedJobs = require('../models/saved-job.model');
 const { ProfileExtras, Cvs } = require('../models/profile.model');
 const { Reports, Blocks, Suspensions } = require('../models/moderation.model');
@@ -87,6 +88,7 @@ async function exportData(userId) {
     graduationYear: v.graduationYear, department: v.department, studentNumber: v.studentNumber, note: v.note,
     status: v.status, decidedAt: v.decidedAt, decisionNote: v.decisionNote, createdAt: v.createdAt
   }));
+  const notificationPrefs = await NotificationPrefs.get(user.id).catch(() => null);
   const groupData = await Groups.exportFor(user.id).catch(() => ({ groups: [], posts: [] }));
   const { avatar, ...profile } = alumni || {};
 
@@ -112,6 +114,7 @@ async function exportData(userId) {
     verificationRequests,
     groups: groupData.groups,
     groupPosts: groupData.posts,
+    notificationPrefs,
     notifications
   };
 }
@@ -144,6 +147,7 @@ async function deleteAccount(userId) {
   summary.events = await Events.deleteForUser(user.id).catch(() => 0);
   await Mentorships.deleteForUser(user.id).catch(() => 0);
   await Referrals.deleteForUser(user.id).catch(() => 0);
+  await NotificationPrefs.deleteForUser(user.id).catch(() => null);
   await SavedJobs.deleteForUser(user.id).catch(() => null);
   await Cvs.delete(user.id).catch(() => null);
   if (alumni) await ProfileExtras.delete(alumni.id).catch(() => null);

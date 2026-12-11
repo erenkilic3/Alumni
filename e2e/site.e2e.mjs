@@ -808,6 +808,30 @@ scenario('groups: an alumna creates a group, a student joins and posts, the post
   await page.waitFor(`/Kadıköy coffee meet-up/.test(document.querySelector('.mini-events')?.innerText || '')`, { message: 'event on the group page' });
 });
 
+scenario('notification preferences: a member turns event notifications off and mutes a group', async (page) => {
+  const owner = verified(await member('ALUMNI', { name: 'Ece Kurucu', company: 'Hooli', graduationYear: 2013 }));
+  const fan = verified(await member('STUDENT', { name: 'Mert Üye' }));
+  const g = await api('POST', '/api/groups', { token: owner.token, body: { name: `Quiet club ${Date.now().toString(36)}`, kind: 'interest', description: 'A group to mute.' } });
+  await api('POST', `/api/groups/${g.json.group.id}/join`, { token: fan.token });
+
+  await page.signIn(fan);
+  await page.goto('/profile');
+  await page.waitFor(`document.querySelector('#prefsBody input[data-cat="events"][data-ch="inApp"]')`, { message: 'preferences table' });
+  assert.equal(await page.eval(`document.querySelector('#prefsBody input[data-cat="messages"][data-ch="inApp"]').disabled`), true, 'messages always in the inbox');
+  await page.click('#prefsBody input[data-cat="events"][data-ch="inApp"]');
+  await page.waitFor(`document.getElementById('prefsMsg').textContent === 'Saved.'`, { message: 'saved' });
+  await page.goto('/profile');
+  await page.waitFor(`document.querySelector('#prefsBody input[data-cat="events"][data-ch="inApp"]') && !document.querySelector('#prefsBody input[data-cat="events"][data-ch="inApp"]').checked`, { message: 'kept after reload' });
+
+  await page.goto(`/groups/${g.json.group.id}`);
+  await page.waitFor(`document.getElementById('muteBtn')?.textContent === 'Mute notifications'`, { message: 'mute button' });
+  await page.click('#muteBtn');
+  await page.waitFor(`document.getElementById('muteBtn').textContent === 'Unmute notifications' && document.getElementById('muteBtn').getAttribute('aria-pressed') === 'true'`, { message: 'muted' });
+  await api('POST', `/api/groups/${g.json.group.id}/posts`, { token: owner.token, body: { body: 'Nobody should be pinged by this.' } });
+  const n = await api('GET', '/api/me/notifications', { token: fan.token });
+  assert.ok(!n.json.notifications.some((x) => x.type === 'group_post'), 'muted group sends nothing');
+});
+
 scenario('mobile: navigation and pages fit a phone screen', async (page) => {
   const student = verified(await member('STUDENT', { name: 'Ece Mobil' }));
   await page.signIn(student);
