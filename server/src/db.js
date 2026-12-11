@@ -310,6 +310,42 @@ async function initDb() {
         PRIMARY KEY (event_id, user_id)
       );
     `);
+    // 11. Groups (class, department, city or interest communities), their members and posts.
+    // Named member_groups because GROUPS is an SQL keyword.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS member_groups (
+        id BIGSERIAL PRIMARY KEY,
+        name VARCHAR(120) NOT NULL,
+        description TEXT,
+        kind VARCHAR(20) NOT NULL DEFAULT 'interest',
+        created_by VARCHAR(255) REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_groups_name ON member_groups (LOWER(name))');
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS group_members (
+        group_id BIGINT NOT NULL REFERENCES member_groups(id) ON DELETE CASCADE,
+        user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        role VARCHAR(10) NOT NULL DEFAULT 'member',
+        joined_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (group_id, user_id)
+      );
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_group_members_user ON group_members (user_id)');
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS group_posts (
+        id BIGSERIAL PRIMARY KEY,
+        group_id BIGINT NOT NULL REFERENCES member_groups(id) ON DELETE CASCADE,
+        user_id VARCHAR(255) REFERENCES users(id) ON DELETE CASCADE,
+        body TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_group_posts_group ON group_posts (group_id, id DESC)');
+    await pool.query('ALTER TABLE events ADD COLUMN IF NOT EXISTS group_id BIGINT REFERENCES member_groups(id) ON DELETE SET NULL');
+
     // Mentorship requests from members to alumni mentors.
     await pool.query(`
       CREATE TABLE IF NOT EXISTS mentorships (

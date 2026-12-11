@@ -650,6 +650,10 @@ docker compose start server
 - **Graduate verification.** Members ask from their profile with their graduation year, department and optionally a student number. Admins approve or reject them in **Admin → Verifications**, or verify someone directly from the users table. Verified members get a badge in the directory and on their profile, and the directory has a **Verified only** filter.
   - When an admin lists the school's email domains in that tab, members who confirm an address on one of those domains are verified automatically. `SCHOOL_EMAIL_DOMAINS` adds more domains from the environment.
   - An email-based verification is removed if the member changes to an address outside those domains.
+- **Groups** (`/groups`). Communities for a graduating class, a department, a city or an interest. Alumni and admins create them, any member can join, and members post. Other members are notified of new posts, and the posts show up live for anyone who has the group open.
+  - A group can have its own events (**Plan an event** on the group page, or `/events?group=<id>`). Only the group's members are notified about them.
+  - The creator owns the group and can edit it or delete posts. If the owner leaves, the longest-standing member takes over. Admins can do everything an owner can.
+  - Groups and posts can be reported, and data export and account deletion cover them.
 
 ---
 

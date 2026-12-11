@@ -89,7 +89,8 @@ const PAGE_META = {
   '/': { title: null, description: DEFAULT_DESCRIPTION },
   '/news': { title: 'Announcements', description: 'News, events and career opportunities for graduates and students.' },
   '/events': { title: 'Events', description: 'Reunions, career days and talks. See what is coming up and add it to your calendar.' },
-  '/integrations': { title: 'Alumni map', description: 'Where our graduates live and work, on a map.' }
+  '/integrations': { title: 'Alumni map', description: 'Where our graduates live and work, on a map.' },
+  '/groups': { title: 'Groups', description: 'Communities for your graduating class, department, city and interests.' }
 };
 
 function staticMeta(req) {
@@ -126,6 +127,14 @@ async function detailMeta(kind, id) {
       description: [when, e.location || (e.onlineUrl ? 'Online' : ''), e.description].filter(Boolean).join(' · '),
       type: 'article'
     };
+  }
+  if (kind === 'group') {
+    const d = await apiGet(`/api/groups/${enc}`);
+    if (d && d.missing) return { status: 404, noindex: true, title: 'Group not found' };
+    const g = d && d.group;
+    if (!g) return {};
+    const members = `${g.memberCount} ${g.memberCount === 1 ? 'member' : 'members'}`;
+    return { title: g.name, description: [members, g.description].filter(Boolean).join(' · '), type: 'website' };
   }
   if (kind === 'news') {
     const d = await apiGet(`/api/announcements/${enc}`);
@@ -181,13 +190,15 @@ async function sitemap(req, res) {
   if (sitemapCache.body && sitemapCache.origin === origin && Date.now() - sitemapCache.at < 10 * 60 * 1000) {
     return res.type('application/xml').set('Cache-Control', 'public, max-age=600').send(sitemapCache.body);
   }
-  const [jobs, events, news] = await Promise.all([apiGet('/api/jobs?status=ACTIVE'), apiGet('/api/events'), apiGet('/api/announcements?status=ACTIVE')]);
+  const [jobs, events, news, groups] = await Promise.all([apiGet('/api/jobs?status=ACTIVE'), apiGet('/api/events'), apiGet('/api/announcements?status=ACTIVE'), apiGet('/api/groups')]);
   const day = (v) => { try { return new Date(v).toISOString().slice(0, 10); } catch (e) { return null; } };
   const urls = [
     { loc: '/', freq: 'daily', priority: '1.0' },
     { loc: '/news', freq: 'daily', priority: '0.8' },
     { loc: '/events', freq: 'daily', priority: '0.8' },
     { loc: '/integrations', freq: 'weekly', priority: '0.5' },
+    { loc: '/groups', freq: 'daily', priority: '0.6' },
+    ...((groups && groups.groups) || []).map((g) => ({ loc: `/groups/${encodeURIComponent(g.id)}`, lastmod: day(g.lastActivityAt || g.updatedAt || g.createdAt), freq: 'weekly', priority: '0.5' })),
     ...((jobs && jobs.jobs) || []).filter((j) => String(j.status || 'ACTIVE').toUpperCase() === 'ACTIVE')
       .map((j) => ({ loc: `/jobs/${encodeURIComponent(j.id)}`, lastmod: day(j.updatedAt || j.createdAt), freq: 'weekly', priority: '0.7' })),
     ...((events && events.events) || []).map((e) => ({ loc: `/events/${encodeURIComponent(e.id)}`, lastmod: day(e.updatedAt || e.createdAt), freq: 'weekly', priority: '0.6' })),

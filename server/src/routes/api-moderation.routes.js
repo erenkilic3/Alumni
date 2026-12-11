@@ -1,5 +1,5 @@
 /**
- * Moderation: members report profiles, jobs, events and conversations and block
+ * Moderation: members report profiles, jobs, events, conversations, groups and group posts and block
  * other members; admins work through the report queue and suspend accounts.
  *
  *   POST   /api/reports                         { targetType, targetId, reason, details }
@@ -27,7 +27,7 @@ const Notifications = require('../models/notification.model');
 const notify = require('../services/notify.service');
 
 const REASONS = ['SPAM', 'HARASSMENT', 'INAPPROPRIATE', 'FAKE', 'SCAM', 'OTHER'];
-const TYPES = ['profile', 'job', 'event', 'conversation'];
+const TYPES = ['profile', 'job', 'event', 'conversation', 'group', 'group_post'];
 const bad = (res, error, status = 400) => res.status(status).json({ success: false, error });
 
 const reportLimit = rateLimit({
@@ -49,6 +49,18 @@ async function resolveTarget(type, id, me) {
   if (type === 'event') {
     const e = await Events.findById(id);
     return e ? { userId: e.createdBy ? String(e.createdBy) : null, label: e.title, link: `/events/${encodeURIComponent(e.id)}` } : null;
+  }
+  if (type === 'group') {
+    const Groups = require('../models/group.model');
+    const g = await Groups.findById(id);
+    return g ? { userId: g.createdBy ? String(g.createdBy) : null, label: g.name, link: `/groups/${encodeURIComponent(g.id)}` } : null;
+  }
+  if (type === 'group_post') {
+    const Groups = require('../models/group.model');
+    const p = await Groups.findPost(id);
+    if (!p) return null;
+    const g = await Groups.findById(p.groupId);
+    return { userId: p.userId ? String(p.userId) : null, label: `Post by ${p.authorName} in ${g ? g.name : 'a group'}`, link: `/groups/${encodeURIComponent(p.groupId)}#post-${p.id}` };
   }
   if (type === 'conversation') {
     const c = await ContactModel.findById(id);
@@ -198,6 +210,8 @@ async function removeTarget(report, adminUser) {
     return true;
   }
   if (report.targetType === 'conversation') return ContactModel.delete(report.targetId);
+  if (report.targetType === 'group') return require('../models/group.model').delete(report.targetId);
+  if (report.targetType === 'group_post') return require('../models/group.model').deletePost(report.targetId);
   return false;
 }
 

@@ -70,6 +70,7 @@
     items.push({ label: 'Alumni map', href: '/integrations' });
     items.push({ label: 'News', href: '/news' });
     items.push({ label: 'Events', href: '/events' });
+    items.push({ label: 'Groups', href: '/groups' });
     if (role !== 'GUEST') items.push({ label: 'Messages', href: '/messages', badge: 'unread' });
     if (DASHBOARD_BY_ROLE[role]) items.push(DASHBOARD_BY_ROLE[role]);
     return items;
@@ -453,7 +454,7 @@
       '<div class="container site-footer">' +
         '<div class="site-footer-brand"><strong>AlumniSphere</strong><span>The alumni network for our graduates and students.</span></div>' +
         '<nav class="site-footer-links" aria-label="Footer">' +
-          '<a href="/">Directory</a><a href="/#jobs">Jobs</a><a href="/integrations">Alumni map</a><a href="/news">Announcements</a><a href="/events">Events</a>' +
+          '<a href="/">Directory</a><a href="/#jobs">Jobs</a><a href="/integrations">Alumni map</a><a href="/news">Announcements</a><a href="/events">Events</a><a href="/groups">Groups</a>' +
         '</nav>' +
         '<div class="site-footer-copy">&copy; ' + new Date().getFullYear() + ' AlumniSphere</div>' +
       '</div>';
@@ -545,6 +546,8 @@
     if (n.type === 'mentorship_declined') return (d.name || 'The mentor') + ' declined your mentorship request.';
     if (n.type === 'mentorship_ended') return (d.name || 'Someone') + ' ended your mentorship.';
     if (n.type === 'report_filed') return 'New report to review: ' + (d.label || '');
+    if (n.type === 'group_post') return (d.name || 'Someone') + ' posted in ' + (d.groupName || 'your group') + '.';
+    if (n.type === 'group_event') return 'New event in ' + (d.groupName || 'your group') + ': ' + (d.title || '');
     if (n.type === 'verification_request') return (d.name || 'A member') + ' asked to be verified.';
     if (n.type === 'verification_approved') return 'Your account is now verified.';
     if (n.type === 'verification_rejected') return 'Your verification request was not approved.';
@@ -565,6 +568,8 @@
     mentorship_declined: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
     mentorship_ended: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
     system_error: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
+    group_post: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    group_event: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
     verification_request: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
     verification_approved: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
     verification_rejected: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M10 9l4 4M14 9l-4 4"/>',

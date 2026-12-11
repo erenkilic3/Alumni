@@ -23,7 +23,7 @@
     ['FAKE', 'Fake profile or impersonation'],
     ['OTHER', 'Something else']
   ];
-  const WHAT = { profile: 'Report profile', job: 'Report job', event: 'Report event', conversation: 'Report conversation' };
+  const WHAT = { profile: 'Report profile', job: 'Report job', event: 'Report event', conversation: 'Report conversation', group: 'Report group', group_post: 'Report post' };
 
   function injectStyles() {
     if (document.getElementById('moderation-css')) return;

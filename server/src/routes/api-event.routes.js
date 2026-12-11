@@ -87,7 +87,8 @@ async function decorate(req, e, goingIds) {
 router.get('/api/events', async (req, res, next) => {
   try {
     const when = ['upcoming', 'past', 'all'].includes(req.query.when) ? req.query.when : 'upcoming';
-    const list = await Events.list({ when, limit: req.query.limit });
+    const groupId = /^\d+$/.test(String(req.query.groupId || '')) ? String(req.query.groupId) : null;
+    const list = await Events.list({ when, limit: req.query.limit, groupId });
     const goingIds = await Events.goingIds(req.user && req.user.id);
     const events = await Promise.all(list.map((e) => decorate(req, e, goingIds)));
     return res.json({ success: true, events });
@@ -156,8 +157,17 @@ router.post('/api/events', alumniOrAdmin, createLimit, async (req, res, next) =>
   try {
     const { value, error } = validate(req.body || {});
     if (error) return bad(res, error);
-    const event = await Events.create({ ...value, createdBy: req.user.id, organizerName: req.user.name });
-    await notify.event(event, req.user);
+    // An event can belong to a group the organiser is in; then only its members are told.
+    let group = null;
+    if (req.body && req.body.groupId) {
+      const Groups = require('../models/group.model');
+      group = await Groups.findById(req.body.groupId);
+      if (!group) return bad(res, 'That group no longer exists.', 404);
+      if (!isAdmin(req) && !(await Groups.roleOf(group.id, req.user.id))) return bad(res, 'Join the group to create events in it.', 403);
+    }
+    const event = await Events.create({ ...value, createdBy: req.user.id, organizerName: req.user.name, groupId: group ? group.id : null });
+    if (group) await notify.groupEvent(event, group, req.user);
+    else await notify.event(event, req.user);
     return res.status(201).json({ success: true, event: await decorate(req, event) });
   } catch (err) {
     return next(err);

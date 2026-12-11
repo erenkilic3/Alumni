@@ -45,6 +45,26 @@ function event(e, organiser) {
   return safe(Notifications.createForEveryone('event', eventData(e), `/events/${encodeURIComponent(e.id)}`, { exceptUserId: organiser && organiser.id }));
 }
 
+/** A new event in a group goes to the group's members, not to everyone. */
+function groupEvent(e, group, organiser) {
+  if (!e || !group) return null;
+  const Groups = require('../models/group.model');
+  return safe(Groups.memberIds(group.id).then((ids) => Promise.all(ids
+    .filter((id) => !organiser || id !== String(organiser.id))
+    .map((id) => Notifications.create(id, 'group_event', { ...eventData(e), groupId: group.id, groupName: group.name }, `/events/${encodeURIComponent(e.id)}`)))));
+}
+
+/** A new post in a group: tell its other members. */
+function groupPost(group, post, author) {
+  if (!group || !post) return null;
+  const Groups = require('../models/group.model');
+  return safe(Groups.memberIds(group.id).then((ids) => Promise.all(ids
+    .filter((id) => !author || id !== String(author.id))
+    .map((id) => Notifications.create(id, 'group_post', {
+      groupId: group.id, groupName: group.name, postId: post.id, name: author ? author.name : '', snippet: String(post.body).slice(0, 140)
+    }, `/groups/${encodeURIComponent(group.id)}#post-${post.id}`)))));
+}
+
 const toAttendees = (attendees, by, fn) => safe(Promise.all((attendees || [])
   .filter((a) => !by || String(a.userId) !== String(by.id))
   .map(fn)));
@@ -86,6 +106,6 @@ function mentorshipEnded(m, by) {
 }
 
 module.exports = {
-  applicationStatus, applicationReceived, announcement, event, eventChanged, eventCancelled,
+  applicationStatus, applicationReceived, announcement, event, eventChanged, eventCancelled, groupEvent, groupPost,
   mentorshipRequested, mentorshipAnswered, mentorshipEnded
 };

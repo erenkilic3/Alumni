@@ -708,6 +708,62 @@ scenario('verification: a graduate asks from the profile, an admin approves, the
   assert.equal(await page.eval(`Boolean(document.querySelector('.verified-badge'))`), false);
 });
 
+scenario('groups: an alumna creates a group, a student joins and posts, the post appears live for the owner', async (page) => {
+  const alumna = verified(await member('ALUMNI', { name: 'Nil Kurucu', company: 'Globex', graduationYear: 2013 }));
+  const student = verified(await member('STUDENT', { name: 'Ozan Katılımcı' }));
+  const groupName = `Istanbul Grads ${Date.now().toString(36)}`;
+
+  await page.signIn(alumna);
+  await page.goto('/groups');
+  await page.waitFor(`document.getElementById('newGroupBtn')`, { message: 'create button for alumni' });
+  await page.click('#newGroupBtn');
+  await page.fill('#grName', groupName);
+  await page.eval(`document.getElementById('grKind').value = 'city', true`);
+  await page.fill('#grDesc', 'Graduates living in Istanbul.');
+  await page.eval(`document.getElementById('groupForm').requestSubmit(), true`);
+  await page.waitFor(`/^\\/groups\\/\\d+$/.test(location.pathname) && document.querySelector('.gr-title h1')`, { message: 'group page' });
+  const groupId = await page.eval(`location.pathname.split('/').pop()`);
+  assert.equal(await page.text('.gr-title h1'), groupName);
+  await page.waitFor(`document.getElementById('composer') && /No posts yet/.test(document.getElementById('posts').innerText)`, { message: 'empty feed with composer' });
+
+  // The student finds it, joins from the list and posts.
+  await page.signIn(student);
+  await page.goto('/groups?kind=city');
+  await page.waitFor(`[...document.querySelectorAll('.gr-card')].some((c) => c.innerText.includes(${JSON.stringify(groupName)}))`, { message: 'group in the list' });
+  assert.equal(await page.eval(`Boolean(document.getElementById('newGroupBtn'))`), false, 'students cannot create groups');
+  await page.eval(`[...document.querySelectorAll('.gr-card')].find((c) => c.innerText.includes(${JSON.stringify(groupName)})).querySelector('[data-join]').click(), true`);
+  await page.waitFor(`location.pathname === '/groups/${groupId}' && document.getElementById('composer')`, { message: 'joined, composer shown' });
+  await page.fill('#postText', 'Anyone up for coffee in Kadıköy this weekend?');
+  await page.eval(`document.getElementById('composer').requestSubmit(), true`);
+  await page.waitFor(`document.querySelectorAll('.post').length === 1 && /Kadıköy/.test(document.querySelector('.post').innerText)`, { message: 'post shown' });
+
+  // The owner has the group open; a new post from the student shows up without reloading.
+  await page.signIn(alumna);
+  await page.goto(`/groups/${groupId}`);
+  await page.waitFor(`document.querySelectorAll('.post').length === 1`, { message: 'owner sees the post' });
+  await page.eval(`window.__sameDocument = true`);
+  await new Promise((r) => setTimeout(r, 600));
+  const r = await api('POST', `/api/groups/${groupId}/posts`, { token: student.token, body: { body: 'Saturday at 11 works for me.' } });
+  assert.equal(r.status, 201, r.text);
+  await page.waitFor(`document.querySelectorAll('.post').length === 2 && /Saturday at 11/.test(document.querySelector('.post').innerText)`, { timeout: 5000, message: 'new post appears live' });
+  assert.equal(await page.eval(`window.__sameDocument === true`), true);
+  // The owner can delete any post in the group.
+  assert.equal(await page.eval(`document.querySelectorAll('.post [data-delete]').length`), 2);
+
+  // Group events: planned from the group, listed on it.
+  await page.click('a[href="/events?group=' + groupId + '"]');
+  await page.waitFor(`document.getElementById('eventForm') && /Only its members/.test(document.getElementById('eventForm').innerText)`, { message: 'event form for the group' });
+  await page.fill('#evTitle', 'Kadıköy coffee meet-up');
+  const pad = (n) => String(n).padStart(2, '0');
+  const t = new Date(Date.now() + 3 * 864e5);
+  await page.fill('#evStart', `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T11:00`);
+  await page.fill('#evLocation', 'Kadıköy');
+  await page.eval(`document.getElementById('eventForm').requestSubmit(), true`);
+  await page.waitFor(`/^\\/events\\/\\d+$/.test(location.pathname) && document.querySelector('.ev-facts a[href="/groups/${groupId}"]')`, { message: 'event linked to the group' });
+  await page.goto(`/groups/${groupId}`);
+  await page.waitFor(`/Kadıköy coffee meet-up/.test(document.querySelector('.mini-events')?.innerText || '')`, { message: 'event on the group page' });
+});
+
 scenario('mobile: navigation and pages fit a phone screen', async (page) => {
   const student = verified(await member('STUDENT', { name: 'Ece Mobil' }));
   await page.signIn(student);

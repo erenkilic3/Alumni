@@ -20,13 +20,16 @@ function mapRow(row) {
     createdBy: row.created_by ?? row.createdBy ?? null,
     organizerName: row.organizer_name ?? row.organizerName ?? '',
     goingCount: Number(row.going_count ?? row.goingCount ?? 0),
+    groupId: (row.group_id ?? row.groupId) != null ? String(row.group_id ?? row.groupId) : null,
+    groupName: row.group_name ?? row.groupName ?? null,
     createdAt: iso(row.created_at ?? row.createdAt),
     updatedAt: iso(row.updated_at ?? row.updatedAt)
   };
 }
 
 const COLUMNS = `e.id, e.title, e.description, e.location, e.online_url, e.starts_at, e.ends_at, e.capacity,
-  e.created_by, e.organizer_name, e.created_at, e.updated_at,
+  e.created_by, e.organizer_name, e.created_at, e.updated_at, e.group_id,
+  (SELECT g.name FROM member_groups g WHERE g.id = e.group_id) AS group_name,
   (SELECT COUNT(*)::int FROM event_rsvps r WHERE r.event_id = e.id) AS going_count`;
 
 const FIELDS = { title: 'title', description: 'description', location: 'location', onlineUrl: 'online_url', startsAt: 'starts_at', endsAt: 'ends_at', capacity: 'capacity' };
@@ -39,23 +42,34 @@ class EventModel {
   }
 
   withCount(e) {
-    return mapRow({ ...e, goingCount: this.rsvps.filter((r) => r.eventId === e.id).length });
+    let groupName = null;
+    if (e.groupId) {
+      const g = require('./group.model').groups.find((x) => x.id === String(e.groupId));
+      groupName = g ? g.name : null;
+    }
+    return mapRow({ ...e, groupId: groupName ? e.groupId : null, groupName, goingCount: this.rsvps.filter((r) => r.eventId === e.id).length });
   }
 
   /** @param {{ when?: 'upcoming'|'past'|'all', limit?: number }} opts */
-  async list({ when = 'upcoming', limit = 100 } = {}) {
+  async list({ when = 'upcoming', limit = 100, groupId = null } = {}) {
     const max = Math.min(Math.max(Number(limit) || 100, 1), 200);
     // An event stays "upcoming" until it ends (or 3 hours after it starts when no end is set).
     if (db.isDbConnected) {
       const endExpr = `COALESCE(e.ends_at, e.starts_at + INTERVAL '3 hours')`;
-      const where = when === 'past' ? `WHERE ${endExpr} < NOW()` : when === 'all' ? '' : `WHERE ${endExpr} >= NOW()`;
+      const conds = [];
+      if (when === 'past') conds.push(`${endExpr} < NOW()`);
+      else if (when !== 'all') conds.push(`${endExpr} >= NOW()`);
+      const params = [];
+      if (groupId) { params.push(String(groupId)); conds.push(`e.group_id = $1`); }
+      const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
       const order = when === 'past' ? 'e.starts_at DESC' : 'e.starts_at ASC';
-      const res = await db.query(`SELECT ${COLUMNS} FROM events e ${where} ORDER BY ${order}, e.id LIMIT ${max}`);
+      const res = await db.query(`SELECT ${COLUMNS} FROM events e ${where} ORDER BY ${order}, e.id LIMIT ${max}`, params);
       return res.rows.map(mapRow);
     }
     const now = Date.now();
     const end = (e) => new Date(e.endsAt || new Date(new Date(e.startsAt).getTime() + 3 * 3600e3)).getTime();
     let list = this.events.slice();
+    if (groupId) list = list.filter((e) => e.groupId === String(groupId));
     if (when === 'past') list = list.filter((e) => end(e) < now).sort((a, b) => new Date(b.startsAt) - new Date(a.startsAt));
     else if (when !== 'all') list = list.filter((e) => end(e) >= now).sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt));
     return list.slice(0, max).map((e) => this.withCount(e));
@@ -82,10 +96,10 @@ class EventModel {
   async create(data) {
     if (db.isDbConnected) {
       const res = await db.query(
-        `INSERT INTO events (title, description, location, online_url, starts_at, ends_at, capacity, created_by, organizer_name)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+        `INSERT INTO events (title, description, location, online_url, starts_at, ends_at, capacity, created_by, organizer_name, group_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
         [data.title, data.description || '', data.location || null, data.onlineUrl || null, data.startsAt, data.endsAt || null,
-          data.capacity ?? null, data.createdBy ? String(data.createdBy) : null, data.organizerName || null]
+          data.capacity ?? null, data.createdBy ? String(data.createdBy) : null, data.organizerName || null, data.groupId ? String(data.groupId) : null]
       );
       return this.findById(res.rows[0].id);
     }
@@ -93,7 +107,8 @@ class EventModel {
     const e = {
       id: String(++this.seq), title: data.title, description: data.description || '', location: data.location || '',
       onlineUrl: data.onlineUrl || '', startsAt: data.startsAt, endsAt: data.endsAt || null, capacity: data.capacity ?? null,
-      createdBy: data.createdBy ? String(data.createdBy) : null, organizerName: data.organizerName || '', createdAt: now, updatedAt: now
+      createdBy: data.createdBy ? String(data.createdBy) : null, organizerName: data.organizerName || '', groupId: data.groupId ? String(data.groupId) : null,
+      createdAt: now, updatedAt: now
     };
     this.events.push(e);
     return this.withCount(e);

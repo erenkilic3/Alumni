@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#111418">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <title>Groups — AlumniSphere</title>
+  <meta name="description" content="Communities for your graduating class, department, city and interests.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    .groups-page { flex: 1 0 auto; padding: 40px 0 80px; }
+    .gr-head { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; }
+    .gr-head h1 { margin: 0; font-size: clamp(28px, 3.4vw, 38px); letter-spacing: -0.02em; }
+    .gr-head p { margin: 8px 0 0; color: var(--muted); font-size: 16px; max-width: 620px; }
+    .gr-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 28px 0 20px; }
+    .gr-search { flex: 1 1 260px; max-width: 360px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface, #fff); color: var(--ink); font: inherit; font-size: 15px; }
+    .chip { border: 1px solid var(--line); background: var(--surface, #fff); color: var(--ink); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+    .chip:hover { border-color: var(--ink); }
+    .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg, #fff); border-color: var(--ink); }
+
+    .gr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+    .gr-card { display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface, #fff); }
+    .gr-card h2 { margin: 0; font-size: 17px; line-height: 1.35; letter-spacing: -0.01em; }
+    .gr-card h2 a { color: inherit; text-decoration: none; }
+    .gr-card h2 a:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .gr-card p { margin: 0; color: var(--ink-soft, var(--muted)); font-size: 14px; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .gr-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 6px; font-size: 13px; color: var(--muted); }
+    .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--surface-tint, #f1f3f2); color: var(--ink); }
+    .tag-joined { background: #e7f6ec; color: #17693a; }
+    [data-theme="dark"] .tag-joined { background: #17321f; color: #8fdcaa; }
+
+    .gr-form { margin: 24px 0 8px; padding: 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface, #fff); max-width: 720px; }
+    .gr-form h2 { margin: 0 0 16px; font-size: 18px; }
+    .gr-form-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; }
+    .gr-form-grid .full { grid-column: 1 / -1; }
+    .gr-form label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+    .gr-form .hint { font-weight: 400; color: var(--muted); }
+    .gr-form input, .gr-form textarea, .gr-form select { width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg, #fff); color: var(--ink); font: inherit; font-size: 15px; }
+    .gr-form textarea { min-height: 90px; resize: vertical; }
+    .form-actions { display: flex; gap: 10px; align-items: center; margin-top: 18px; flex-wrap: wrap; }
+    .form-msg { font-size: 14px; }
+    .form-msg.error { color: var(--danger, #b42318); }
+
+    .back-link { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; text-decoration: none; margin-bottom: 20px; }
+    .back-link:hover { color: var(--ink); }
+    .gr-detail { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 40px; align-items: start; }
+    .gr-title h1 { margin: 10px 0 8px; font-size: clamp(26px, 3.2vw, 36px); line-height: 1.2; letter-spacing: -0.02em; }
+    .gr-desc { margin: 0 0 14px; font-size: 16px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-soft, var(--ink)); }
+    .gr-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 26px; }
+    .gr-actions .count { font-size: 14px; color: var(--muted); margin-right: 6px; }
+
+    .composer { border: 1px solid var(--line); border-radius: 12px; background: var(--surface, #fff); padding: 14px; margin-bottom: 18px; }
+    .composer textarea { width: 100%; min-height: 76px; resize: vertical; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 15px; line-height: 1.55; outline: none; }
+    .composer-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+    .composer-row .form-msg { margin-right: auto; }
+    .posts { display: grid; gap: 12px; }
+    .post { border: 1px solid var(--line); border-radius: 12px; background: var(--surface, #fff); padding: 14px 16px; scroll-margin-top: 90px; }
+    .post:target, .post.flash { border-color: var(--green, #0b7a5f); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green, #0b7a5f) 18%, transparent); }
+    .post-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+    .post-head .avatar { width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-tint, #f1f3f2); font-size: 13px; font-weight: 700; color: var(--ink-soft, var(--ink)); flex: none; }
+    .post-head strong { font-size: 14px; }
+    .post-head strong a { color: inherit; }
+    .post-head time { display: block; font-size: 12px; color: var(--muted); }
+    .post-body { font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .post-tools { display: flex; gap: 14px; margin-top: 8px; }
+    .post-tools button { background: none; border: 0; padding: 2px 0; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+    .post-tools button:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+    .more-row { display: flex; justify-content: center; margin-top: 14px; }
+
+    .side-card { border: 1px solid var(--line); border-radius: 12px; padding: 18px; background: var(--surface, #fff); }
+    .side-card + .side-card { margin-top: 16px; }
+    .side-card h2 { margin: 0 0 10px; font-size: 15px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .side-card h2 a { font-size: 13px; font-weight: 500; }
+    .people { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
+    .people a { color: inherit; }
+    .people .role { color: var(--muted); font-size: 12px; margin-left: 6px; }
+    .mini-events { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 14px; }
+    .mini-events a { color: inherit; font-weight: 600; }
+    .mini-events time { display: block; font-size: 12px; color: var(--muted); }
+    .side-note { margin: 0; font-size: 14px; color: var(--muted); }
+    .side-card .btn { margin-top: 12px; }
+    @media (max-width: 860px) {
+      .gr-detail { grid-template-columns: 1fr; gap: 24px; }
+      .gr-form-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="groups-page">
+    <div class="container" id="grRoot" aria-live="polite"></div>
+  </main>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script src="/moderation.js"></script>
+  <script>
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const LOCALE = document.documentElement.lang || 'en';
+      const root = document.getElementById('grRoot');
+      const id = decodeURIComponent(location.pathname.split('/').filter(Boolean)[1] || '').replace(/\D/g, '');
+
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const token = () => localStorage.getItem('alumni_auth_token');
+      const user = () => { try { return JSON.parse(localStorage.getItem('alumni_auth_user') || 'null'); } catch (e) { return null; } };
+      const role = () => String((user() || {}).role || '').toUpperCase();
+      const canCreate = () => Boolean(token()) && (role() === 'ALUMNI' || role() === 'ADMIN');
+      const initials = (n) => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+
+      async function call(method, path, body) {
+        const headers = { Accept: 'application/json' };
+        if (token()) headers.Authorization = 'Bearer ' + token();
+        if (body !== undefined) headers['Content-Type'] = 'application/json';
+        const res = await fetch(API_BASE + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+        let data = {};
+        try { data = await res.json(); } catch (e) { /* empty */ }
+        return { ok: res.ok, status: res.status, data };
+      }
+
+      const KIND = { class: 'Graduating class', department: 'Department', city: 'City', interest: 'Interest' };
+      const ROLE = { ALUMNI: 'Alumni', STUDENT: 'Student', ADMIN: 'Admin' };
+      const membersText = (n) => (n === 1 ? '1 member' : n + ' members');
+      const when = (iso) => {
+        const diff = (new Date(iso).getTime() - Date.now()) / 1000;
+        const rtf = Intl.RelativeTimeFormat ? new Intl.RelativeTimeFormat(LOCALE, { numeric: 'auto' }) : null;
+        const steps = [[60, 'second', 1], [3600, 'minute', 60], [86400, 'hour', 3600], [604800, 'day', 86400]];
+        for (const [lim, unit, div] of steps) if (Math.abs(diff) < lim && rtf) return rtf.format(Math.round(diff / div), unit);
+        return new Date(iso).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
+      };
+
+      // ---------------------------------------------------------------- form
+      function formHtml(g) {
+        const kind = g ? g.kind : 'class';
+        return `
+          <form class="gr-form" id="groupForm" novalidate>
+            <h2>${g ? 'Edit group' : 'New group'}</h2>
+            <div class="gr-form-grid">
+              <div><label for="grName">Name</label><input id="grName" maxlength="80" required placeholder="e.g. Computer Engineering, Class of 2018" value="${esc(g ? g.name : '')}"></div>
+              <div><label for="grKind">Kind</label><select id="grKind">${Object.keys(KIND).map((k) => `<option value="${k}" ${k === kind ? 'selected' : ''}>${KIND[k]}</option>`).join('')}</select></div>
+              <div class="full"><label for="grDesc">About <span class="hint">(optional)</span></label><textarea id="grDesc" maxlength="2000" placeholder="Who the group is for and what you talk about.">${esc(g ? g.description : '')}</textarea></div>
+            </div>
+            <div class="form-actions">
+              <button class="btn btn-primary btn-sm" type="submit" id="grSave">${g ? 'Save changes' : 'Create group'}</button>
+              <button class="btn btn-ghost btn-sm" type="button" id="grCancel">Cancel</button>
+              <span class="form-msg" id="grMsg" role="status"></span>
+            </div>
+          </form>`;
+      }
+
+      function bindForm(existing, onDone, onCancel) {
+        const msg = document.getElementById('grMsg');
+        document.getElementById('grCancel').addEventListener('click', onCancel);
+        document.getElementById('groupForm').addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          const body = { name: document.getElementById('grName').value.trim(), kind: document.getElementById('grKind').value, description: document.getElementById('grDesc').value.trim() };
+          if (body.name.length < 3) { msg.className = 'form-msg error'; msg.textContent = 'Give the group a name of 3 to 80 characters.'; return; }
+          const btn = document.getElementById('grSave');
+          btn.disabled = true; msg.className = 'form-msg'; msg.textContent = 'Saving…';
+          const res = existing ? await call('PATCH', `/api/groups/${encodeURIComponent(existing.id)}`, body) : await call('POST', '/api/groups', body);
+          btn.disabled = false;
+          if (!res.ok) { msg.className = 'form-msg error'; msg.textContent = res.data.error || 'Could not save the group. Please try again.'; return; }
+          onDone(res.data.group);
+        });
+        document.getElementById('grName').focus();
+      }
+
+      // ---------------------------------------------------------------- list
+      function renderList() {
+        const params = new URLSearchParams(location.search);
+        let kind = Object.prototype.hasOwnProperty.call(KIND, params.get('kind')) ? params.get('kind') : '';
+        let mine = params.get('mine') === '1' && Boolean(token());
+        let q = params.get('q') || '';
+        root.innerHTML = `
+          <div class="gr-head">
+            <div><h1>Groups</h1><p>Communities for your graduating class, department, city and interests. Join to post and hear about their events.</p></div>
+            ${canCreate() ? '<button type="button" class="btn btn-primary btn-sm" id="newGroupBtn">Create group</button>' : ''}
+          </div>
+          <div id="formSlot"></div>
+          <div class="gr-tools">
+            <label class="visually-hidden" for="grSearch">Search groups</label>
+            <input id="grSearch" class="gr-search" type="search" placeholder="Search groups" value="${esc(q)}">
+            <div role="group" aria-label="Kind of group" style="display:flex;flex-wrap:wrap;gap:8px">
+              <button type="button" class="chip" data-kind="" aria-pressed="${!kind && !mine}">All</button>
+              ${Object.keys(KIND).map((k) => `<button type="button" class="chip" data-kind="${k}" aria-pressed="${kind === k}">${KIND[k]}</button>`).join('')}
+              ${token() ? `<button type="button" class="chip" data-mine="1" aria-pressed="${mine}">My groups</button>` : ''}
+            </div>
+          </div>
+          <div class="gr-grid" id="grList" role="list"></div>`;
+
+        const list = document.getElementById('grList');
+        const sync = () => {
+          const p = new URLSearchParams();
+          if (q) p.set('q', q);
+          if (kind) p.set('kind', kind);
+          if (mine) p.set('mine', '1');
+          history.replaceState(null, '', location.pathname + (p.toString() ? '?' + p : ''));
+        };
+        const card = (g) => `
+          <article class="gr-card" role="listitem">
+            <div class="tags"><span class="tag">${esc(KIND[g.kind] || g.kind)}</span>${g.joined ? '<span class="tag tag-joined">Joined</span>' : ''}</div>
+            <h2><a href="/groups/${encodeURIComponent(g.id)}" class="user-content">${esc(g.name)}</a></h2>
+            ${g.description ? `<p class="user-content">${esc(g.description)}</p>` : ''}
+            <div class="gr-foot"><span>${esc(membersText(g.memberCount))}</span>
+              ${token() && !g.joined ? `<button type="button" class="btn btn-secondary btn-sm" data-join="${esc(g.id)}">Join</button>` : ''}
+              ${!token() ? `<a class="btn btn-secondary btn-sm" href="/groups/${encodeURIComponent(g.id)}">View</a>` : ''}
+            </div>
+          </article>`;
+        let seq = 0;
+        async function draw() {
+          const mySeq = ++seq;
+          const p = new URLSearchParams();
+          if (q) p.set('q', q);
+          if (kind) p.set('kind', kind);
+          if (mine) p.set('mine', '1');
+          const res = await call('GET', '/api/groups' + (p.toString() ? '?' + p : '')).catch(() => ({ ok: false, data: {} }));
+          if (mySeq !== seq) return;
+          if (!res.ok) { list.innerHTML = '<div class="empty-state" role="status"><h3>Something went wrong</h3><p>Please refresh the page in a moment.</p></div>'; return; }
+          const groups = res.data.groups || [];
+          if (!groups.length) {
+            list.innerHTML = q || kind || mine
+              ? (mine && !q && !kind ? '<div class="empty-state" role="status"><h3>You haven\'t joined any groups yet</h3><p>Find your class or department below and join it.</p></div>' : '<div class="empty-state" role="status"><h3>No groups match</h3><p>Try another search, or create the group yourself.</p></div>')
+              : `<div class="empty-state" role="status"><h3>No groups yet</h3><p>${canCreate() ? 'Start one for your graduating class, department or city.' : 'Groups for classes, departments and cities will appear here.'}</p></div>`;
+            return;
+          }
+          list.innerHTML = groups.map(card).join('');
+        }
+
+        list.addEventListener('click', async (e) => {
+          const btn = e.target.closest('[data-join]');
+          if (!btn) return;
+          btn.disabled = true;
+          const res = await call('POST', `/api/groups/${encodeURIComponent(btn.dataset.join)}/join`);
+          if (res.ok) location.href = `/groups/${encodeURIComponent(btn.dataset.join)}`;
+          else btn.disabled = false;
+        });
+        root.querySelectorAll('[data-kind], [data-mine]').forEach((chip) => chip.addEventListener('click', () => {
+          if (chip.dataset.mine) { mine = !mine; kind = ''; } else { kind = chip.dataset.kind; mine = false; }
+          root.querySelectorAll('[data-kind]').forEach((c) => c.setAttribute('aria-pressed', String(!mine && c.dataset.kind === kind)));
+          const m = root.querySelector('[data-mine]');
+          if (m) m.setAttribute('aria-pressed', String(mine));
+          sync(); draw();
+        }));
+        let t = null;
+        document.getElementById('grSearch').addEventListener('input', (e) => {
+          clearTimeout(t);
+          t = setTimeout(() => { q = e.target.value.trim(); sync(); draw(); }, 250);
+        });
+        const newBtn = document.getElementById('newGroupBtn');
+        if (newBtn) {
+          const slot = document.getElementById('formSlot');
+          newBtn.addEventListener('click', () => {
+            slot.innerHTML = formHtml(null);
+            newBtn.hidden = true;
+            bindForm(null, (g) => { location.href = `/groups/${encodeURIComponent(g.id)}`; }, () => { slot.innerHTML = ''; newBtn.hidden = false; });
+          });
+        }
+        draw();
+      }
+
+      // ---------------------------------------------------------------- detail
+      function renderDetail() {
+        root.innerHTML = `
+          <a class="back-link" href="/groups">&larr; All groups</a>
+          <div aria-hidden="true"><div class="skeleton" style="height:34px;width:55%"></div><div class="skeleton" style="height:14px;width:35%;margin-top:16px"></div></div>`;
+        let group = null;
+        let oldest = null;
+
+        const postHtml = (p) => `
+          <article class="post" id="post-${esc(p.id)}" data-post="${esc(p.id)}">
+            <div class="post-head">
+              <span class="avatar" aria-hidden="true">${esc(initials(p.authorName))}</span>
+              <div><strong class="user-content">${p.authorAlumniId ? `<a href="/people/${encodeURIComponent(p.authorAlumniId)}">${esc(p.authorName)}</a>` : esc(p.authorName)}</strong>
+                <time datetime="${esc(p.createdAt)}">${esc(when(p.createdAt))}</time></div>
+            </div>
+            <div class="post-body user-content">${esc(p.body)}</div>
+            <div class="post-tools">
+              ${p.canDelete ? '<button type="button" data-delete>Delete</button>' : ''}
+              ${!p.mine && token() ? '<button type="button" data-report>Report</button>' : ''}
+            </div>
+          </article>`;
+
+        async function loadPosts(more) {
+          const box = document.getElementById('posts');
+          if (!box) return;
+          const res = await call('GET', `/api/groups/${encodeURIComponent(group.id)}/posts` + (more && oldest ? `?before=${encodeURIComponent(oldest)}` : '')).catch(() => ({ ok: false, data: {} }));
+          if (!res.ok) { if (!more) box.innerHTML = '<p class="side-note">Could not load posts.</p>'; return; }
+          const posts = res.data.posts || [];
+          if (!more && !posts.length) box.innerHTML = `<div class="empty-state" role="status"><h3>No posts yet</h3><p>${group.joined ? 'Say hello and start the conversation.' : 'Join the group to start the conversation.'}</p></div>`;
+          else if (more) box.insertAdjacentHTML('beforeend', posts.map(postHtml).join(''));
+          else box.innerHTML = posts.map(postHtml).join('');
+          if (posts.length) oldest = posts[posts.length - 1].id;
+          document.getElementById('moreRow').hidden = !res.data.more;
+          // Came from a notification: show that post.
+          const hash = location.hash && document.getElementById(location.hash.slice(1));
+          if (!more && hash) { hash.classList.add('flash'); hash.scrollIntoView({ block: 'center' }); }
+        }
+
+        function postsSection(g) {
+          if (!token()) {
+            return `<div class="empty-state" role="status"><h3>Posts are for members</h3><p>Log in to read the conversation and join the group.</p>
+              <a class="btn btn-primary btn-sm empty-cta" href="/login?next=${encodeURIComponent(location.pathname)}">Log in</a></div>`;
+          }
+          return `
+            ${g.joined ? `
+              <form class="composer" id="composer">
+                <label class="visually-hidden" for="postText">Write a post</label>
+                <textarea id="postText" maxlength="2000" placeholder="Share news, ask a question, plan a meet-up…"></textarea>
+                <div class="composer-row"><span class="form-msg" id="postMsg" role="status"></span><button type="submit" class="btn btn-primary btn-sm" id="postBtn">Post</button></div>
+              </form>` : ''}
+            <div class="posts" id="posts"><p class="side-note">Loading…</p></div>
+            <div class="more-row" id="moreRow" hidden><button type="button" class="btn btn-secondary btn-sm" id="moreBtn">Show older posts</button></div>`;
+        }
+
+        function membersCard(g, members) {
+          if (!token()) return '';
+          return `<div class="side-card"><h2><span>Members</span><span style="font-weight:400;color:var(--muted);font-size:13px">${esc(g.memberCount)}</span></h2>
+            <ul class="people" id="memberList">${(members || []).map(memberLi).join('')}</ul>
+            ${g.memberCount > (members || []).length ? '<button type="button" class="btn btn-ghost btn-sm" id="allMembers">See all members</button>' : ''}</div>`;
+        }
+        const memberLi = (m) => `<li><span class="user-content">${m.alumniId ? `<a href="/people/${encodeURIComponent(m.alumniId)}">${esc(m.name)}</a>` : esc(m.name)}</span>${m.verified ? ' <span class="verified-mark icon-only" title="Verified graduate" role="img" aria-label="Verified graduate"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>' : ''}<span class="role">${esc(m.memberRole === 'owner' ? 'Owner' : (ROLE[m.role] || ''))}</span></li>`;
+
+        function eventsCard(g, events) {
+          const list = (events || []).map((e) => `<li><a href="/events/${encodeURIComponent(e.id)}" class="user-content">${esc(e.title)}</a>
+            <time datetime="${esc(e.startsAt)}">${esc(new Date(e.startsAt).toLocaleString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</time></li>`).join('');
+          const canMake = g.joined && canCreate();
+          return `<div class="side-card"><h2>Upcoming events</h2>
+            ${list ? `<ul class="mini-events">${list}</ul>` : '<p class="side-note">No events planned.</p>'}
+            ${canMake ? `<a class="btn btn-secondary btn-sm" href="/events?group=${encodeURIComponent(g.id)}">Plan an event</a>` : ''}</div>`;
+        }
+
+        function draw(data) {
+          group = data.group;
+          const g = group;
+          document.title = `${g.name} — AlumniSphere`;
+          root.innerHTML = `
+            <a class="back-link" href="/groups">&larr; All groups</a>
+            <div class="gr-detail">
+              <section>
+                <div class="gr-title">
+                  <div class="tags"><span class="tag">${esc(KIND[g.kind] || g.kind)}</span>${g.joined ? '<span class="tag tag-joined">Joined</span>' : ''}</div>
+                  <h1 class="user-content">${esc(g.name)}</h1>
+                  ${g.description ? `<p class="gr-desc user-content">${esc(g.description)}</p>` : ''}
+                </div>
+                <div class="gr-actions" id="actionRow">
+                  <span class="count">${esc(membersText(g.memberCount))}</span>
+                  ${!token() ? `<a class="btn btn-primary btn-sm" href="/login?next=${encodeURIComponent(location.pathname)}">Log in to join</a>`
+                    : g.joined ? '<button type="button" class="btn btn-secondary btn-sm" id="leaveBtn">Leave group</button>'
+                    : '<button type="button" class="btn btn-primary btn-sm" id="joinBtn">Join group</button>'}
+                  ${g.canManage ? '<button type="button" class="btn btn-ghost btn-sm" id="editBtn">Edit</button><button type="button" class="btn btn-ghost btn-sm" id="deleteBtn">Delete group</button>' : ''}
+                  ${token() && !g.canManage ? '<button type="button" class="btn btn-ghost btn-sm" id="reportGroupBtn">Report group</button>' : ''}
+                </div>
+                <div id="formSlot"></div>
+                ${postsSection(g)}
+              </section>
+              <aside>${eventsCard(g, data.events)}${membersCard(g, data.members)}</aside>
+            </div>`;
+          bind();
+          if (token()) loadPosts(false);
+        }
+
+        async function load() {
+          const res = await call('GET', `/api/groups/${encodeURIComponent(id)}`).catch(() => ({ ok: false, status: 0, data: {} }));
+          if (!res.ok) {
+            document.title = (res.status === 404 ? 'Group not found' : 'Groups') + ' — AlumniSphere';
+            root.innerHTML = `
+              <a class="back-link" href="/groups">&larr; All groups</a>
+              <div class="empty-state" role="status">
+                ${res.status === 404 ? '<h3>This group isn\'t available</h3><p>It may have been deleted, or the link is incomplete.</p>' : '<h3>Something went wrong</h3><p>Please refresh the page in a moment.</p>'}
+                <a class="btn btn-primary btn-sm empty-cta" href="/groups">See all groups</a>
+              </div>`;
+            return;
+          }
+          draw(res.data);
+        }
+
+        function bind() {
+          const g = group;
+          AlumniModeration.injectStyles();
+          const join = document.getElementById('joinBtn');
+          if (join) join.addEventListener('click', async () => { join.disabled = true; const r = await call('POST', `/api/groups/${encodeURIComponent(g.id)}/join`); if (r.ok) load(); else join.disabled = false; });
+          const leave = document.getElementById('leaveBtn');
+          if (leave) leave.addEventListener('click', async () => {
+            if (!confirm(g.myRole === 'owner' ? 'Leave this group? The longest-standing member becomes its owner.' : 'Leave this group?')) return;
+            leave.disabled = true;
+            const r = await call('DELETE', `/api/groups/${encodeURIComponent(g.id)}/join`);
+            if (r.ok) load(); else leave.disabled = false;
+          });
+          const edit = document.getElementById('editBtn');
+          if (edit) edit.addEventListener('click', () => {
+            const slot = document.getElementById('formSlot');
+            document.getElementById('actionRow').hidden = true;
+            slot.innerHTML = formHtml(g);
+            bindForm(g, () => load(), () => { slot.innerHTML = ''; document.getElementById('actionRow').hidden = false; });
+          });
+          const del = document.getElementById('deleteBtn');
+          if (del) del.addEventListener('click', async () => {
+            if (!confirm('Delete this group and all its posts? This cannot be undone.')) return;
+            del.disabled = true;
+            const r = await call('DELETE', `/api/groups/${encodeURIComponent(g.id)}`);
+            if (r.ok) location.href = '/groups'; else { del.disabled = false; alert(r.data.error || 'Could not delete the group.'); }
+          });
+          const rep = document.getElementById('reportGroupBtn');
+          if (rep) rep.addEventListener('click', () => AlumniModeration.report({ targetType: 'group', targetId: g.id, label: g.name }));
+
+          const composer = document.getElementById('composer');
+          if (composer) {
+            const text = document.getElementById('postText');
+            text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) composer.requestSubmit(); });
+            composer.addEventListener('submit', async (e) => {
+              e.preventDefault();
+              const body = text.value.trim();
+              const msg = document.getElementById('postMsg');
+              if (body.length < 2) { msg.className = 'form-msg error'; msg.textContent = 'Write something first.'; return; }
+              const btn = document.getElementById('postBtn');
+              btn.disabled = true; msg.className = 'form-msg'; msg.textContent = '';
+              const r = await call('POST', `/api/groups/${encodeURIComponent(g.id)}/posts`, { body });
+              btn.disabled = false;
+              if (!r.ok) { msg.className = 'form-msg error'; msg.textContent = r.data.error || 'Could not post. Please try again.'; return; }
+              text.value = '';
+              loadPosts(false);
+            });
+          }
+          const posts = document.getElementById('posts');
+          if (posts) posts.addEventListener('click', async (e) => {
+            const card = e.target.closest('[data-post]');
+            if (!card) return;
+            if (e.target.closest('[data-delete]')) {
+              if (!confirm('Delete this post?')) return;
+              const r = await call('DELETE', `/api/groups/${encodeURIComponent(g.id)}/posts/${encodeURIComponent(card.dataset.post)}`);
+              if (r.ok) card.remove(); else alert(r.data.error || 'Could not delete the post.');
+            } else if (e.target.closest('[data-report]')) {
+              AlumniModeration.report({ targetType: 'group_post', targetId: card.dataset.post, label: card.querySelector('.post-head strong').textContent });
+            }
+          });
+          const moreBtn = document.getElementById('moreBtn');
+          if (moreBtn) moreBtn.addEventListener('click', () => loadPosts(true));
+          const all = document.getElementById('allMembers');
+          if (all) all.addEventListener('click', async () => {
+            all.disabled = true;
+            const r = await call('GET', `/api/groups/${encodeURIComponent(g.id)}/members`);
+            if (r.ok) { document.getElementById('memberList').innerHTML = r.data.members.map(memberLi).join(''); all.remove(); } else all.disabled = false;
+          });
+        }
+
+        // New posts arrive live (another member's post comes as a notification).
+        window.addEventListener('alumni:live', (e) => {
+          const ev = e.detail || {};
+          const n = ev.notification;
+          if (group && ((n && n.type === 'group_post' && n.data && String(n.data.groupId) === group.id) || (ev.type === 'group_post' && String(ev.groupId) === group.id))) loadPosts(false);
+        });
+
+        load();
+      }
+
+      if (id) renderDetail(); else renderList();
+    })();
+  </script>
+</body>
+</html>

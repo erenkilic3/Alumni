@@ -1305,3 +1305,115 @@ test('graduate verification: members ask, admins approve or reject, badges show,
   assert.equal(data.verificationRequests[0].status, 'approved');
   await api('PUT', '/api/admin/settings/verification', { token: adminTok, body: { schoolDomains: [] } });
 });
+
+// ---------------------------------------------------------------- groups
+
+test('groups: alumni create, members join and post, owners and admins moderate, group events reach members', async () => {
+  const adminTok = await adminToken();
+  const owner = await register('grpowner', 'ALUMNI', { graduationYear: 2012, company: 'Vandelay' });
+  const fan = await register('grpfan', 'STUDENT');
+  const outsider = await register('grpout', 'STUDENT');
+  const name = `CE Class of 2012 ${uid}`;
+
+  // Creating: alumni and admins only; validation; unique names.
+  assert.equal((await api('POST', '/api/groups', { body: { name, kind: 'class' } })).status, 401);
+  assert.equal((await api('POST', '/api/groups', { token: fan.token, body: { name, kind: 'class' } })).status, 403);
+  assert.equal((await api('POST', '/api/groups', { token: owner.token, body: { name: 'x', kind: 'class' } })).status, 400);
+  assert.equal((await api('POST', '/api/groups', { token: owner.token, body: { name, kind: 'planet' } })).status, 400);
+  const made = await api('POST', '/api/groups', { token: owner.token, body: { name, kind: 'class', description: 'Everyone who graduated in 2012.' } });
+  assert.equal(made.status, 201, made.text);
+  const g = made.json.group;
+  assert.equal(g.memberCount, 1);
+  assert.equal(g.myRole, 'owner');
+  assert.equal((await api('POST', '/api/groups', { token: owner.token, body: { name: name.toUpperCase(), kind: 'class' } })).status, 409);
+
+  // Listing and search are public; `joined` follows the member.
+  const pub = await api('GET', `/api/groups?q=${encodeURIComponent('class of 2012 ' + uid)}`);
+  assert.equal(pub.status, 200);
+  assert.equal(pub.json.groups.length, 1);
+  assert.equal(pub.json.groups[0].joined, false);
+  assert.ok((await api('GET', '/api/groups?kind=class')).json.groups.some((x) => x.id === g.id));
+  assert.ok(!(await api('GET', '/api/groups?kind=city')).json.groups.some((x) => x.id === g.id));
+  assert.equal((await api('GET', '/api/groups?mine=1')).status, 401);
+  const detailGuest = await api('GET', `/api/groups/${g.id}`);
+  assert.equal(detailGuest.status, 200);
+  assert.equal(detailGuest.json.members, undefined, 'guests do not see members');
+  assert.equal((await api('GET', `/api/groups/${g.id}/posts`)).status, 401, 'guests do not see posts');
+  assert.equal((await api('GET', '/api/groups/999999')).status, 404);
+
+  // Joining and posting.
+  assert.equal((await api('POST', `/api/groups/${g.id}/posts`, { token: fan.token, body: { body: 'Hello all!' } })).status, 403, 'members only');
+  const joined = await api('POST', `/api/groups/${g.id}/join`, { token: fan.token });
+  assert.equal(joined.json.group.memberCount, 2);
+  assert.equal(joined.json.group.joined, true);
+  assert.ok((await api('GET', '/api/groups?mine=1', { token: fan.token })).json.groups.some((x) => x.id === g.id));
+  assert.equal((await api('POST', `/api/groups/${g.id}/posts`, { token: fan.token, body: { body: 'x' } })).status, 400);
+  const post = await api('POST', `/api/groups/${g.id}/posts`, { token: fan.token, body: { body: 'Hello everyone! Who is coming to the reunion?' } });
+  assert.equal(post.status, 201, post.text);
+  assert.equal(post.json.post.authorName, 'Grpfan Tester');
+
+  // The other members hear about it; the author does not.
+  const ownerNote = await waitFor(async () => (await api('GET', '/api/me/notifications', { token: owner.token })).json.notifications.find((n) => n.type === 'group_post'));
+  assert.ok(ownerNote, 'owner notified');
+  assert.equal(ownerNote.data.groupName, name);
+  assert.equal(ownerNote.link, `/groups/${g.id}#post-${post.json.post.id}`);
+  assert.ok(!(await api('GET', '/api/me/notifications', { token: fan.token })).json.notifications.some((n) => n.type === 'group_post'));
+
+  // Reading posts: newest first, with paging.
+  const second = await api('POST', `/api/groups/${g.id}/posts`, { token: owner.token, body: { body: 'Me! See you there.' } });
+  const page1 = await api('GET', `/api/groups/${g.id}/posts?limit=1`, { token: outsider.token });
+  assert.equal(page1.status, 200, 'any signed-in member can read');
+  assert.equal(page1.json.posts[0].id, second.json.post.id);
+  assert.equal(page1.json.more, true);
+  const page2 = await api('GET', `/api/groups/${g.id}/posts?limit=1&before=${second.json.post.id}`, { token: outsider.token });
+  assert.equal(page2.json.posts[0].id, post.json.post.id);
+  assert.equal(page2.json.more, false);
+
+  // Deleting posts: author, owner or admin.
+  const third = await api('POST', `/api/groups/${g.id}/posts`, { token: fan.token, body: { body: 'Another message from me.' } });
+  assert.equal((await api('DELETE', `/api/groups/${g.id}/posts/${third.json.post.id}`, { token: outsider.token })).status, 403);
+  assert.equal((await api('DELETE', `/api/groups/${g.id}/posts/${third.json.post.id}`, { token: owner.token })).status, 200, 'owner moderates');
+  assert.equal((await api('DELETE', `/api/groups/${g.id}/posts/${second.json.post.id}`, { token: adminTok })).status, 200, 'admin moderates');
+  const audit = await api('GET', '/api/admin/audit', { token: adminTok });
+  assert.ok(audit.json.entries.some((e) => e.action === 'group.post.delete'), 'admin deletion is audited');
+
+  // Reports: a post can be reported and removed from the queue.
+  const rep = await api('POST', '/api/reports', { token: outsider.token, body: { targetType: 'group_post', targetId: post.json.post.id, reason: 'SPAM' } });
+  assert.equal(rep.status, 201, rep.text);
+  const queue = await api('GET', '/api/admin/reports', { token: adminTok });
+  const item = queue.json.reports.find((r) => r.targetType === 'group_post' && r.targetId === post.json.post.id);
+  assert.ok(item && item.targetLink === `/groups/${g.id}#post-${post.json.post.id}`);
+  assert.equal((await api('POST', `/api/admin/reports/${item.id}/resolve`, { token: adminTok, body: { action: 'remove' } })).status, 200);
+  assert.equal((await api('GET', `/api/groups/${g.id}/posts`, { token: fan.token })).json.posts.length, 0);
+
+  // Group events: only members may create them, only members are told.
+  const start = new Date(Date.now() + 7 * 864e5).toISOString();
+  const outsiderAlum = await register('grpoutalum', 'ALUMNI', { graduationYear: 2011 });
+  assert.equal((await api('POST', '/api/events', { token: outsiderAlum.token, body: { title: 'Gatecrash', startsAt: start, location: 'Somewhere', groupId: g.id } })).status, 403);
+  const ev = await api('POST', '/api/events', { token: owner.token, body: { title: 'Class of 2012 reunion', startsAt: start, location: 'Campus', groupId: g.id } });
+  assert.equal(ev.status, 201, ev.text);
+  assert.equal(ev.json.event.groupId, g.id);
+  assert.equal(ev.json.event.groupName, name);
+  const fanNote = await waitFor(async () => (await api('GET', '/api/me/notifications', { token: fan.token })).json.notifications.find((n) => n.type === 'group_event'));
+  assert.ok(fanNote, 'group member told');
+  assert.ok(!(await api('GET', '/api/me/notifications', { token: outsider.token })).json.notifications.some((n) => n.type === 'event' && n.data.eventId === ev.json.event.id), 'non-members are not told');
+  const detail = await api('GET', `/api/groups/${g.id}`, { token: fan.token });
+  assert.ok(detail.json.events.some((e) => e.id === ev.json.event.id));
+  assert.equal(detail.json.members.length, 2);
+  assert.equal(detail.json.members[0].memberRole, 'owner');
+  assert.ok((await api('GET', `/api/events?groupId=${g.id}`)).json.events.every((e) => e.groupId === g.id));
+
+  // Managing: owner edits; others cannot; owner leaving hands the group on.
+  assert.equal((await api('PATCH', `/api/groups/${g.id}`, { token: fan.token, body: { description: 'hijack' } })).status, 403);
+  assert.equal((await api('PATCH', `/api/groups/${g.id}`, { token: owner.token, body: { description: 'Updated.' } })).json.group.description, 'Updated.');
+  await api('DELETE', `/api/groups/${g.id}/join`, { token: owner.token });
+  const after = await api('GET', `/api/groups/${g.id}`, { token: fan.token });
+  assert.equal(after.json.group.myRole, 'owner', 'the remaining member now owns it');
+
+  // Export lists groups and posts; deleting the group removes it.
+  const exp = JSON.parse((await api('GET', '/api/me/export', { token: fan.token })).text);
+  assert.ok(exp.groups.some((x) => x.name === name && x.role === 'owner'));
+  assert.equal((await api('DELETE', `/api/groups/${g.id}`, { token: outsider.token })).status, 403);
+  assert.equal((await api('DELETE', `/api/groups/${g.id}`, { token: fan.token })).status, 200);
+  assert.equal((await api('GET', `/api/groups/${g.id}`)).status, 404);
+});

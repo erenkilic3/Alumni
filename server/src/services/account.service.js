@@ -17,6 +17,7 @@ const { ProfileExtras, Cvs } = require('../models/profile.model');
 const { Reports, Blocks, Suspensions } = require('../models/moderation.model');
 const PushSubscriptions = require('../models/push-subscription.model');
 const Verifications = require('../models/verification.model');
+const Groups = require('../models/group.model');
 
 async function jobsOf(user, alumni) {
   const byUser = await JobPostingModel.findByUserId(user.id).catch(() => []);
@@ -84,6 +85,7 @@ async function exportData(userId) {
     graduationYear: v.graduationYear, department: v.department, studentNumber: v.studentNumber, note: v.note,
     status: v.status, decidedAt: v.decidedAt, decisionNote: v.decisionNote, createdAt: v.createdAt
   }));
+  const groupData = await Groups.exportFor(user.id).catch(() => ({ groups: [], posts: [] }));
   const { avatar, ...profile } = alumni || {};
 
   return {
@@ -104,6 +106,8 @@ async function exportData(userId) {
     blockedMembers,
     pushDevices,
     verificationRequests,
+    groups: groupData.groups,
+    groupPosts: groupData.posts,
     notifications
   };
 }
@@ -143,6 +147,7 @@ async function deleteAccount(userId) {
   await Suspensions.lift(user.id).catch(() => null);
   await PushSubscriptions.deleteForUser(user.id).catch(() => null);
   await Verifications.deleteForUser(user.id).catch(() => null);
+  await Groups.deleteForUser(user.id).catch(() => null);
   require('./realtime.service').forget(user.id);
   await UserModel.delete(user.id);
   if (UserModel.passwordHashes) UserModel.passwordHashes.delete(String(user.id));

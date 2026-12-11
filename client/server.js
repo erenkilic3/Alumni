@@ -96,6 +96,10 @@ app.get('/mentorship', seo.page('mentorship.html'));
 app.get('/events', seo.page('events.html'));
 app.get('/events/:id', seo.page('events.html', 'event'));
 
+// Groups: /groups and /groups/<group id>
+app.get('/groups', seo.page('groups.html'));
+app.get('/groups/:id', seo.page('groups.html', 'group'));
+
 // Public alumni profile: /people/<alumni id>
 app.get('/people/:id', seo.page('person.html', 'person'));
 

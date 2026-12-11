@@ -112,6 +112,9 @@
       const user = () => { try { return JSON.parse(localStorage.getItem('alumni_auth_user') || 'null'); } catch (e) { return null; } };
       const role = () => String((user() || {}).role || '').toUpperCase();
       const canCreate = () => Boolean(token()) && (role() === 'ALUMNI' || role() === 'ADMIN');
+      // /events?group=<id>: create an event for that group (only its members are told).
+      const groupParam = (new URLSearchParams(location.search).get('group') || '').replace(/\D/g, '');
+      let groupCtx = null;
 
       async function call(method, path, body) {
         const headers = { Accept: 'application/json' };
@@ -149,6 +152,7 @@
         if (e.going) out.push('<span class="tag tag-going">You\'re going</span>');
         if (e.full && !e.going && !e.ended) out.push('<span class="tag tag-full">Full</span>');
         if (e.goingCount) out.push(`<span class="tag">${esc(goingText(e.goingCount))}</span>`);
+        if (e.groupName) out.push(`<span class="tag user-content">${esc(e.groupName)}</span>`);
         return out.join('');
       }
 
@@ -179,6 +183,7 @@
         return `
           <form class="ev-form" id="eventForm" novalidate>
             <h2>${e ? 'Edit event' : 'New event'}</h2>
+            ${!e && groupCtx ? `<p class="form-msg" style="margin:-6px 0 14px"><span>For the group</span> <a class="user-content" href="/groups/${encodeURIComponent(groupCtx.id)}">${esc(groupCtx.name)}</a>. <span>Only its members are notified.</span></p>` : ''}
             <div class="ev-grid">
               <div class="full"><label for="evTitle">Title</label><input id="evTitle" maxlength="200" required value="${esc(e ? e.title : '')}"></div>
               <div><label for="evStart">Starts</label><input id="evStart" type="datetime-local" required value="${esc(toLocalInput(e && e.startsAt))}"></div>
@@ -207,6 +212,7 @@
           if (!v('evTitle') || !v('evStart')) { msg.className = 'form-msg error'; msg.textContent = 'Add a title and a start time.'; return; }
           if (!v('evLocation') && !v('evUrl')) { msg.className = 'form-msg error'; msg.textContent = 'Add a place or an online link.'; return; }
           const body = { title: v('evTitle'), startsAt: toIso(v('evStart')), endsAt: toIso(v('evEnd')), location: v('evLocation'), onlineUrl: v('evUrl'), capacity: v('evCapacity'), description: v('evDesc') };
+          if (!existing && groupCtx) body.groupId = groupCtx.id;
           const btn = document.getElementById('evSave');
           btn.disabled = true; msg.className = 'form-msg'; msg.textContent = 'Saving…';
           const res = existing ? await call('PATCH', `/api/events/${encodeURIComponent(existing.id)}`, body) : await call('POST', '/api/events', body);
@@ -257,11 +263,17 @@
         const newBtn = document.getElementById('newEventBtn');
         if (newBtn) {
           const slot = document.getElementById('formSlot');
-          newBtn.addEventListener('click', () => {
+          const open = () => {
             slot.innerHTML = formHtml(null);
             newBtn.hidden = true;
-            bindForm(null, (event) => { location.href = `/events/${encodeURIComponent(event.id)}`; }, () => { slot.innerHTML = ''; newBtn.hidden = false; });
-          });
+            bindForm(null, (event) => { location.href = `/events/${encodeURIComponent(event.id)}`; }, () => { slot.innerHTML = ''; newBtn.hidden = false; groupCtx = null; });
+          };
+          newBtn.addEventListener('click', open);
+          if (groupParam) {
+            call('GET', `/api/groups/${groupParam}`).then((r) => {
+              if (r.ok && r.data.group) { groupCtx = { id: r.data.group.id, name: r.data.group.name }; open(); }
+            }).catch(() => {});
+          }
         }
         draw();
       }
@@ -344,6 +356,7 @@
                   ${e.location ? `<li>${icon.pin}<span class="user-content">${esc(e.location)}</span></li>` : ''}
                   ${e.onlineUrl ? `<li>${icon.link}<a href="${esc(e.onlineUrl)}" target="_blank" rel="noopener nofollow" class="user-content">${esc(e.onlineUrl)}</a></li>` : ''}
                   ${e.organizerName ? `<li>${icon.user}<span>Organised by <span class="user-content">${esc(e.organizerName)}</span></span></li>` : ''}
+                  ${e.groupId ? `<li>${icon.people}<span><span>Group:</span> <a class="user-content" href="/groups/${encodeURIComponent(e.groupId)}">${esc(e.groupName)}</a></span></li>` : ''}
                 </ul>
                 ${e.description ? `<div class="ev-desc user-content">${esc(e.description)}</div>` : ''}
                 ${e.canManage ? `<div class="ev-form-actions" id="manageRow">

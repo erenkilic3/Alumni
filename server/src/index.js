@@ -493,6 +493,7 @@ app.use(require('./routes/api-verify.routes'));
 app.use(require('./routes/api-notification.routes'));
 app.use(require('./routes/api-live.routes'));
 app.use(require('./routes/api-verification.routes'));
+app.use(require('./routes/api-group.routes'));
 app.use(require('./routes/api-account.routes'));
 app.use(require('./routes/api-event.routes'));
 app.use(require('./routes/api-mentorship.routes'));

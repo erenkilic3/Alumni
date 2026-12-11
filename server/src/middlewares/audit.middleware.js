@@ -12,11 +12,11 @@ const PERSONAL = [
   /^\/api\/me(\/|$)/, /^\/api\/(login|logout|register|forgot-password|reset-password|auth\/)/,
   /^\/api\/alumni\/[^/]+\/(contact|mentorship)$/, /^\/api\/mentorships\//, /^\/api\/events\/[^/]+\/rsvp$/,
   /^\/api\/jobs\/[^/]+\/save$/, /^\/api\/reports$/, /^\/api\/users\/[^/]+\/block$/, /^\/api\/notifications/,
-  /^\/api\/verify/, /^\/api\/me$/
+  /^\/api\/verify/, /^\/api\/me$/, /^\/api\/groups\/[^/]+\/join$/, /^\/api\/groups\/[^/]+\/posts$/
 ];
 
 const SINGULAR = { user: 'users', job: 'jobs', announcement: 'announcements', application: 'applications' };
-const LABEL = { users: 'user', alumni: 'alumni profile', announcements: 'announcement', jobs: 'job', applications: 'application', events: 'event' };
+const LABEL = { users: 'user', alumni: 'alumni profile', announcements: 'announcement', jobs: 'job', applications: 'application', events: 'event', groups: 'group' };
 
 function normalise(path) {
   return path.replace(/^\/api\/(user|job|announcement|application)\//, (m, w) => `/api/${SINGULAR[w]}/`).replace(/\/+$/, '');
@@ -67,7 +67,10 @@ function describe(method, path, body, before) {
     const what = m[2] === 'avatar' ? 'photo' : 'links and experience';
     return { action: `alumni.${m[2]}`, targetType: 'alumni', targetId: m[1], summary: `${method === 'DELETE' ? 'Removed' : 'Updated'} ${what} of alumni profile ${name(before) || '#' + m[1]}` };
   }
-  if ((m = path.match(/^\/api\/(users|alumni|announcements|jobs|applications|events)(?:\/([^/]+))?(\/.*)?$/))) {
+  if ((m = path.match(/^\/api\/groups\/([^/]+)\/posts\/([^/]+)$/)) && method === 'DELETE') {
+    return { action: 'group.post.delete', targetType: 'group', targetId: m[1], summary: `Deleted post #${m[2]} in group ${name(before) || '#' + m[1]}` };
+  }
+  if ((m = path.match(/^\/api\/(users|alumni|announcements|jobs|applications|events|groups)(?:\/([^/]+))?(\/.*)?$/))) {
     const [, coll, id, rest] = m;
     const label = LABEL[coll];
     const target = name(before) || name(body) || (id ? `#${id}` : '');
@@ -84,7 +87,7 @@ function describe(method, path, body, before) {
 
 /** Look the target up before the change, so deletions still have a name. */
 async function lookup(path) {
-  const m = path.match(/^\/api\/(users|alumni|announcements|jobs|events|admin\/users)\/([^/]+)/);
+  const m = path.match(/^\/api\/(users|alumni|announcements|jobs|events|groups|admin\/users)\/([^/]+)/);
   if (!m) return null;
   try {
     if (m[1] === 'users' || m[1] === 'admin/users') return await require('../models/user.model').findById(m[2]);
@@ -92,6 +95,7 @@ async function lookup(path) {
     if (m[1] === 'announcements') return await require('../models/announcement.model').findById(m[2]);
     if (m[1] === 'jobs') return await require('../models/job-posting.model').findById(m[2]);
     if (m[1] === 'events') return await require('../models/event.model').findById(m[2]);
+    if (m[1] === 'groups') return await require('../models/group.model').findById(m[2]);
   } catch (e) { /* best effort */ }
   return null;
 }
