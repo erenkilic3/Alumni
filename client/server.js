@@ -79,7 +79,8 @@ const PAGES = {
   '/messages': 'messages.html',
   '/verify-email': 'verify-email.html',
   '/invite': 'invite.html',
-  '/unsubscribe': 'unsubscribe.html'
+  '/unsubscribe': 'unsubscribe.html',
+  '/privacy': 'privacy.html'
 };
 
 Object.entries(PAGES).forEach(([route, file]) => {

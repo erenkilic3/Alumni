@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#111418">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <title>Privacy notice — AlumniSphere</title>
+  <meta name="description" content="What AlumniSphere keeps about members, why, for how long, who sees it, and your rights under KVKK.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    .privacy-page { flex: 1 0 auto; padding: 40px 0 80px; }
+    .privacy-doc { max-width: 760px; }
+    .privacy-doc h1 { margin: 0; font-size: clamp(28px, 3.4vw, 38px); letter-spacing: -0.02em; }
+    .privacy-doc .lead { margin: 10px 0 0; color: var(--muted); font-size: 16px; line-height: 1.6; }
+    .privacy-doc .updated { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+    .privacy-doc h2 { margin: 34px 0 10px; font-size: 20px; letter-spacing: -0.01em; }
+    .privacy-doc p, .privacy-doc li { font-size: 15.5px; line-height: 1.7; color: var(--ink); }
+    .privacy-doc ul { padding-left: 22px; margin: 8px 0; }
+    .privacy-doc li { margin: 4px 0; }
+    .privacy-doc a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+    .privacy-doc table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 15px; }
+    .privacy-doc th, .privacy-doc td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); line-height: 1.55; }
+    .privacy-doc th { font-weight: 600; color: var(--ink); background: transparent; }
+    .controller-box { margin-top: 22px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface, #fff); }
+    .controller-box p { margin: 0; }
+    .controller-box p + p { margin-top: 6px; }
+    [data-lang-block] { display: none; }
+    html[lang="tr"] [data-lang-block="tr"], html:not([lang="tr"]) [data-lang-block="en"] { display: block; }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="privacy-page">
+    <div class="container">
+      <!-- Turkish -->
+      <article class="privacy-doc" data-lang-block="tr" lang="tr" data-no-i18n>
+        <h1>Gizlilik ve KVKK Aydınlatma Metni</h1>
+        <p class="lead">Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) kapsamında AlumniSphere'in üyeleri hakkında hangi verileri, hangi amaçla ve ne kadar süre tuttuğunu, kimlerin görebildiğini ve haklarını açıklar.</p>
+        <p class="updated">Son güncelleme: 14 Aralık 2026</p>
+
+        <div class="controller-box" aria-live="polite">
+          <p><strong>Veri sorumlusu:</strong> <span data-controller>Bu sitenin yöneticileri</span></p>
+          <p><strong>İletişim:</strong> <span data-contact>Sorularınızı site yöneticilerine iletebilirsiniz.</span></p>
+        </div>
+
+        <h2>1. Hangi verileri işliyoruz?</h2>
+        <ul>
+          <li><strong>Hesap:</strong> ad soyad, e-posta adresi, rol (öğrenci, mezun, yönetici) ve şifrenin geri döndürülemez özeti (şifrenin kendisi saklanmaz).</li>
+          <li><strong>Profil:</strong> bölüm, mezuniyet yılı, şirket, unvan, sektör, şehir, beceriler, biyografi, bağlantılar, iş deneyimi, profil fotoğrafı ve yüklediğin özgeçmiş (CV).</li>
+          <li><strong>Site içi etkinlik:</strong> mesajlar, iş ilanları, başvurular ve ön yazılar, mentorluk ve referans istekleri, grup üyelikleri ve paylaşımlar, etkinlik katılımları, kaydettiğin ilanlar, bildirimler ve bildirim tercihleri.</li>
+          <li><strong>Mezuniyet doğrulaması:</strong> doğrulama için gönderdiğin bölüm, mezuniyet yılı, isteğe bağlı öğrenci numarası ve not.</li>
+          <li><strong>Güvenlik kayıtları:</strong> açık oturumlar (IP adresi, tarayıcı bilgisi, son kullanım zamanı), iki adımlı doğrulama anahtarı (şifrelenmiş olarak), son görülme zamanı, yöneticilerin yaptığı işlemlerin kaydı, şikâyet ve engelleme kayıtları ile teknik hata kayıtları.</li>
+          <li><strong>Tarayıcında:</strong> oturumunu açık tutan bir oturum çerezi ve anahtarı, tema ve dil tercihin. Reklam veya izleme çerezi kullanılmaz.</li>
+        </ul>
+
+        <h2>2. Neden işliyoruz? (amaç ve hukuki sebep)</h2>
+        <ul>
+          <li>Üyeliği oluşturmak ve mezun ağı hizmetlerini (rehber, ilanlar, mesajlaşma, mentorluk, etkinlikler) sunmak: sözleşmenin kurulması ve ifası (KVKK md. 5/2-c).</li>
+          <li>Hesapları korumak, kötüye kullanımı önlemek, hataları gidermek ve yönetici işlemlerini denetlenebilir tutmak: meşru menfaat (KVKK md. 5/2-f) ve hukuki yükümlülükler (KVKK md. 5/2-ç).</li>
+          <li>İsteğe bağlı tarayıcı bildirimleri ve haftalık özet e-postası: bunları profilindeki bildirim ayarlarından istediğin zaman kapatabilirsin.</li>
+        </ul>
+
+        <h2>3. Kimler görebilir?</h2>
+        <ul>
+          <li><strong>Herkes:</strong> mezun rehberindeki profilin (ad, bölüm, mezuniyet yılı, şirket, unvan, sektör, şehir, beceriler, biyografi, fotoğraf). E-posta adresin rehberde gösterilmez.</li>
+          <li><strong>Üyeler:</strong> sana gönderilen mesajları ve istekleri karşı taraf, başvurularını ilan sahibi görür.</li>
+          <li><strong>Yöneticiler:</strong> hesapları yönetmek, doğrulama isteklerini ve şikâyetleri incelemek için gereken bilgileri görür.</li>
+        </ul>
+
+        <h2>4. Kimlere aktarılır?</h2>
+        <p>Verilerin satılmaz ve reklam amacıyla paylaşılmaz. Hizmetin çalışması için şu hizmet sağlayıcılar kullanılır; bunların bir kısmı yurt dışındadır (KVKK md. 9):</p>
+        <ul>
+          <li><strong>Barındırma:</strong> site ve veritabanı DigitalOcean sunucusunda, Türkiye dışında çalışır.</li>
+          <li><strong>E-posta:</strong> doğrulama, şifre sıfırlama ve bildirim e-postaları bir e-posta gönderim hizmeti üzerinden gönderilir; bu hizmete e-posta adresin ve e-postanın içeriği iletilir.</li>
+          <li><strong>Google veya LinkedIn ile giriş:</strong> yalnızca bu yolla giriş yaparsan, ilgili hizmet ad ve e-posta adresini bizimle paylaşır.</li>
+          <li><strong>Yazı tipleri ve harita:</strong> sayfalar Google Fonts'tan yazı tipi, mezun haritası OpenStreetMap'ten harita görüntüsü yükler; bu sırada IP adresin bu hizmetlere ulaşır.</li>
+        </ul>
+
+        <h2>5. Ne kadar süre saklanır?</h2>
+        <table>
+          <tbody>
+            <tr><th scope="row">Hesap ve profil</th><td>Hesabın açık kaldığı sürece. Hesabını sildiğinde profilin, fotoğrafın, CV'n, mesajların, başvuruların, ilanların, bildirimlerin ve oturumların hemen silinir. Yayımlanmış duyurular ağın ortak içeriği olarak kalır.</td></tr>
+            <tr><th scope="row">Yedekler</th><td>Günlük veritabanı yedekleri sunucuda erişimi kısıtlı olarak en çok 14 gün, ayrıca tutulan şifreli kopyaları en çok 30 gün saklanır; sonra kendiliğinden silinir.</td></tr>
+            <tr><th scope="row">Oturumlar</th><td>En çok 7 gün geçerlidir; süresi dolan oturum kayıtları bir gün sonra silinir.</td></tr>
+            <tr><th scope="row">Yönetici işlem kayıtları</th><td>365 gün.</td></tr>
+            <tr><th scope="row">Teknik hata kayıtları</th><td>Son görülmelerinden itibaren 90 gün.</td></tr>
+          </tbody>
+        </table>
+
+        <h2>6. Hakların</h2>
+        <p>KVKK md. 11 uyarınca verilerinin işlenip işlenmediğini öğrenme, bilgi isteme, düzeltilmesini veya silinmesini isteme, aktarıldığı tarafları öğrenme, itiraz etme ve zararın giderilmesini talep etme hakların vardır.</p>
+        <ul>
+          <li>Profilindeki bilgileri istediğin zaman <a href="/profile">profil sayfandan</a> düzeltebilirsin.</li>
+          <li>Aynı sayfadan tüm verilerinin bir kopyasını indirebilir veya hesabını kalıcı olarak silebilirsin.</li>
+          <li>Diğer talepler için yukarıdaki iletişim bilgisini kullanabilirsin; başvurular en geç 30 gün içinde yanıtlanır.</li>
+        </ul>
+      </article>
+
+      <!-- English -->
+      <article class="privacy-doc" data-lang-block="en" lang="en" data-no-i18n>
+        <h1>Privacy notice</h1>
+        <p class="lead">This notice explains, under Turkey's Personal Data Protection Law No. 6698 (KVKK), what AlumniSphere keeps about its members, why and for how long, who can see it, and your rights.</p>
+        <p class="updated">Last updated: 14 December 2026</p>
+
+        <div class="controller-box" aria-live="polite">
+          <p><strong>Data controller:</strong> <span data-controller>The administrators of this site</span></p>
+          <p><strong>Contact:</strong> <span data-contact>You can send your questions to the site administrators.</span></p>
+        </div>
+
+        <h2>1. What we keep</h2>
+        <ul>
+          <li><strong>Account:</strong> name, email address, role (student, graduate, admin) and a one-way hash of your password (the password itself is never stored).</li>
+          <li><strong>Profile:</strong> department, graduation year, company, title, industry, city, skills, bio, links, work experience, profile photo and the CV you upload.</li>
+          <li><strong>Activity on the site:</strong> messages, job posts, applications and cover letters, mentorship and referral requests, group memberships and posts, event RSVPs, saved jobs, notifications and notification settings.</li>
+          <li><strong>Graduate verification:</strong> the department, graduation year, optional student number and note you send for verification.</li>
+          <li><strong>Security records:</strong> open sessions (IP address, browser, last use), your two-step sign-in key (encrypted), when you were last seen, a log of actions taken by admins, reports and blocks, and technical error records.</li>
+          <li><strong>In your browser:</strong> a session cookie and key that keep you signed in, and your theme and language choice. No advertising or tracking cookies are used.</li>
+        </ul>
+
+        <h2>2. Why (purpose and legal basis)</h2>
+        <ul>
+          <li>To create your membership and run the alumni network (directory, jobs, messages, mentorship, events): performance of a contract (KVKK art. 5/2-c).</li>
+          <li>To protect accounts, prevent abuse, fix errors and keep admin actions accountable: legitimate interest (art. 5/2-f) and legal obligations (art. 5/2-ç).</li>
+          <li>Optional browser notifications and the weekly summary email: you can turn these off at any time in your profile's notification settings.</li>
+        </ul>
+
+        <h2>3. Who can see it</h2>
+        <ul>
+          <li><strong>Anyone:</strong> your profile in the alumni directory (name, department, graduation year, company, title, industry, city, skills, bio, photo). Your email address is not shown there.</li>
+          <li><strong>Members:</strong> the people you message or send requests to see them; the poster of a job sees your application.</li>
+          <li><strong>Admins:</strong> what they need to manage accounts and review verification requests and reports.</li>
+        </ul>
+
+        <h2>4. Who we share it with</h2>
+        <p>Your data is not sold or shared for advertising. These service providers are used to run the site; some of them are outside Turkey (KVKK art. 9):</p>
+        <ul>
+          <li><strong>Hosting:</strong> the site and its database run on a DigitalOcean server outside Turkey.</li>
+          <li><strong>Email:</strong> verification, password reset and notification emails go through an email delivery service, which receives your address and the message.</li>
+          <li><strong>Sign in with Google or LinkedIn:</strong> only if you choose it; that service then shares your name and email address with us.</li>
+          <li><strong>Fonts and map:</strong> pages load fonts from Google Fonts and the alumni map loads map images from OpenStreetMap, which see your IP address.</li>
+        </ul>
+
+        <h2>5. How long we keep it</h2>
+        <table>
+          <tbody>
+            <tr><th scope="row">Account and profile</th><td>While your account is open. When you delete your account, your profile, photo, CV, messages, applications, job posts, notifications and sessions are deleted at once. Published announcements stay as shared content of the network.</td></tr>
+            <tr><th scope="row">Backups</th><td>Daily database backups are kept on the server, with restricted access, for at most 14 days, and their separate encrypted copies for at most 30 days; then they are deleted automatically.</td></tr>
+            <tr><th scope="row">Sessions</th><td>Valid for at most 7 days; expired session records are deleted a day later.</td></tr>
+            <tr><th scope="row">Admin action log</th><td>365 days.</td></tr>
+            <tr><th scope="row">Technical error records</th><td>90 days after they were last seen.</td></tr>
+          </tbody>
+        </table>
+
+        <h2>6. Your rights</h2>
+        <p>Under KVKK art. 11 you can ask whether your data is processed, request information about it, ask for it to be corrected or deleted, learn who it was shared with, object, and claim compensation for damage.</p>
+        <ul>
+          <li>You can correct your details at any time on <a href="/profile">your profile page</a>.</li>
+          <li>From the same page you can download a copy of all your data or delete your account permanently.</li>
+          <li>For anything else, use the contact above; requests are answered within 30 days at the latest.</li>
+        </ul>
+      </article>
+    </div>
+  </main>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      fetch(API_BASE + '/api/privacy')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!d) return;
+          if (d.controller) document.querySelectorAll('[data-controller]').forEach((el) => { el.textContent = d.controller; });
+          if (d.contactEmail) {
+            document.querySelectorAll('[data-contact]').forEach((el) => {
+              const a = document.createElement('a');
+              a.href = 'mailto:' + d.contactEmail;
+              a.textContent = d.contactEmail;
+              el.replaceChildren(a);
+            });
+          }
+        })
+        .catch(() => {});
+    })();
+  </script>
+</body>
+</html>

@@ -345,6 +345,8 @@ body.auth-page footer.footer { background: transparent; border-top-color: transp
   color: var(--muted);
 }
 .auth-footnote a { color: var(--ink); font-weight: 500; }
+.auth-legal { margin: 12px 0 0; font-size: 13px; color: var(--muted); text-align: center; }
+.auth-legal a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 
 .social-auth[hidden],
 .auth-divider[hidden] { display: none !important; }

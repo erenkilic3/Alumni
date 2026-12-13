@@ -950,10 +950,46 @@ scenario('two-step sign-in: a member turns it on with the QR key, signs in with 
   assert.equal((await api('GET', '/api/me', { token: m.token })).status, 401, 'the other device lost access');
 });
 
+scenario('privacy notice: an admin names the data controller, visitors read it in either language, sign-up links to it', async (page) => {
+  await page.signIn(admin);
+  await page.goto('/admin?tab=system');
+  await page.waitFor(`document.getElementById('privacyForm') && document.getElementById('privacyForm').offsetParent && document.getElementById('privacyForm').dataset.loaded`, { message: 'privacy form loaded' });
+  await page.fill('#privacyController', 'Example University, Alumni Office');
+  await page.fill('#privacyContact', 'kvkk@example.edu.tr');
+  await page.eval(`document.getElementById('privacyForm').requestSubmit(), true`);
+  await page.waitFor(`/Set the privacy notice contact: Example University/.test(document.getElementById('adminAuditLog').textContent)`, { message: 'saved and audited' });
+
+  // A visitor, in English, then in Turkish.
+  await page.goto('/404-blank');
+  await page.eval(`localStorage.clear(), true`);
+  await page.goto('/privacy');
+  await page.waitFor(`document.querySelector('[data-lang-block="en"] [data-contact] a[href="mailto:kvkk@example.edu.tr"]')`, { message: 'contact link' });
+  assert.match(await page.text('[data-lang-block="en"] [data-controller]'), /Example University, Alumni Office/);
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector('[data-lang-block="tr"]')).display`), 'none');
+  assert.ok(await page.eval(`!!document.querySelector('footer a[href="/privacy"]')`), 'footer links to it');
+  await page.screenshot('privacy');
+  await page.eval(`localStorage.setItem('alumni_lang', 'tr'), true`);
+  await page.goto('/privacy');
+  await page.waitFor(`document.querySelector('[data-lang-block="tr"] [data-contact] a')`, { message: 'Turkish contact' });
+  assert.match(await page.text('[data-lang-block="tr"] h1'), /KVKK Aydınlatma Metni/);
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector('[data-lang-block="en"]')).display`), 'none');
+  assert.match(await page.eval(`document.title`), /Aydınlatma Metni/);
+
+  // Sign-up points to it; the old developer links are gone from the auth pages.
+  await page.goto('/register');
+  await page.waitFor(`document.querySelector('.auth-legal a[href="/privacy"]')`, { message: 'link on sign-up' });
+  assert.match(await page.text('.auth-legal'), /Verilerinin nasıl kullanıldığı/);
+  for (const p of ['/register', '/login', '/reset-password']) {
+    await page.goto(p);
+    assert.equal(await page.eval(`document.querySelectorAll('a[href="/users"], a[href="/api/swagger"], a[href="/admin/mail"], a[href="/homepage"]').length`), 0, p);
+  }
+  await page.eval(`localStorage.removeItem('alumni_lang'), true`);
+});
+
 scenario('accessibility: pages have names for every control, alt text, a language and enough contrast, in both themes', async (page) => {
   const student = verified(await member('STUDENT', { name: 'Ada Erişim' }));
   const runs = [
-    [null, ['/', '/news', '/events', '/groups', '/integrations', '/login', '/register', '/reset-password', '/nope']],
+    [null, ['/', '/news', '/events', '/groups', '/integrations', '/login', '/register', '/reset-password', '/privacy', '/nope']],
     [student, ['/student', '/profile', '/messages', '/mentorship', '/referrals', '/groups']],
     [admin, ['/admin', '/admin/mail', '/alumni-portal']]
   ];

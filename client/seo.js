@@ -201,6 +201,7 @@ async function sitemap(req, res) {
     { loc: '/events', freq: 'daily', priority: '0.8' },
     { loc: '/integrations', freq: 'weekly', priority: '0.5' },
     { loc: '/groups', freq: 'daily', priority: '0.6' },
+    { loc: '/privacy', freq: 'yearly', priority: '0.2' },
     ...((groups && groups.groups) || []).map((g) => ({ loc: `/groups/${encodeURIComponent(g.id)}`, lastmod: day(g.lastActivityAt || g.updatedAt || g.createdAt), freq: 'weekly', priority: '0.5' })),
     ...((jobs && jobs.jobs) || []).filter((j) => String(j.status || 'ACTIVE').toUpperCase() === 'ACTIVE')
       .map((j) => ({ loc: `/jobs/${encodeURIComponent(j.id)}`, lastmod: day(j.updatedAt || j.createdAt), freq: 'weekly', priority: '0.7' })),

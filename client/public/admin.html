@@ -523,6 +523,11 @@
     .reports-empty { padding: 36px 20px; text-align: center; border: 1px dashed var(--line-strong); border-radius: 12px; color: var(--muted); }
     .verif-help { margin: -6px 0 12px; font-size: 13px; color: var(--muted); }
     .verif-domains { display: flex; gap: 8px; flex-wrap: wrap; }
+    .privacy-form { display: grid; grid-template-columns: minmax(120px, max-content) minmax(0, 420px); gap: 10px 12px; align-items: center; }
+    .privacy-form label { font-size: 14px; font-weight: 500; }
+    .privacy-form input { padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; min-width: 0; }
+    .privacy-form > div { grid-column: 2; }
+    @media (max-width: 560px) { .privacy-form { grid-template-columns: 1fr; } .privacy-form > div { grid-column: 1; } }
     .verif-domains input { flex: 1 1 280px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; }
     .verif-facts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0 0; font-size: 13px; color: var(--ink-soft); }
     .verif-facts b { font-weight: 600; color: var(--ink); }
@@ -1104,6 +1109,17 @@
             </div>
           </div>
           <div class="create-box">
+            <h3>Privacy notice</h3>
+            <p class="verif-help">The data controller and the address for data requests (KVKK), shown on the public privacy notice. Until they are filled in, the notice tells readers to contact the site's admins. <a href="/privacy" target="_blank" rel="noopener">View the notice</a></p>
+            <form id="privacyForm" class="privacy-form">
+              <label for="privacyController">Data controller</label>
+              <input id="privacyController" maxlength="200" autocomplete="organization" placeholder="e.g. Example University, Alumni Office">
+              <label for="privacyContact">Contact email</label>
+              <input id="privacyContact" type="email" maxlength="200" autocomplete="email" placeholder="e.g. kvkk@university.edu.tr">
+              <div><button type="submit" class="btn btn-primary btn-sm">Save</button></div>
+            </form>
+          </div>
+          <div class="create-box">
             <h3>Admin sign-in</h3>
             <p class="verif-help">Admins with two-step sign-in. If an admin loses their phone and recovery codes, another admin can turn it off for them; they are signed out everywhere and set it up again.</p>
             <div id="adminSecurity" class="report-list"></div>
@@ -1167,7 +1183,10 @@
         const sameDay = d.toDateString() === new Date().toDateString();
         return d.toLocaleString(document.documentElement.lang || 'en', sameDay ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
       }
+      let auditSeq = 0;
       async function loadAudit(more) {
+        // Only the latest request may draw the list: a slow earlier answer must not replace a newer one.
+        const seq = ++auditSeq;
         if (!more) auditBefore = null;
         const qs = new URLSearchParams({ limit: '30' });
         if (auditBefore) qs.set('before', auditBefore);
@@ -1175,6 +1194,7 @@
         try {
           const res = await fetch(API_BASE + '/api/admin/audit?' + qs, { headers: getAuthHeaders() });
           const data = await res.json();
+          if (seq !== auditSeq) return;
           if (!res.ok || !data.success) throw new Error(data.error || 'Could not load the audit log.');
           const html = data.entries.map((e) => '<div class="audit-item"><div class="audit-time"><time datetime="' + escapeHtml(e.createdAt) + '">' + escapeHtml(auditTime(e.createdAt)) + '</time></div>'
             + '<div class="audit-msg"><span class="user-content">' + escapeHtml(e.summary) + '</span></div>'
@@ -1184,7 +1204,7 @@
           auditBefore = data.nextBefore;
           document.getElementById('auditMore').hidden = !data.nextBefore;
         } catch (err) {
-          if (!more) auditEl.innerHTML = '<div class="audit-item audit-empty"><div class="audit-msg">' + escapeHtml(err.message) + '</div></div>';
+          if (seq === auditSeq && !more) auditEl.innerHTML = '<div class="audit-item audit-empty"><div class="audit-msg">' + escapeHtml(err.message) + '</div></div>';
         }
       }
       // Kept for existing callers: the server records the change; just refresh the list.
@@ -1416,8 +1436,34 @@
         } catch (err) { showBanner(err.message, true); b.disabled = false; }
       });
 
+      // Fields the admin has typed in are not overwritten when the saved values arrive.
+      ['privacyController', 'privacyContact'].forEach((id) => document.getElementById(id).addEventListener('input', (e) => { e.target.dataset.edited = '1'; }));
+      async function loadPrivacy() {
+        const form = document.getElementById('privacyForm');
+        try {
+          const d = await invCall('GET', '/api/admin/settings/privacy');
+          const put = (id, v) => { const el = document.getElementById(id); if (!el.dataset.edited) el.value = v || ''; };
+          put('privacyController', d.controller);
+          put('privacyContact', d.contactEmail);
+        } catch (err) { /* the form stays as it is */ }
+        form.dataset.loaded = '1';
+      }
+      document.getElementById('privacyForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await invCall('PUT', '/api/admin/settings/privacy', {
+            controller: document.getElementById('privacyController').value,
+            contactEmail: document.getElementById('privacyContact').value
+          });
+          document.querySelectorAll('#privacyForm input').forEach((el) => { delete el.dataset.edited; });
+          showBanner('Saved. The privacy notice now shows these details.');
+          loadAudit(false);
+        } catch (err) { showBanner(err.message, true); }
+      });
+
       async function loadSystem() {
         loadDigest();
+        loadPrivacy();
         loadAdminSecurity();
         const tiles = document.getElementById('sysTiles');
         const list = document.getElementById('errorList');

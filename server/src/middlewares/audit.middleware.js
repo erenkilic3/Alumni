@@ -7,7 +7,7 @@ const Audit = require('../models/audit.model');
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 // Request fields worth keeping; never passwords, tokens or free text bodies.
-const KEEP = ['name', 'email', 'role', 'department', 'status', 'title', 'company', 'category', 'priority', 'isPinned', 'isMentor', 'graduationYear', 'action', 'reason', 'note', 'startsAt', 'capacity', 'decision'];
+const KEEP = ['name', 'email', 'role', 'department', 'status', 'title', 'company', 'category', 'priority', 'isPinned', 'isMentor', 'graduationYear', 'action', 'reason', 'note', 'startsAt', 'capacity', 'decision', 'schoolDomains', 'controller', 'contactEmail'];
 const PERSONAL = [
   /^\/api\/me(\/|$)/, /^\/api\/(login|logout|register|forgot-password|reset-password|auth\/)/,
   /^\/api\/alumni\/[^/]+\/(contact|mentorship|referral)$/, /^\/api\/(mentorships|referrals)\//, /^\/api\/events\/[^/]+\/rsvp$/,
@@ -61,6 +61,11 @@ function describe(method, path, body, before) {
   if (path === '/api/admin/settings/verification') {
     const list = body && Array.isArray(body.schoolDomains) ? body.schoolDomains.join(', ') : '';
     return { action: 'settings.verification', summary: `Set school email domains: ${list || '(none)'}`.slice(0, 300) };
+  }
+  if (path === '/api/admin/settings/privacy') {
+    const who = (body && String(body.controller || '').replace(/\s+/g, ' ').trim()) || '(none)';
+    const mail = (body && String(body.contactEmail || '').trim().toLowerCase()) || '(none)';
+    return { action: 'settings.privacy', summary: `Set the privacy notice contact: ${who}, ${mail}`.slice(0, 300) };
   }
   if (path === '/api/admin/invitations') return { action: 'invitation.send', targetType: 'invitation', summary: 'Sent invitations' };
   if ((m = path.match(/^\/api\/admin\/invitations\/([^/]+)\/resend$/))) {
@@ -120,14 +125,21 @@ async function auditMiddleware(req, res, next) {
     const actor = { id: req.user.id, name: req.user.name };
     const body = pick(req.body);
     const before = await lookup(path);
-    res.on('finish', () => {
-      if (res.statusCode >= 400) return;
+    // Written before the response ends, so an admin page that reloads the log right after a
+    // change already sees it (waits at most 2 s for the database, then answers anyway).
+    const end = res.end;
+    let written = false;
+    res.end = function auditedEnd(...args) {
+      if (written || res.statusCode >= 400) return end.apply(this, args);
+      written = true;
       const d = describe(req.method, path, body, before);
-      Audit.add({
+      const write = Audit.add({
         actorUserId: actor.id, actorName: actor.name, action: d.action, targetType: d.targetType, targetId: d.targetId,
         summary: d.summary, details: body, ip: req.ip
       }).catch((err) => console.error('⚠️ Audit log write failed:', err.message));
-    });
+      Promise.race([write, new Promise((r) => setTimeout(r, 2000).unref())]).finally(() => end.apply(this, args));
+      return this;
+    };
   } catch (err) {
     console.error('⚠️ Audit middleware:', err.message);
   }

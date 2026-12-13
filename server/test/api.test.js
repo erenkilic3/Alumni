@@ -1291,6 +1291,8 @@ test('graduate verification: members ask, admins approve or reject, badges show,
   assert.equal((await api('PUT', '/api/admin/settings/verification', { token: grad.token, body: { schoolDomains: ['x.edu'] } })).status, 403);
   const set = await api('PUT', '/api/admin/settings/verification', { token: adminTok, body: { schoolDomains: ['@School.Test', 'not a domain', 'school.test'] } });
   assert.deepEqual(set.json.schoolDomains, ['school.test']);
+  const domainLog = await api('GET', '/api/admin/audit?limit=5', { token: adminTok });
+  assert.ok(domainLog.json.entries.some((e) => e.action === 'settings.verification' && /school\.test/i.test(e.summary)), 'the audit log names the domains');
   const email = `auto.${uid}@mail.school.test`;
   const reg = await api('POST', '/api/register', { headers: { 'X-Forwarded-For': '10.78.0.1' }, body: { name: 'Auto Tester', email, password: 'password123', role: 'ALUMNI', graduationYear: 2020 } });
   assert.equal(reg.status, 201, reg.text);
@@ -1850,4 +1852,38 @@ test('responses are compressed for browsers that accept it, and plain for those 
   const plain = await api('GET', '/api/health', { headers: { 'Accept-Encoding': 'identity' } });
   assert.equal(plain.status, 200);
   assert.equal(plain.headers.get('content-encoding'), null);
+});
+
+test('privacy notice details: public to read, only admins change them, and changes are audited', async () => {
+  const empty = await api('GET', '/api/privacy');
+  assert.equal(empty.status, 200);
+  assert.equal(typeof empty.json.controller, 'string');
+
+  const member = await register('privacy-member');
+  assert.equal((await api('PUT', '/api/admin/settings/privacy', { token: member.token, body: { controller: 'X' } })).status, 403);
+  assert.equal((await api('PUT', '/api/admin/settings/privacy', { body: { controller: 'X' } })).status, 401);
+
+  const admin = await adminToken();
+  const bad = await api('PUT', '/api/admin/settings/privacy', { token: admin, body: { controller: 'Example University', contactEmail: 'not-an-email' } });
+  assert.equal(bad.status, 400);
+  assert.equal((await api('PUT', '/api/admin/settings/privacy', { token: admin, body: { controller: 'x'.repeat(201) } })).status, 400);
+
+  const ok = await api('PUT', '/api/admin/settings/privacy', { token: admin, body: { controller: '  Example   University, Alumni Office ', contactEmail: 'KVKK@Example.edu.tr' } });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.json.controller, 'Example University, Alumni Office');
+  assert.equal(ok.json.contactEmail, 'kvkk@example.edu.tr');
+
+  const pub = await api('GET', '/api/privacy');
+  assert.equal(pub.json.controller, 'Example University, Alumni Office');
+  assert.equal(pub.json.contactEmail, 'kvkk@example.edu.tr');
+  assert.ok(pub.json.updatedAt);
+
+  let entry;
+  for (let i = 0; i < 20 && !entry; i++) {
+    const log = await api('GET', '/api/admin/audit?limit=20', { token: admin });
+    entry = (log.json.entries || log.json.items || []).find((e) => e.action === 'settings.privacy');
+    if (!entry) await new Promise((r) => setTimeout(r, 50));
+  }
+  assert.ok(entry, 'the change is in the audit log');
+  assert.match(entry.summary, /Example University, Alumni Office, kvkk@example\.edu\.tr/i);
 });
