@@ -55,7 +55,7 @@ async function register(key, role, extra = {}) {
     body: { name: `${key[0].toUpperCase()}${key.slice(1)} Tester`, email, password: 'password123', role, department: 'Computer Engineering', ...extra }
   });
   assert.equal(res.status, 201, `register ${key}: ${res.text}`);
-  users[key] = { email, token: res.json.token, user: res.json.user, alumni: res.json.alumniProfile };
+  users[key] = { email, token: res.json.token, user: res.json.user, alumni: res.json.alumniProfile, devVerifyToken: res.json.devVerifyToken };
   return users[key];
 }
 
@@ -1642,4 +1642,52 @@ test('invitations: admins import a CSV, invitees accept with a password, links a
   assert.match(tpl.text, /name,email,role,department,graduationYear,company,jobTitle/);
   const audit = await api('GET', '/api/admin/audit', { token: adminTok });
   assert.ok(audit.json.entries.some((e) => e.action === 'invitation.revoke'), audit.text.slice(0, 300));
+});
+
+test('weekly summary: members with a confirmed email get one a week in their language, with a working unsubscribe link', async () => {
+  const adminTok = await adminToken();
+  const poster = await register('digposter', 'ALUMNI', { graduationYear: 2012, company: 'Initech' });
+  const fan = await register('digfan', 'STUDENT');
+  const quiet = await register('digquiet', 'STUDENT');
+  const confirm = (m) => api('POST', '/api/verify-email', { body: { token: m.devVerifyToken } });
+  assert.ok(fan.devVerifyToken, 'dev verify token returned without a mail service');
+  assert.equal((await confirm(fan)).status, 200);
+  assert.equal((await confirm(quiet)).status, 200);
+
+  // The page tells the server its language; the summary follows it.
+  await api('GET', '/api/me/live?lang=tr', { token: fan.token });
+  const job = await api('POST', '/api/jobs', { token: poster.token, body: { title: `Digest Backend Intern ${uid}`, company: 'Initech', type: 'Internship', description: 'Build APIs with our software team.' } });
+  assert.ok(job.status === 201 || job.status === 200, job.text);
+
+  assert.equal((await api('GET', '/api/me/digest/preview')).status, 401);
+  const preview = await api('GET', '/api/me/digest/preview', { token: fan.token });
+  assert.equal(preview.status, 200, preview.text);
+  assert.equal(preview.json.lang, 'tr');
+  assert.match(preview.json.subject, /AlumniSphere'de bu hafta/);
+  assert.ok(preview.json.html.includes(`Digest Backend Intern ${uid}`), 'new job that fits');
+  const unsub = /\/unsubscribe\?token=([^"&]+)/.exec(preview.json.html);
+  assert.ok(unsub, 'unsubscribe link in the email');
+
+  // Turning it off from the profile, and back on.
+  const off = await api('PUT', '/api/me/notification-prefs', { token: quiet.token, body: { weeklyDigest: false } });
+  assert.equal(off.json.prefs.weeklyDigest, false);
+
+  // Sending: the admin runs it now; the fan gets one, the quiet member none, and nobody twice.
+  assert.equal((await api('POST', '/api/admin/digest/run', { token: fan.token })).status, 403);
+  const run = await api('POST', '/api/admin/digest/run', { token: adminTok, body: {} });
+  assert.equal(run.status, 200, run.text);
+  const history = async () => (await api('GET', '/api/admin/mail/history', { token: adminTok })).json.history.filter((h) => h.category === 'Weekly Digest');
+  const sentTo = async (m) => (await history()).filter((h) => h.to === m.email).length;
+  assert.equal(await sentTo(fan), 1);
+  assert.equal(await sentTo(quiet), 0, 'turned off');
+  assert.equal(await sentTo(poster), 0, 'email not confirmed');
+  await api('POST', '/api/admin/digest/run', { token: adminTok, body: {} });
+  assert.equal(await sentTo(fan), 1, 'at most one a week');
+  const status = await api('GET', '/api/admin/digest', { token: adminTok });
+  assert.ok(status.json.lastRun.at);
+
+  // One-click unsubscribe from the email, no sign-in.
+  assert.equal((await api('POST', '/api/digest/unsubscribe', { body: { token: 'forged.token' } })).status, 404);
+  assert.equal((await api('POST', '/api/digest/unsubscribe', { body: { token: decodeURIComponent(unsub[1]) } })).status, 200);
+  assert.equal((await api('GET', '/api/me/notification-prefs', { token: fan.token })).json.prefs.weeklyDigest, false);
 });

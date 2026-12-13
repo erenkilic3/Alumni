@@ -13,7 +13,7 @@ const PERSONAL = [
   /^\/api\/alumni\/[^/]+\/(contact|mentorship|referral)$/, /^\/api\/(mentorships|referrals)\//, /^\/api\/events\/[^/]+\/rsvp$/,
   /^\/api\/jobs\/[^/]+\/save$/, /^\/api\/reports$/, /^\/api\/users\/[^/]+\/block$/, /^\/api\/notifications/,
   /^\/api\/verify/, /^\/api\/me$/, /^\/api\/groups\/[^/]+\/join$/, /^\/api\/groups\/[^/]+\/posts$/,
-  /^\/api\/admin\/invitations\/check$/, /^\/api\/invitations\//
+  /^\/api\/admin\/invitations\/check$/, /^\/api\/invitations\//, /^\/api\/digest\//
 ];
 
 const SINGULAR = { user: 'users', job: 'jobs', announcement: 'announcements', application: 'applications' };
@@ -69,6 +69,7 @@ function describe(method, path, body, before) {
   if ((m = path.match(/^\/api\/admin\/invitations\/([^/]+)$/)) && method === 'DELETE') {
     return { action: 'invitation.revoke', targetType: 'invitation', targetId: m[1], summary: `Withdrew invitation #${m[1]}` };
   }
+  if (path === '/api/admin/digest/run') return { action: 'digest.run', summary: 'Sent the weekly summary' };
   if (path === '/api/admin/mail/test') return { action: 'mail.test', summary: 'Sent a test email' };
   if (path === '/api/admin/job-reminders') return { action: 'jobs.reminders', summary: 'Ran job deadline reminders' };
   if ((m = path.match(/^\/api\/alumni\/([^/]+)\/(avatar|extras)$/))) {

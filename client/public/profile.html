@@ -117,6 +117,10 @@
     .prefs-table td small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
     .prefs-table input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--ink); cursor: pointer; }
     .prefs-table input[disabled] { cursor: not-allowed; opacity: .6; }
+    .digest-row { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+    .digest-toggle { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; cursor: pointer; }
+    .digest-toggle input { width: 18px; height: 18px; accent-color: var(--ink); }
+    .digest-row .sub { margin: 6px 0 12px; }
     .cv-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
     .cv-actions label.btn { cursor: pointer; }
     .data-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 0; border-top: 1px solid var(--line); }
@@ -540,18 +544,38 @@
               </tr>`;
             }).join('')}</tbody>
           </table>
-          ${prefs.mutedGroups.length ? `<p class="sub" style="margin:12px 0 0"><span>Muted groups:</span> ${prefs.mutedGroups.length}</p>` : ''}`;
+          ${prefs.mutedGroups.length ? `<p class="sub" style="margin:12px 0 0"><span>Muted groups:</span> ${prefs.mutedGroups.length}</p>` : ''}
+          <div class="digest-row">
+            <label class="digest-toggle"><input type="checkbox" id="digestToggle"${prefs.weeklyDigest ? ' checked' : ''}> <span>Weekly summary by email</span></label>
+            <p class="sub">Every Monday: jobs that fit you, upcoming events, your groups and anything waiting for you. Sent only when there is something new.</p>
+            <button type="button" class="btn btn-outline" id="digestPreview">Preview this week's summary</button>
+          </div>`;
       }
       document.getElementById('prefsPanel').style.display = 'block';
       fetch(API_BASE + '/api/me/notification-prefs', { headers: authHeadersCv() })
         .then((r) => (r.ok ? r.json() : Promise.reject()))
         .then((d) => drawPrefs(d.prefs))
         .catch(() => { prefsBody.innerHTML = '<p class="sub" style="margin:0">Could not load your preferences.</p>'; });
+      prefsBody.addEventListener('click', async (e) => {
+        if (!e.target.closest('#digestPreview')) return;
+        const btn = e.target.closest('#digestPreview');
+        btn.disabled = true;
+        const r = await fetch(API_BASE + '/api/me/digest/preview', { headers: authHeadersCv() }).catch(() => null);
+        btn.disabled = false;
+        const d = r && r.ok ? await r.json() : null;
+        if (!d) { prefsMsg.className = 'alert visible error'; prefsMsg.textContent = 'Could not load the preview.'; return; }
+        const doc = '<!DOCTYPE html><meta charset="utf-8"><title>' + d.subject.replace(/</g, '&lt;') + '</title><body style="margin:0;padding:24px;background:#f3f4f6">'
+          + (d.empty ? '<p style="font-family:sans-serif;text-align:center;color:#6b7280">' + (document.documentElement.lang === 'tr' ? 'Bu hafta yeni bir şey yok, bu yüzden e-posta gönderilmezdi.' : 'Nothing new this week, so no email would be sent.') + '</p>' : '')
+          + d.html + '</body>';
+        const url = URL.createObjectURL(new Blob([doc], { type: 'text/html' }));
+        window.open(url, '_blank', 'noopener');
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      });
       prefsBody.addEventListener('change', async (e) => {
-        const box = e.target.closest('input[data-cat]');
+        const box = e.target.closest('input[data-cat], #digestToggle');
         if (!box) return;
         box.disabled = true;
-        const body = { categories: { [box.dataset.cat]: { [box.dataset.ch]: box.checked } } };
+        const body = box.id === 'digestToggle' ? { weeklyDigest: box.checked } : { categories: { [box.dataset.cat]: { [box.dataset.ch]: box.checked } } };
         const r = await fetch(API_BASE + '/api/me/notification-prefs', { method: 'PUT', headers: authHeadersCv({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) }).catch(() => null);
         box.disabled = false;
         if (!r || !r.ok) { box.checked = !box.checked; prefsMsg.className = 'alert visible error'; prefsMsg.textContent = 'Could not save. Please try again.'; return; }

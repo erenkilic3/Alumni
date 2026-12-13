@@ -213,7 +213,8 @@
     if (live.running || live.role === 'GUEST' || !live.role || document.hidden) return;
     live.running = true;
     live.ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const url = BACKEND_ORIGIN + '/api/me/live' + (live.cursor ? '?cursor=' + encodeURIComponent(live.cursor) : '');
+    const lang = (document.documentElement.lang || 'en').slice(0, 2);
+    const url = BACKEND_ORIGIN + '/api/me/live?lang=' + encodeURIComponent(lang) + (live.cursor ? '&cursor=' + encodeURIComponent(live.cursor) : '');
     fetch(url, { cache: 'no-store', signal: live.ctrl ? live.ctrl.signal : undefined })
       .then(function (r) {
         if (r.status === 401) { live.role = 'GUEST'; return null; }

@@ -506,6 +506,7 @@ app.use(require('./routes/api-verification.routes'));
 app.use(require('./routes/api-group.routes'));
 app.use(require('./routes/api-referral.routes'));
 app.use(require('./routes/api-invitation.routes'));
+app.use(require('./routes/api-digest.routes'));
 app.use(require('./routes/api-account.routes'));
 app.use(require('./routes/api-event.routes'));
 app.use(require('./routes/api-mentorship.routes'));
@@ -2305,6 +2306,7 @@ if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`🚀 Alumni API server listening on http://localhost:${PORT}`);
     require('./services/job-match.service').startReminderSchedule();
+    require('./services/digest.service').startDigestSchedule();
   });
 }
 

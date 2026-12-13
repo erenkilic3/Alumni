@@ -472,6 +472,8 @@
     .sys-ok { color: var(--success, #0b7a5f); }
     .sys-bad { color: var(--danger, #b42318); }
     .sys-head h3 { margin: 0 0 4px; font-size: 16px; }
+    .digest-stats { margin: 0; font-size: 13px; color: var(--ink-soft); display: flex; flex-wrap: wrap; gap: 4px 16px; }
+    .digest-stats b { color: var(--ink); }
     .sys-head p { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
     .err-msg { margin: 0 0 4px; font: 500 13px/1.45 var(--font-mono); overflow-wrap: anywhere; }
     .err-stack { margin: 8px 0 0; }
@@ -1045,6 +1047,14 @@
         <!-- System Pane -->
         <section id="pane-system" class="tab-pane">
           <div class="sys-tiles" id="sysTiles"></div>
+          <div class="create-box digest-box">
+            <h3>Weekly summary email</h3>
+            <p class="verif-help">Sent automatically on Monday mornings to members with a confirmed email who haven't turned it off, only when there is something new for them. Each member gets at most one a week.</p>
+            <p class="digest-stats" id="digestStats">Loading…</p>
+            <div class="inv-actions">
+              <button type="button" class="btn btn-outline btn-sm" id="digestRun">Send to everyone due now</button>
+            </div>
+          </div>
           <div class="sys-head">
             <h3>Errors</h3>
             <p>Server errors and errors in visitors' browsers, grouped. Admins get a notification when a new one appears.</p>
@@ -1265,7 +1275,29 @@
         return d ? d + 'd ' + h + 'h' : h ? h + 'h ' + m + 'm' : m + 'm';
       }
 
+      async function loadDigest() {
+        const el = document.getElementById('digestStats');
+        try {
+          const d = await invCall('GET', '/api/admin/digest');
+          const r = d.lastRun;
+          el.innerHTML = `<span><span>Due now</span> <b>${d.due}</b></span>`
+            + (r.at ? `<span><span>Last run</span> <b>${escapeHtml(when(r.at))}</b></span><span><span>Sent</span> <b>${r.sent}</b></span><span><span>Not delivered (no mail service)</span> <b>${r.simulated}</b></span><span><span>Nothing new</span> <b>${r.skipped}</b></span>${r.failed ? `<span><span>Failed</span> <b>${r.failed}</b></span>` : ''}` : '<span>Not sent since the server started.</span>');
+        } catch (err) { el.textContent = err.message; }
+      }
+      document.getElementById('digestRun').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        if (!window.confirm('Send the weekly summary now to everyone who is due? Members who got one in the last six days are skipped.')) return;
+        btn.disabled = true;
+        try {
+          const out = await invCall('POST', '/api/admin/digest/run', {});
+          showBanner('Weekly summary: ' + out.stats.sent + ' sent');
+          loadDigest();
+        } catch (err) { showBanner(err.message, true); }
+        finally { btn.disabled = false; }
+      });
+
       async function loadSystem() {
+        loadDigest();
         const tiles = document.getElementById('sysTiles');
         const list = document.getElementById('errorList');
         try {

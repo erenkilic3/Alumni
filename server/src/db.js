@@ -149,6 +149,7 @@ async function initDb() {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
     `);
+    await pool.query('ALTER TABLE notification_prefs ADD COLUMN IF NOT EXISTS digest_sent_at TIMESTAMPTZ');
 
     // 2. Announcements Table
     await pool.query(`

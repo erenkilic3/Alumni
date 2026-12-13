@@ -16,7 +16,11 @@ const Subscriptions = require('../models/push-subscription.model');
  *   DELETE /api/me/push             { endpoint }   stop pushes to that browser
  *   POST   /api/me/push/test        sends a test notification to each subscribed browser
  */
-router.get('/api/me/live', signedIn, realtime.handle);
+router.get('/api/me/live', signedIn, (req, res, next) => {
+  // The page says which language it shows; emails (weekly summary) follow it.
+  if (req.query.lang) require('../models/notification-prefs.model').setLang(req.user.id, String(req.query.lang)).catch(() => null);
+  return realtime.handle(req, res, next);
+});
 
 router.get('/api/push/key', async (req, res, next) => {
   try {

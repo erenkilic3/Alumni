@@ -309,6 +309,29 @@ class GroupModel {
     return this.posts.filter((p) => p.userId === String(userId) && new Date(p.createdAt) > since).length;
   }
 
+  /** New posts by others in a member's groups since a date: [{ groupId, name, count }], busiest first. */
+  async newPostsFor(userId, since) {
+    const uid = String(userId);
+    if (db.isDbConnected) {
+      const res = await db.query(
+        `SELECT g.id, g.name, COUNT(p.id)::int AS n
+           FROM group_members m JOIN member_groups g ON g.id = m.group_id
+           JOIN group_posts p ON p.group_id = g.id AND p.created_at > $2 AND p.user_id <> $1
+          WHERE m.user_id = $1 GROUP BY g.id, g.name ORDER BY n DESC, g.name LIMIT 10`,
+        [uid, since]
+      );
+      return res.rows.map((r) => ({ groupId: String(r.id), name: r.name, count: r.n }));
+    }
+    const out = [];
+    for (const gid of await this.myGroupIds(uid)) {
+      const count = this.posts.filter((p) => p.groupId === String(gid) && p.userId !== uid && new Date(p.createdAt) > new Date(since)).length;
+      if (!count) continue;
+      const g = await this.findById(gid);
+      if (g) out.push({ groupId: String(gid), name: g.name, count });
+    }
+    return out.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 10);
+  }
+
   /* ---------------------------------------------------------------- account data */
 
   async exportFor(userId) {

@@ -866,6 +866,25 @@ scenario('invitations: an admin checks and sends a CSV, the invitee sets a passw
   await page.waitFor(`location.pathname === '/alumni-portal' && localStorage.getItem('alumni_auth_token')`, { message: 'signed in on the dashboard' });
 });
 
+scenario('weekly summary: a member turns it off in the profile, and the email link unsubscribes without signing in', async (page) => {
+  const fan = verified(await member('STUDENT', { name: 'Ozan Okur' }));
+  await page.signIn(fan);
+  await page.goto('/profile');
+  await page.waitFor(`document.getElementById('digestToggle')?.checked === true`, { message: 'on by default' });
+  await page.click('#digestToggle');
+  await page.waitFor(`document.getElementById('prefsMsg').textContent === 'Saved.'`, { message: 'saved' });
+  assert.equal((await api('GET', '/api/me/notification-prefs', { token: fan.token })).json.prefs.weeklyDigest, false);
+  await page.click('#digestToggle');
+  await page.waitFor(`document.getElementById('digestToggle').checked && !document.getElementById('digestToggle').disabled`, { message: 'back on' });
+
+  const preview = await api('GET', '/api/me/digest/preview', { token: fan.token });
+  const link = /\/unsubscribe\?token=[^"&]+/.exec(preview.json.html)[0];
+  await page.eval(`localStorage.removeItem('alumni_auth_token'), localStorage.removeItem('alumni_auth_user'), true`);
+  await page.goto(link);
+  await page.waitFor(`document.querySelector('#verifyCard h1')?.textContent === "You won't get the weekly summary" && location.search === ''`, { message: 'unsubscribed' });
+  assert.equal((await api('GET', '/api/me/notification-prefs', { token: fan.token })).json.prefs.weeklyDigest, false);
+});
+
 scenario('mobile: navigation and pages fit a phone screen', async (page) => {
   const student = verified(await member('STUDENT', { name: 'Ece Mobil' }));
   await page.signIn(student);

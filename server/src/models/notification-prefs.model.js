@@ -4,7 +4,8 @@
  * groups they muted. Anything not stored means "on".
  *
  * Stored as one JSON object per member:
- *   { categories: { events: { inApp: true, push: false }, ... }, mutedGroups: ['12'] }
+ *   { categories: { events: { inApp: true, push: false }, ... }, mutedGroups: ['12'],
+ *     weeklyDigest: true, lang: 'tr' }
  * PostgreSQL when connected, in-memory otherwise; reads are cached briefly because
  * every notification checks them.
  */
@@ -43,13 +44,19 @@ function normalise(raw) {
   const mutedGroups = Array.isArray(src.mutedGroups)
     ? [...new Set(src.mutedGroups.map(String).filter((g) => /^\d+$/.test(g)))].slice(0, MAX_MUTED_GROUPS)
     : [];
-  return { categories, mutedGroups };
+  return {
+    categories,
+    mutedGroups,
+    weeklyDigest: src.weeklyDigest !== false,
+    lang: src.lang === 'tr' || src.lang === 'en' ? src.lang : null
+  };
 }
 
 class NotificationPrefsModel {
   constructor() {
     this.store = new Map(); // memory mode
     this.cache = new Map(); // userId → { at, prefs }
+    this.digestSent = new Map(); // memory mode: userId → ms
   }
 
   async get(userId) {
@@ -79,7 +86,9 @@ class NotificationPrefsModel {
    */
   async update(userId, change = {}) {
     const current = await this.get(userId);
-    const next = { categories: JSON.parse(JSON.stringify(current.categories)), mutedGroups: current.mutedGroups.slice() };
+    const next = { ...current, categories: JSON.parse(JSON.stringify(current.categories)), mutedGroups: current.mutedGroups.slice() };
+    if (typeof change.weeklyDigest === 'boolean') next.weeklyDigest = change.weeklyDigest;
+    if (change.lang === 'tr' || change.lang === 'en') next.lang = change.lang;
     const cats = change && typeof change.categories === 'object' ? change.categories : {};
     for (const [key, c] of Object.entries(cats)) {
       if (!CATEGORIES[key] || !c || typeof c !== 'object') continue;
@@ -96,6 +105,56 @@ class NotificationPrefsModel {
     const set = new Set(current.mutedGroups);
     if (muted) set.add(String(groupId)); else set.delete(String(groupId));
     return this.update(userId, { mutedGroups: [...set] });
+  }
+
+  /** Remember the language the member uses the site in (for emails). Cheap when unchanged. */
+  async setLang(userId, lang) {
+    if (lang !== 'tr' && lang !== 'en') return;
+    const current = await this.get(userId);
+    if (current.lang === lang) return;
+    await this.update(userId, { lang }).catch(() => null);
+  }
+
+  /**
+   * Members due a weekly summary: confirmed email, summary not turned off, none sent
+   * in the last six days. @returns {Promise<string[]>}
+   */
+  async digestDue({ limit = 2000 } = {}) {
+    const UserModel = require('./user.model');
+    if (db.isDbConnected) {
+      const res = await db.query(
+        `SELECT u.id FROM users u LEFT JOIN notification_prefs p ON p.user_id = u.id
+          WHERE u.email_verified = TRUE
+            AND COALESCE(p.prefs->>'weeklyDigest', 'true') <> 'false'
+            AND (p.digest_sent_at IS NULL OR p.digest_sent_at < NOW() - INTERVAL '6 days')
+          ORDER BY u.id LIMIT $1`,
+        [limit]
+      );
+      return res.rows.map((r) => String(r.id));
+    }
+    const cutoff = Date.now() - 6 * 864e5;
+    const users = await UserModel.findAll();
+    const out = [];
+    for (const u of users) {
+      if (u.emailVerified !== true) continue;
+      const p = await this.get(u.id);
+      const last = this.digestSent.get(String(u.id));
+      if (p.weeklyDigest && (!last || last < cutoff)) out.push(String(u.id));
+    }
+    return out.slice(0, limit);
+  }
+
+  async markDigestSent(userId) {
+    const id = String(userId);
+    if (db.isDbConnected) {
+      await db.query(
+        `INSERT INTO notification_prefs (user_id, prefs, digest_sent_at) VALUES ($1, '{}', NOW())
+         ON CONFLICT (user_id) DO UPDATE SET digest_sent_at = NOW()`,
+        [id]
+      );
+      return;
+    }
+    this.digestSent.set(id, Date.now());
   }
 
   async save(userId, prefs) {
@@ -143,6 +202,7 @@ class NotificationPrefsModel {
     const id = String(userId);
     this.cache.delete(id);
     this.store.delete(id);
+    this.digestSent.delete(id);
     if (db.isDbConnected) await db.query('DELETE FROM notification_prefs WHERE user_id = $1', [id]).catch(() => null);
   }
 }
