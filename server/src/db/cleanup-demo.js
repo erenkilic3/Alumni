@@ -11,8 +11,8 @@
  *
  * The admin account eren@alumni.edu (id 1) is always kept.
  */
-require('dotenv').config({ path: require('path').resolve(__dirname, '../../../.env') });
-require('dotenv').config();
+require('dotenv').config({ path: require('path').resolve(__dirname, '../../../.env'), quiet: true });
+require('dotenv').config({ quiet: true });
 const { Pool } = require('pg');
 
 const APPLY = process.argv.includes('--apply');

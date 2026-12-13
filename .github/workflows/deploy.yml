@@ -119,6 +119,12 @@ jobs:
 
             echo "❌ $NEW did not become healthy. Recent logs:"
             docker compose logs --tail=80 server client || true
+            # Also as annotations, which can be read without access to the run's logs.
+            {
+              echo "::error title=Unhealthy release $NEW::$(docker compose ps --format '{{.Name}} {{.Status}}' 2>&1 | tr '\n' ';') | $(free -m 2>/dev/null | awk '/Mem:/ {print "memory free " $7 " MB of " $2}')"
+              docker compose logs --no-color --tail=15 server client 2>&1 | sed 's/%/%25/g' | tr '\n' '\r' | sed 's/\r/%0A/g; s/^/::error title=Container logs::/'
+              echo
+            } || true
             if [ "$PREV" != "$NEW" ]; then
               echo "↩️ Rolling back to $PREV"
               git reset --hard "$PREV"

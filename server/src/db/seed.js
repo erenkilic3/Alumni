@@ -11,7 +11,7 @@
  *   node src/db/seed.js --alumni=20      # Custom count for alumni
  */
 
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 const db = require('../db');
 const { DatabaseSeeder } = require('../seeders');
 

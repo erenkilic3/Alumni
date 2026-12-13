@@ -10,7 +10,7 @@
  * so it never ends up in shell history.
  */
 
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 const readline = require('readline');
 const db = require('../db');
 const { hashPassword, validatePassword } = require('../utils/password');

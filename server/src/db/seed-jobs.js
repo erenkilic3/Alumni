@@ -9,7 +9,7 @@
  *   node src/db/seed-jobs.js --with-apps     # Seed jobs + applications
  */
 
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 const db = require('../db');
 const { JobPostingSeeder, ApplicationSeeder } = require('../seeders');
 const { JobPostingModel, ApplicationModel } = require('../models');
