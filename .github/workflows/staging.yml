@@ -1,0 +1,239 @@
+# Staging: a test copy of the site at https://staging-<ip-with-dashes>.sslip.io
+#
+# Every push to the "staging" branch runs CI and then deploys that branch to a second
+# stack on the Droplet (own containers, database and ports, demo data, no outgoing
+# email, hidden from search engines). Try a change there first; merging it into main
+# deploys it to production as usual.
+#
+# Actions → Staging → Run workflow: "deploy" (again) or "stop" (frees the memory; the
+# staging database is kept for next time).
+#
+# Uses the same secrets as deploy.yml. The production site is never touched: if the
+# Droplet is short on memory, staging refuses to start.
+
+name: Staging
+
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: deploy or stop
+        required: true
+        default: deploy
+        type: choice
+        options: [deploy, stop]
+
+# Shares the production group so two builds never run on the Droplet at once.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: CI
+    if: github.event_name == 'push' || inputs.action == 'deploy'
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Deploy to staging
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      host: ${{ steps.host.outputs.host }}
+    steps:
+      - name: Work out the hostname
+        id: host
+        env:
+          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
+        run: |
+          if ! echo "$DROPLET_HOST" | grep -Eq '^[0-9]+(\.[0-9]+){3}$'; then
+            echo "::error::DROPLET_HOST is not an IPv4 address"; exit 1
+          fi
+          echo "host=staging-$(echo "$DROPLET_HOST" | tr . -).sslip.io" >> "$GITHUB_OUTPUT"
+
+      - name: Release on the Droplet
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          APP_DIR: ${{ secrets.DROPLET_APP_DIR }}
+          HOST: ${{ steps.host.outputs.host }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          REF: ${{ github.ref_name }}
+        with:
+          host: ${{ secrets.DROPLET_HOST }}
+          username: ${{ secrets.DROPLET_USER }}
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          envs: APP_DIR,HOST,REPO_URL,REF
+          command_timeout: 20m
+          script: |
+            set -euo pipefail
+            SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
+            STAGE_DIR="${APP_DIR%/}-staging"
+            BRANCH=staging
+
+            # Production keeps priority: staging needs ~600 MB free (capped at 768 MB).
+            avail_mb=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
+            echo "Memory available: ${avail_mb} MB"
+            if [ "$avail_mb" -lt 600 ] && ! docker ps --format '{{.Names}}' | grep -q '^alumni_staging_api$'; then
+              echo "Not enough free memory for staging next to production (${avail_mb} MB). Not starting it."
+              exit 1
+            fi
+
+            if [ ! -d "$STAGE_DIR/.git" ]; then
+              git clone --branch "$BRANCH" "$REPO_URL" "$STAGE_DIR"
+            fi
+            cd "$STAGE_DIR"
+            git fetch --prune origin "$BRANCH"
+            git checkout -B "$BRANCH" "origin/$BRANCH"
+            git reset --hard "origin/$BRANCH"
+            COMMIT="$(git rev-parse --short=7 HEAD)"
+
+            # Staging settings. Its own database password and signing secret, made once.
+            touch .env
+            setv() { sed -i "/^$1=/d" .env; echo "$1=$2" >> .env; }
+            grep -q '^DB_PASSWORD=' .env || setv DB_PASSWORD "$(openssl rand -hex 16)"
+            grep -q '^AUTH_SECRET=' .env || setv AUTH_SECRET "$(openssl rand -hex 32)"
+            setv PORT 5101
+            setv CLIENT_PORT 3100
+            setv DB_PORT 5433
+            setv DB_NAME alumni_staging
+            setv CLIENT_URL "https://$HOST"
+            setv PUBLIC_URL "https://$HOST"
+            setv COOKIE_SECURE true
+            setv MAIL_PROVIDER none
+            setv GIT_COMMIT "$COMMIT"
+
+            DC="docker compose -p alumni-staging -f docker-compose.yml -f docker-compose.staging.yml"
+            $DC up -d --build --remove-orphans
+            ok=0
+            for i in $(seq 1 50); do
+              health="$(curl -fsS http://127.0.0.1:5101/api/health 2>/dev/null || true)"
+              if [[ "$health" == *"\"commit\":\"$COMMIT\""* && "$health" == *'"postgresConnected":true'* ]] && curl -fsS -o /dev/null http://127.0.0.1:3100/; then ok=1; break; fi
+              sleep 3
+            done
+            if [ "$ok" != 1 ]; then
+              echo "Staging did not become healthy on $COMMIT"
+              $DC logs --tail=80 server client || true
+              exit 1
+            fi
+            echo "✅ Staging healthy on $COMMIT"
+            docker image prune -f >/dev/null
+
+            # nginx + certificate for the staging hostname (first time only; production's site is not edited).
+            NGINX_T="$(mktemp)"; $SUDO nginx -T > "$NGINX_T" 2>/dev/null || true
+            if grep -q 'include /etc/nginx/sites-enabled/' "$NGINX_T"; then
+              SITE=/etc/nginx/sites-enabled/zz-alumni-staging.conf
+            else
+              SITE=/etc/nginx/conf.d/zz-alumni-staging.conf
+            fi
+            WEBROOT=/var/www/certbot
+            $SUDO mkdir -p "$WEBROOT"
+            prod_ok() { [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5001/api/health)" = "200" ]; }
+            if [ ! -f "/etc/letsencrypt/live/$HOST/fullchain.pem" ]; then
+              $SUDO tee "$SITE" >/dev/null <<NGINX
+            server {
+                listen 80;
+                server_name $HOST;
+                location ^~ /.well-known/acme-challenge/ { root $WEBROOT; }
+                location / { return 404; }
+            }
+            NGINX
+              $SUDO nginx -t && $SUDO systemctl reload nginx
+              $SUDO certbot certonly --webroot -w "$WEBROOT" -d "$HOST" \
+                --non-interactive --agree-tos --register-unsafely-without-email \
+                --keep-until-expiring --deploy-hook "systemctl reload nginx"
+            fi
+            BACKUP="$(mktemp)"; [ -f "$SITE" ] && $SUDO cp "$SITE" "$BACKUP"
+            $SUDO tee "$SITE" >/dev/null <<NGINX
+            server {
+                listen 80;
+                server_name $HOST;
+                location ^~ /.well-known/acme-challenge/ { root $WEBROOT; }
+                location / { return 301 https://\$host\$request_uri; }
+            }
+            server {
+                listen 443 ssl http2;
+                server_name $HOST;
+                ssl_certificate     /etc/letsencrypt/live/$HOST/fullchain.pem;
+                ssl_certificate_key /etc/letsencrypt/live/$HOST/privkey.pem;
+                ssl_protocols TLSv1.2 TLSv1.3;
+                client_max_body_size 12m;
+                add_header X-Robots-Tag "noindex, nofollow" always;
+                location /api/ {
+                    proxy_pass http://127.0.0.1:5101;
+                    proxy_http_version 1.1;
+                    proxy_set_header Host \$host;
+                    proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+                    proxy_set_header X-Forwarded-Proto https;
+                    proxy_set_header X-Forwarded-Host \$host;
+                    proxy_read_timeout 60s;
+                }
+                location / {
+                    proxy_pass http://127.0.0.1:3100;
+                    proxy_http_version 1.1;
+                    proxy_set_header Host \$host;
+                    proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+                    proxy_set_header X-Forwarded-Proto https;
+                    proxy_set_header X-Forwarded-Host \$host;
+                }
+            }
+            NGINX
+            if ! $SUDO nginx -t; then
+              echo "nginx config rejected; restoring"
+              if [ -s "$BACKUP" ]; then $SUDO cp "$BACKUP" "$SITE"; else $SUDO rm -f "$SITE"; fi
+              exit 1
+            fi
+            $SUDO systemctl reload nginx
+            sleep 1
+            prod_ok || { echo "Production stopped answering after the nginx change; restoring"; if [ -s "$BACKUP" ]; then $SUDO cp "$BACKUP" "$SITE"; else $SUDO rm -f "$SITE"; fi; $SUDO systemctl reload nginx; exit 1; }
+            echo "Staging: https://$HOST"
+            free -m
+
+      - name: Smoke test
+        env:
+          HOST: ${{ steps.host.outputs.host }}
+          SHA: ${{ github.sha }}
+        run: |
+          short="${SHA:0:7}"
+          for i in $(seq 1 15); do
+            body="$(curl -fsS --max-time 15 "https://$HOST/api/health" 2>/dev/null || true)"
+            if [[ "$body" == *"\"commit\":\"$short\""* ]]; then
+              curl -fsS --max-time 15 "https://$HOST/" | grep -q "Staging: a test copy" && { echo "✅ https://$HOST is on $short"; exit 0; }
+            fi
+            sleep 4
+          done
+          echo "::error::Staging did not answer on $short at https://$HOST"
+          exit 1
+
+      - name: Summary
+        if: always()
+        env:
+          HOST: ${{ steps.host.outputs.host }}
+          SHA: ${{ github.sha }}
+        run: |
+          echo "## Staging ${SHA:0:7}: https://$HOST" >> "$GITHUB_STEP_SUMMARY"
+
+  stop:
+    name: Stop staging
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'stop'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: appleboy/ssh-action@v1.2.0
+        env:
+          APP_DIR: ${{ secrets.DROPLET_APP_DIR }}
+        with:
+          host: ${{ secrets.DROPLET_HOST }}
+          username: ${{ secrets.DROPLET_USER }}
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          envs: APP_DIR
+          script: |
+            set -euo pipefail
+            cd "${APP_DIR%/}-staging"
+            docker compose -p alumni-staging -f docker-compose.yml -f docker-compose.staging.yml stop
+            echo "Staging stopped (database kept)."
+            free -m

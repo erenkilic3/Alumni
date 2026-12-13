@@ -38,7 +38,13 @@ function policy(nonce, req) {
 function sendHtml(req, res, html, status = 200) {
   const nonce = crypto.randomBytes(16).toString('base64');
   res.set('Content-Security-Policy', policy(nonce, req));
-  res.status(status).type('html').send(html.replace(/<script(?=[\s>])/gi, `<script nonce="${nonce}"`));
+  let out = html.replace(/<script(?=[\s>])/gi, `<script nonce="${nonce}"`);
+  if (process.env.STAGING === 'true') {
+    // Test copy of the site: say so on every page and keep it out of search engines.
+    res.set('X-Robots-Tag', 'noindex, nofollow');
+    out = out.replace(/<body([^>]*)>/i, '<body$1><div role="note" style="position:sticky;top:0;z-index:9999;background:#7a4b00;color:#fff;text-align:center;font:600 13px/1.4 system-ui,sans-serif;padding:6px 12px">Staging: a test copy of AlumniSphere. Data here is not real and emails are not sent.</div>');
+  }
+  res.status(status).type('html').send(out);
 }
 
 module.exports = { sendHtml, policy };

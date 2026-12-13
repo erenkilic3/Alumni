@@ -647,7 +647,11 @@ docker compose start server
 - Certificates renew automatically (certbot timer). `PUBLIC_URL` is set in `/opt/alumni/.env` so email links use the HTTPS address.
 - If the Droplet has a DigitalOcean cloud firewall, allow inbound TCP 443.
 
-### 8. Live updates, push notifications and graduate verification
+### 8. Staging
+
+A test copy of the site runs at `https://staging-143-198-77-124.sslip.io`. Pushing to the `staging` branch runs CI and deploys that branch there (`.github/workflows/staging.yml`, `docker-compose.staging.yml`): its own containers, database and ports on the same Droplet, demo data, no outgoing email, a banner on every page and hidden from search engines. Memory is capped and staging refuses to start if the Droplet is short on memory, so production keeps priority. Actions → Staging → Run workflow → `stop` frees the memory (the staging database is kept).
+
+### 9. Live updates, push notifications and graduate verification
 
 - **Live updates.** Signed-in pages hold one request to `GET /api/me/live` open. The server answers the moment a message or notification arrives for that member, or after about 25 s with nothing, and the page asks again. New messages appear in an open conversation and the bell count updates without a reload. This uses long polling rather than WebSockets or an event stream because every request completes normally, so nginx buffering can't delay it. The connection pauses while the tab is hidden. State is held in the API process, which runs as a single process.
 - **Push notifications (Web Push).** Members turn them on from the bell panel or from **Profile → Notifications on this device**. Every notification and every new message is then pushed to their subscribed browsers and phones, even when the site is closed. Pushes are in the member's language, and the service worker doesn't show one while the site is open and focused.

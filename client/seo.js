@@ -174,6 +174,9 @@ function page(file, kind) {
 
 function robots(req, res) {
   const origin = originOf(req);
+  if (process.env.STAGING === 'true') {
+    return res.type('text/plain').send('User-agent: *\nDisallow: /\n');
+  }
   res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send([
     'User-agent: *',
     ...PRIVATE_PATHS.map((p) => `Disallow: ${p}`),

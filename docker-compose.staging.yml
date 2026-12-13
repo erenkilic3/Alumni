@@ -1,0 +1,23 @@
+# Staging: a second copy of the site on the same Droplet, deployed from the "staging"
+# branch by .github/workflows/staging.yml. Used with the main file and its own project name:
+#
+#   docker compose -p alumni-staging -f docker-compose.yml -f docker-compose.staging.yml up -d --build
+#
+# Separate containers, network and database volume; ports come from the staging .env
+# (PORT=5101, CLIENT_PORT=3100, DB_PORT=5433). Memory is capped so production keeps priority.
+services:
+  db:
+    container_name: alumni_staging_db
+    mem_limit: 256m
+  server:
+    container_name: alumni_staging_api
+    mem_limit: 320m
+    environment:
+      STAGING: "true"
+      SEED_DEMO_DATA: "true"
+      MAIL_PROVIDER: none
+  client:
+    container_name: alumni_staging_client
+    mem_limit: 192m
+    environment:
+      STAGING: "true"
