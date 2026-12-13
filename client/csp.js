@@ -19,9 +19,9 @@ function policy(nonce, req) {
   const api = apiOrigin(req);
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' https://accounts.google.com/gsi/ https://unpkg.com/leaflet@1.9.4/`,
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/ https://unpkg.com/leaflet@1.9.4/",
-    "font-src 'self' data: https://fonts.gstatic.com",
+    `script-src 'self' 'nonce-${nonce}' https://accounts.google.com/gsi/`,
+    "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/",
+    "font-src 'self' data:",
     "img-src 'self' data: blob: https:" + (api ? ' ' + api : ''),
     `connect-src 'self'${api ? ' ' + api : ''} https://accounts.google.com/gsi/`,
     'frame-src https://accounts.google.com/gsi/',

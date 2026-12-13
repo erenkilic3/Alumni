@@ -2121,16 +2121,28 @@ const swaggerDocument = {
   }
 };
 
+// The site's own fonts, for the few pages the API renders itself (API docs, legacy views).
+// The client's public folder is next to the server in the repository and mounted at
+// /client/public in the container.
+{
+  const fontsDir = [path.resolve(__dirname, '../../client/public/fonts'), '/client/public/fonts'].find((d) => require('fs').existsSync(d));
+  if (fontsDir) app.use('/fonts', express.static(fontsDir, { index: false, maxAge: '7d' }));
+}
+
+// Swagger UI's files come from the swagger-ui-dist package, served here (no third-party CDN).
+app.use('/api/swagger-assets', express.static(require('swagger-ui-dist').getAbsoluteFSPath(), { index: false, maxAge: '7d' }));
+
 const renderSwaggerUI = (spec) => `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Swagger UI - Alumni API Documentation</title>
-  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui.css" />
-  <link rel="icon" type="image/png" href="https://unpkg.com/swagger-ui-dist@5.17.14/favicon-32x32.png" sizes="32x32" />
-  <link rel="icon" type="image/png" href="https://unpkg.com/swagger-ui-dist@5.17.14/favicon-16x16.png" sizes="16x16" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/api/swagger-assets/swagger-ui.css" />
+  <link rel="icon" type="image/png" href="/api/swagger-assets/favicon-32x32.png" sizes="32x32" />
+  <link rel="icon" type="image/png" href="/api/swagger-assets/favicon-16x16.png" sizes="16x16" />
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/fonts/inter.css">
   <style>
     * { box-sizing: border-box; }
     body {
@@ -2218,8 +2230,8 @@ const renderSwaggerUI = (spec) => `<!DOCTYPE html>
 
   <div id="swagger-ui"></div>
 
-  <script src="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui-bundle.js"></script>
-  <script src="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui-standalone-preset.js"></script>
+  <script src="/api/swagger-assets/swagger-ui-bundle.js"></script>
+  <script src="/api/swagger-assets/swagger-ui-standalone-preset.js"></script>
   <script>
     window.onload = function() {
       const spec = ${JSON.stringify(spec)};

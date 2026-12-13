@@ -21,6 +21,9 @@ function securityHeaders(req, res, next) {
     // API answers are data, never pages: nothing in them may run or be framed.
     if (!/^\/api\/(swagger|docs)/.test(req.path)) {
       res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    } else {
+      // The API documentation page: its own scripts and styles only (it starts Swagger UI inline).
+      res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'");
     }
   }
   next();

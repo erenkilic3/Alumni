@@ -10,9 +10,8 @@
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <title>Privacy notice — AlumniSphere</title>
   <meta name="description" content="What AlumniSphere keeps about members, why, for how long, who sees it, and your rights under KVKK.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/fonts/inter.css">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/site-chrome.css">
   <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
@@ -94,7 +93,7 @@
           <li><strong>Barındırma:</strong> site ve veritabanı DigitalOcean sunucusunda, Türkiye dışında çalışır.</li>
           <li><strong>E-posta:</strong> doğrulama, şifre sıfırlama ve bildirim e-postaları bir e-posta gönderim hizmeti üzerinden gönderilir; bu hizmete e-posta adresin ve e-postanın içeriği iletilir.</li>
           <li><strong>Google veya LinkedIn ile giriş:</strong> yalnızca bu yolla giriş yaparsan, ilgili hizmet ad ve e-posta adresini bizimle paylaşır.</li>
-          <li><strong>Yazı tipleri ve harita:</strong> sayfalar Google Fonts'tan yazı tipi, mezun haritası OpenStreetMap'ten harita görüntüsü yükler; bu sırada IP adresin bu hizmetlere ulaşır.</li>
+          <li><strong>Harita:</strong> mezun haritası, harita görüntülerini OpenStreetMap'ten yükler; bu sırada IP adresin OpenStreetMap'e ulaşır. Yazı tipleri ve diğer tüm sayfa dosyaları bu sitenin kendi sunucusundan gelir.</li>
         </ul>
 
         <h2>5. Ne kadar süre saklanır?</h2>
@@ -158,7 +157,7 @@
           <li><strong>Hosting:</strong> the site and its database run on a DigitalOcean server outside Turkey.</li>
           <li><strong>Email:</strong> verification, password reset and notification emails go through an email delivery service, which receives your address and the message.</li>
           <li><strong>Sign in with Google or LinkedIn:</strong> only if you choose it; that service then shares your name and email address with us.</li>
-          <li><strong>Fonts and map:</strong> pages load fonts from Google Fonts and the alumni map loads map images from OpenStreetMap, which see your IP address.</li>
+          <li><strong>Map:</strong> the alumni map loads its map images from OpenStreetMap, which sees your IP address. Fonts and every other file of the pages come from this site's own server.</li>
         </ul>
 
         <h2>5. How long we keep it</h2>

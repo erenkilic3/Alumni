@@ -986,6 +986,24 @@ scenario('privacy notice: an admin names the data controller, visitors read it i
   await page.eval(`localStorage.removeItem('alumni_lang'), true`);
 });
 
+scenario('self-hosted: pages load fonts, scripts and styles from this site only (map tiles and Google sign-in aside)', async (page) => {
+  const allowed = /^https:\/\/([abc]\.)?tile\.openstreetmap\.org\/|^https:\/\/accounts\.google\.com\//;
+  const outside = [];
+  for (const p of ['/', '/news', '/events', '/integrations', '/login', '/register', '/privacy']) {
+    await page.goto(p);
+    await page.waitFor(`document.readyState === 'complete'`, { message: p });
+    await new Promise((r) => setTimeout(r, 600));
+    const urls = await page.eval(`performance.getEntriesByType('resource').map((e) => e.name)`);
+    for (const u of urls) {
+      const host = new URL(u).host;
+      if (host === new URL(APP).host || host === new URL(API).host || allowed.test(u)) continue;
+      outside.push(`${p}: ${u}`);
+    }
+    assert.ok(await page.eval(`document.fonts.check('16px Inter')`), `${p}: Inter is available`);
+  }
+  assert.deepEqual(outside, [], outside.join('\n'));
+});
+
 scenario('accessibility: pages have names for every control, alt text, a language and enough contrast, in both themes', async (page) => {
   const student = verified(await member('STUDENT', { name: 'Ada Erişim' }));
   const runs = [
