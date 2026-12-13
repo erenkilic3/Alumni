@@ -203,7 +203,8 @@ const STEPS = {
   withdraw: { side: 'requester', from: ['PENDING', 'ACCEPTED'], to: 'WITHDRAWN', outcome: null }
 };
 
-router.post('/api/referrals/:id/:step(accept|referred|decline|withdraw)', signedIn, async (req, res, next) => {
+router.post('/api/referrals/:id/:step', signedIn, async (req, res, next) => {
+  if (!Object.hasOwn(STEPS, req.params.step)) return next();
   try {
     const step = STEPS[req.params.step];
     const r = await load(req, res, step.side);

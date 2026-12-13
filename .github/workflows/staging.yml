@@ -58,7 +58,7 @@ jobs:
           echo "host=staging-$(echo "$DROPLET_HOST" | tr . -).sslip.io" >> "$GITHUB_OUTPUT"
 
       - name: Release on the Droplet
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@v1.2.5
         env:
           APP_DIR: ${{ secrets.DROPLET_APP_DIR }}
           HOST: ${{ steps.host.outputs.host }}
@@ -223,7 +223,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.action == 'stop'
     runs-on: ubuntu-latest
     steps:
-      - uses: appleboy/ssh-action@v1.2.0
+      - uses: appleboy/ssh-action@v1.2.5
         env:
           APP_DIR: ${{ secrets.DROPLET_APP_DIR }}
         with:

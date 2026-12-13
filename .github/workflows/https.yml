@@ -55,7 +55,7 @@ jobs:
           echo "Hostname: $host"
 
       - name: Issue certificate and configure nginx on the Droplet
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@v1.2.5
         env:
           HOST: ${{ steps.host.outputs.host }}
           IP: ${{ secrets.DROPLET_HOST }}

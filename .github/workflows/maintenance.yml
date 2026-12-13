@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Run on the Droplet
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@v1.2.5
         env:
           APP_DIR: ${{ secrets.DROPLET_APP_DIR }}
           TASK: ${{ inputs.task }}

@@ -1478,6 +1478,9 @@ test('referrals: ask a graduate at the company, share the CV while open, accept,
   const acc = await api('POST', `/api/referrals/${id}/accept`, { token: grad.token, body: { note: 'Will do this week.' } });
   assert.equal(acc.json.referral.status, 'ACCEPTED');
   assert.equal((await api('POST', `/api/referrals/${id}/accept`, { token: grad.token })).status, 409);
+  for (const step of ['constructor', 'toString', 'nope']) {
+    assert.equal((await api('POST', `/api/referrals/${id}/${step}`, { token: grad.token })).status, 404, `unknown step ${step}`);
+  }
   const done = await api('POST', `/api/referrals/${id}/referred`, { token: grad.token, body: { note: 'Sent to the hiring manager.' } });
   assert.equal(done.json.referral.status, 'REFERRED');
   assert.equal(done.json.referral.note, 'Sent to the hiring manager.');

@@ -1,7 +1,7 @@
 const path = require('path');
 const express = require('express');
-require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
-require('dotenv').config();
+require('dotenv').config({ path: path.resolve(__dirname, '../../.env'), quiet: true });
+require('dotenv').config({ quiet: true });
 
 const { Pool } = require('pg');
 const { loggerMiddleware, guardian404Middleware, handle404Page, guardian5xxMiddleware, authMiddleware } = require('./middlewares');
@@ -14,6 +14,14 @@ const PORT = process.env.PORT || 5001;
 app.disable('x-powered-by');
 // Behind nginx / docker: trust private-network proxies so req.ip is the real client address.
 app.set('trust proxy', 'loopback, linklocal, uniquelocal');
+// Express 5 parses ?a[b]=1 flat by default; keep the nested parsing the API was built on.
+app.set('query parser', 'extended');
+// Express 5 makes req.query a read-only getter; guards narrow it (e.g. scopeToSelf), so give each
+// request its own writable copy.
+app.use((req, res, next) => {
+  Object.defineProperty(req, 'query', { value: { ...req.query }, writable: true, enumerable: true, configurable: true });
+  next();
+});
 
 app.use(loggerMiddleware);
 app.use(securityHeaders);
@@ -30,6 +38,8 @@ const jsonSmall = express.json({ limit: '1mb' });
 const jsonLarge = express.json({ limit: '10mb' });
 app.use((req, res, next) => (UPLOAD_PATHS.has(req.path) ? jsonLarge : jsonSmall)(req, res, next));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+// Express 5 leaves req.body undefined when there is no body; handlers expect an object.
+app.use((req, res, next) => { if (req.body === undefined) req.body = {}; next(); });
 
 // Centralized PostgreSQL Database Module
 const db = require('./db');
