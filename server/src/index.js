@@ -1,5 +1,6 @@
 const path = require('path');
 const express = require('express');
+const compression = require('compression');
 require('dotenv').config({ path: path.resolve(__dirname, '../../.env'), quiet: true });
 require('dotenv').config({ quiet: true });
 
@@ -23,6 +24,8 @@ app.use((req, res, next) => {
   next();
 });
 
+// JSON responses go out compressed (brotli or gzip).
+app.use(compression());
 app.use(loggerMiddleware);
 app.use(securityHeaders);
 app.use(corsMiddleware);

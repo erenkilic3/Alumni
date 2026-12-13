@@ -1,4 +1,5 @@
 const express = require('express');
+const compression = require('compression');
 const path = require('path');
 const fs = require('fs');
 const seo = require('./seo');
@@ -10,6 +11,8 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 
 app.disable('x-powered-by');
 app.set('trust proxy', 'loopback, linklocal, uniquelocal');
+// Pages, scripts and styles go out compressed (brotli or gzip, whichever the browser takes).
+app.use(compression());
 
 app.use((req, res, next) => {
   res.set({

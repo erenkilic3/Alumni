@@ -1840,3 +1840,14 @@ test('sign-in security: two-step codes, recovery codes, signed-in devices, signi
   await api('POST', '/api/reset-password', { body: { token: forgot.json.devResetToken, password: 'password456', confirmPassword: 'password456' } });
   assert.equal((await me(plain.json.token)).status, 401);
 });
+
+test('responses are compressed for browsers that accept it, and plain for those that do not', async () => {
+  const big = await api('GET', '/api/alumni', { headers: { 'Accept-Encoding': 'br, gzip' } });
+  assert.equal(big.status, 200);
+  assert.ok(big.text.length > 1024, 'the directory is big enough to be worth compressing');
+  assert.match(big.headers.get('content-encoding') || '', /^(br|gzip)$/);
+  assert.ok(Array.isArray(big.json?.alumni) || Array.isArray(big.json), 'and still decodes to the directory');
+  const plain = await api('GET', '/api/health', { headers: { 'Accept-Encoding': 'identity' } });
+  assert.equal(plain.status, 200);
+  assert.equal(plain.headers.get('content-encoding'), null);
+});
