@@ -54,9 +54,10 @@ jobs:
           name="alumni-$(date -u +%Y-%m-%d-%H%M).sql.gz"
           ssh -i ~/.ssh/id_deploy "$USER@$HOST" APP_DIR="$APP_DIR" NAME="$name" 'bash -s' <<'REMOTE'
           set -euo pipefail
+          # stdin is this script: docker compose exec gets </dev/null so it can't swallow the rest.
           cd "$APP_DIR"
           install -m 700 -d backups
-          docker compose exec -T db sh -c 'pg_dump -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-${POSTGRES_USER:-postgres}}" --no-owner --no-privileges' \
+          docker compose exec -T db sh -c 'pg_dump -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-${POSTGRES_USER:-postgres}}" --no-owner --no-privileges' </dev/null \
             | gzip -9 > "backups/$NAME.partial"
           gzip -t "backups/$NAME.partial"
           size=$(stat -c %s "backups/$NAME.partial")

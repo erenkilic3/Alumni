@@ -11,6 +11,8 @@
 #
 # Production is only read (table list and counts). Everything it starts is removed at the end.
 set -euo pipefail
+# This script arrives on stdin (ssh … bash -s): any command that reads stdin, such as
+# docker compose exec, gets </dev/null, or it would swallow the rest of the script.
 
 NAME="${NAME:?NAME of the backup file}"
 FILE="backups/$NAME"
@@ -52,7 +54,7 @@ echo "Restored in $(( $(date +%s) - start ))s"
 
 echo "== Comparing tables with production"
 TABLES_SQL="SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1"
-prod_sql() { docker compose exec -T db sh -c "psql -U \"\${POSTGRES_USER:-postgres}\" -d \"\${POSTGRES_DB:-\${POSTGRES_USER:-postgres}}\" -Atc \"$1\""; }
+prod_sql() { docker compose exec -T db sh -c "psql -U \"\${POSTGRES_USER:-postgres}\" -d \"\${POSTGRES_DB:-\${POSTGRES_USER:-postgres}}\" -Atc \"$1\"" </dev/null; }
 rest_sql() { docker exec "$DB" psql -U postgres -d restore -Atc "$1"; }
 
 fail=0
