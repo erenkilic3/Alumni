@@ -759,7 +759,7 @@ a.message-item .message-body { display: -webkit-box; -webkit-line-clamp: 2; -web
 .navbar .notif-trigger:hover, .navbar .notif-trigger[aria-expanded="true"] { color: var(--ink); background: var(--surface-tint); }
 .navbar .notif-count {
   position: absolute; top: 2px; right: 1px; min-width: 16px; height: 16px; padding: 0 4px;
-  border-radius: 999px; background: #dc3c3d; color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center;
+  border-radius: 999px; background: #c62828; color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center;
   box-shadow: 0 0 0 2px var(--surface, #fff);
 }
 .navbar .notif-count[hidden] { display: none; }

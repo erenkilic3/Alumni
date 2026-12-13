@@ -438,10 +438,10 @@
     .viz-seg-wrap + .viz-seg-wrap { margin-top: 22px; }
     .viz-seg-label { font-size: 13px; color: var(--viz-ink-2); margin-bottom: 8px; }
     .viz-seg { display: flex; gap: 2px; height: 28px; }
-    .viz-seg-part { min-width: 3px; border-radius: 4px; display: flex; align-items: center; padding: 0 8px; color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: visible; outline: none; }
+    .viz-seg-part { min-width: 3px; border-radius: 4px; display: flex; align-items: center; padding: 0 8px; color: #0b0b0b; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: visible; outline: none; }
     .viz-seg-part.is-hover, .viz-seg-part:focus-visible { filter: brightness(1.08); box-shadow: 0 0 0 2px var(--viz-surface), 0 0 0 3px var(--viz-ink-2); }
     .viz-slot-1 { background: var(--viz-1); } .viz-slot-2 { background: var(--viz-2); } .viz-slot-3 { background: var(--viz-3); }
-    .viz-slot-4 { background: var(--viz-4); color: var(--viz-on-4); } .viz-slot-5 { background: var(--viz-5); }
+    .viz-slot-4 { background: var(--viz-4); } .viz-slot-5 { background: var(--viz-5); }
     .viz-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; padding: 0; font-size: 13px; color: var(--viz-ink-2); }
     .viz-legend li { display: inline-flex; align-items: center; gap: 6px; }
     .viz-legend strong { color: var(--viz-ink); font-weight: 600; }
@@ -1835,9 +1835,9 @@
           <tr>
             <td class="mono-id">#${escapeHtml(u.id)}</td>
             <td><strong>${escapeHtml(u.name)}</strong><br><span class="mono-id">${escapeHtml(u.email)}</span>${u.verifiedAt ? '<br><span class="user-verified">Verified</span>' : ''}${suspensions[u.id] ? '<br><span class="user-suspended">Suspended</span>' : ''}</td>
-            <td><input class="inline-input" data-user-dept="${escapeHtml(u.id)}" value="${escapeHtml(u.department || '')}"></td>
+            <td><input class="inline-input" aria-label="Department" data-user-dept="${escapeHtml(u.id)}" value="${escapeHtml(u.department || '')}"></td>
             <td>
-              <select class="inline-select" data-user-role="${escapeHtml(u.id)}">
+              <select class="inline-select" aria-label="Account type" data-user-role="${escapeHtml(u.id)}">
                 <option value="STUDENT" ${u.role === 'STUDENT' ? 'selected' : ''}>Student</option>
                 <option value="ALUMNI" ${u.role === 'ALUMNI' ? 'selected' : ''}>Alumni</option>
                 <option value="ADMIN" ${u.role === 'ADMIN' ? 'selected' : ''}>Admin</option>
@@ -1881,7 +1881,7 @@
             <td class="mono-id">#${escapeHtml(ann.id)}</td>
             <td><strong>${escapeHtml(ann.title)}</strong><br><span class="mono-id">${escapeHtml(ann.category || 'GENERAL')} &middot; ${escapeHtml(ann.author || '')}</span></td>
             <td>
-              <select class="inline-select" data-onchange="__updateAnnPriority" data-args="[${escapeHtml(JSON.stringify(String(ann.id)))}]" data-pass-value>
+              <select class="inline-select" aria-label="Priority" data-onchange="__updateAnnPriority" data-args="[${escapeHtml(JSON.stringify(String(ann.id)))}]" data-pass-value>
                 <option value="NORMAL" ${ann.priority === 'NORMAL' ? 'selected' : ''}>NORMAL</option>
                 <option value="HIGH" ${ann.priority === 'HIGH' ? 'selected' : ''}>HIGH</option>
                 <option value="URGENT" ${ann.priority === 'URGENT' ? 'selected' : ''}>URGENT</option>
@@ -1928,7 +1928,7 @@
             <td><strong>${escapeHtml(app.applicantName || 'Candidate')}</strong><br><span class="mono-id">${escapeHtml(app.applicantEmail || '')}</span></td>
             <td class="mono-id">${escapeHtml(app.jobId)}</td>
             <td>
-              <select class="inline-select" data-onchange="__updateAppStatus" data-args="[${escapeHtml(JSON.stringify(String(app.id)))}]" data-pass-value>
+              <select class="inline-select" aria-label="Status" data-onchange="__updateAppStatus" data-args="[${escapeHtml(JSON.stringify(String(app.id)))}]" data-pass-value>
                 <option value="PENDING" ${app.status === 'PENDING' ? 'selected' : ''}>PENDING</option>
                 <option value="REVIEWING" ${app.status === 'REVIEWING' ? 'selected' : ''}>REVIEWING</option>
                 <option value="SHORTLISTED" ${app.status === 'SHORTLISTED' ? 'selected' : ''}>SHORTLISTED</option>

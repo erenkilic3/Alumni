@@ -873,6 +873,8 @@
     "You're offline": 'Çevrim dışısın',
     "This page hasn't been saved on this device yet. Pages you've opened before still work; everything else will load when you're back online.": 'Bu sayfa henüz bu cihaza kaydedilmedi. Daha önce açtığın sayfalar çalışmaya devam eder; diğerleri tekrar çevrim içi olduğunda yüklenir.',
     'Try again': 'Tekrar dene',
+    'Switch light or dark theme': 'Açık veya koyu temaya geç',
+    'Priority': 'Öncelik',
     'Sign-in key': 'Giriş anahtarı',
     'Server setting': 'Sunucu ayarı',
     'Kept in the database': 'Veritabanında',

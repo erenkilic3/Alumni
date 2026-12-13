@@ -22,6 +22,16 @@
     if (el.hasAttribute('data-pass-value')) args.push(el.value);
     fn.apply(window, args);
   }
+  // The theme button shows only an icon on most pages: give it a name for screen readers.
+  function nameThemeButton() {
+    const b = document.getElementById('themeToggleBtn');
+    if (b && !b.getAttribute('aria-label')) {
+      b.setAttribute('aria-label', global.AlumniI18n ? global.AlumniI18n.t('Switch light or dark theme') : 'Switch light or dark theme');
+    }
+  }
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', nameThemeButton); else nameThemeButton();
+  }
   if (typeof document !== 'undefined' && !global.__alumniActions) {
     global.__alumniActions = true;
     document.addEventListener('click', (e) => {

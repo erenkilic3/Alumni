@@ -6,6 +6,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServers, Browser, api, member, APP, API } from './lib.mjs';
 import { createRequire } from 'node:module';
+import { audit } from './a11y.mjs';
 const totp = createRequire(import.meta.url)('../server/src/utils/totp.js');
 
 let servers;
@@ -947,6 +948,30 @@ scenario('two-step sign-in: a member turns it on with the QR key, signs in with 
   await page.click('[data-revoke]');
   await page.waitFor(`document.getElementById('securityMsg').textContent === 'Signed out.'`, { message: 'signed out' });
   assert.equal((await api('GET', '/api/me', { token: m.token })).status, 401, 'the other device lost access');
+});
+
+scenario('accessibility: pages have names for every control, alt text, a language and enough contrast, in both themes', async (page) => {
+  const student = verified(await member('STUDENT', { name: 'Ada Erişim' }));
+  const runs = [
+    [null, ['/', '/news', '/events', '/groups', '/integrations', '/login', '/register', '/reset-password', '/nope']],
+    [student, ['/student', '/profile', '/messages', '/mentorship', '/referrals', '/groups']],
+    [admin, ['/admin', '/admin/mail', '/alumni-portal']]
+  ];
+  const failures = [];
+  for (const theme of ['light', 'dark']) {
+    for (const [who, paths] of runs) {
+      await page.goto('/404-blank');
+      await page.eval(`localStorage.clear(), localStorage.setItem('alumni_theme', '${theme}'), true`);
+      if (who) await page.signIn(who);
+      for (const p of paths) {
+        await page.goto(p);
+        await page.waitFor(`document.readyState === 'complete'`, { message: p });
+        await new Promise((r) => setTimeout(r, 700)); // let the page fill in from the API
+        for (const problem of await audit(page)) failures.push(`[${theme}] ${p}: ${problem}`);
+      }
+    }
+  }
+  assert.deepEqual(failures, [], failures.join('\n'));
 });
 
 scenario('mobile: navigation and pages fit a phone screen', async (page) => {
