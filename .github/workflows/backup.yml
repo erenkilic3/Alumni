@@ -71,12 +71,15 @@ jobs:
 
       - name: Restore test
         run: |
-          ssh -i ~/.ssh/id_deploy "$USER@$HOST" "cd '$APP_DIR' && NAME='${{ steps.dump.outputs.name }}' bash -s" < scripts/restore-test.sh
+          # Same way into the app directory as the dump step, so both see the same backups/.
+          { echo 'cd "$APP_DIR"'; cat scripts/restore-test.sh; } \
+            | ssh -i ~/.ssh/id_deploy "$USER@$HOST" APP_DIR="$APP_DIR" NAME="${{ steps.dump.outputs.name }}" 'bash -s'
 
       - name: Copy an encrypted copy off the server
         if: env.PASSPHRASE != ''
         run: |
-          ssh -i ~/.ssh/id_deploy "$USER@$HOST" "cat '$APP_DIR/backups/${{ steps.dump.outputs.name }}'" > dump.sql.gz
+          echo 'cd "$APP_DIR" && cat "backups/$NAME"' \
+            | ssh -i ~/.ssh/id_deploy "$USER@$HOST" APP_DIR="$APP_DIR" NAME="${{ steps.dump.outputs.name }}" 'bash -s' > dump.sql.gz
           gzip -t dump.sql.gz
           openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:PASSPHRASE \
             -in dump.sql.gz -out "${{ steps.dump.outputs.name }}.enc"

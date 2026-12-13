@@ -18,7 +18,7 @@ NET=alumni-restore-test
 DB=alumni_restore_db
 API=alumni_restore_api
 
-[ -f "$FILE" ] || { echo "::error::Backup $FILE not found"; exit 1; }
+[ -f "$FILE" ] || { echo "::error::Backup $FILE not found in $(pwd)"; ls -la backups 2>&1 | tail -5; exit 1; }
 
 avail_mb=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 99999)
 if [ "$avail_mb" -lt 400 ]; then
