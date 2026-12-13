@@ -66,7 +66,7 @@ jobs:
 
       - name: Release (rolls back automatically if unhealthy)
         id: release
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@v1.2.5
         env:
           APP_DIR: ${{ secrets.DROPLET_APP_DIR }}
           SHA: ${{ github.sha }}
@@ -160,7 +160,7 @@ jobs:
 
       - name: Roll back after a failed smoke test
         if: failure() && steps.smoke.outcome == 'failure'
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@v1.2.5
         env:
           APP_DIR: ${{ secrets.DROPLET_APP_DIR }}
         with:
