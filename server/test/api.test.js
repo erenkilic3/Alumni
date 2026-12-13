@@ -1278,8 +1278,13 @@ test('graduate verification: members ask, admins approve or reject, badges show,
   assert.equal((await api('PUT', `/api/admin/users/${pupil.user.id}/verification`, { token: grad.token })).status, 403);
   assert.equal((await api('PUT', `/api/admin/users/${pupil.user.id}/verification`, { token: adminTok })).json.user.verifiedMethod, 'admin');
   assert.equal((await api('DELETE', `/api/admin/users/${pupil.user.id}/verification`, { token: adminTok })).json.user.verifiedAt, null);
-  const audit = await api('GET', '/api/admin/audit', { token: adminTok });
-  const actions = audit.json.entries.map((e) => e.action);
+  // Entries are written when each response finishes: allow a moment for the last one.
+  let actions = [];
+  for (let i = 0; i < 20; i++) {
+    actions = (await api('GET', '/api/admin/audit', { token: adminTok })).json.entries.map((e) => e.action);
+    if (actions.includes('user.unverify')) break;
+    await new Promise((r) => setTimeout(r, 50));
+  }
   assert.ok(actions.includes('verification.approve') && actions.includes('verification.reject') && actions.includes('user.verify') && actions.includes('user.unverify'), actions.join(','));
 
   // School email domains: a confirmed address on one verifies by itself.
