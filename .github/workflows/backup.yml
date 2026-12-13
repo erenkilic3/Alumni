@@ -22,8 +22,9 @@ on:
     branches: [main]
     paths: ['.github/workflows/backup.yml', 'scripts/restore-test.sh']
 
+# Its own queue: in a shared one, a deploy waiting behind it would cancel a waiting backup.
 concurrency:
-  group: deploy-production
+  group: backup
   cancel-in-progress: false
 
 jobs:
