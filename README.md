@@ -623,6 +623,7 @@ The API tests boot the real server and cover security headers, CORS, sign-up and
 [`.github/workflows/backup.yml`](./.github/workflows/backup.yml) runs every night at 02:00 UTC (or on demand from **Actions → Backup → Run workflow**):
 
 - A `pg_dump` is written on the Droplet to `/opt/alumni/backups/alumni-<date>.sql.gz` and kept for 14 days.
+- Every new dump is restore-tested straight away ([`scripts/restore-test.sh`](./scripts/restore-test.sh)): it is loaded into a throwaway database on the Droplet, every table is compared with production (row counts within 5%), and the current API image is started on the copy and asked for the directory, jobs and announcements. A dump that doesn't restore fails the workflow, so a broken backup is noticed the next morning, not on the day it is needed.
 - If the repository secret `BACKUP_PASSPHRASE` is set, an AES-256 encrypted copy is also stored as a workflow artifact for 30 days, so a backup survives even if the Droplet is lost. The repository is public, so dumps are never uploaded unencrypted.
 
 Restore (on the Droplet, from `/opt/alumni`):

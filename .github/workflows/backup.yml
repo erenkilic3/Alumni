@@ -5,6 +5,10 @@
 #    encrypted with AES-256 and stored as a workflow artifact for 30 days. The repository
 #    is public, so a dump is never uploaded unencrypted.
 #
+# 3. Restore test: the new dump is restored into a throwaway database on the Droplet,
+#    compared table by table with production, and the app is started on it
+#    (scripts/restore-test.sh). A backup that can't be restored fails this workflow.
+#
 # Restore: see README → "Backups".
 
 name: Backup
@@ -13,6 +17,10 @@ on:
   schedule:
     - cron: '0 2 * * *'   # 02:00 UTC every day
   workflow_dispatch:
+  # Also when the backup or restore-test files change on main, so a change is tried at once.
+  push:
+    branches: [main]
+    paths: ['.github/workflows/backup.yml', 'scripts/restore-test.sh']
 
 concurrency:
   group: deploy-production
@@ -28,6 +36,8 @@ jobs:
       APP_DIR: ${{ secrets.DROPLET_APP_DIR }}
       PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
     steps:
+      - uses: actions/checkout@v7
+
       - name: Set up SSH
         env:
           KEY: ${{ secrets.DROPLET_SSH_KEY }}
@@ -57,6 +67,10 @@ jobs:
           ls -lh backups | tail -n +2
           REMOTE
           echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Restore test
+        run: |
+          ssh -i ~/.ssh/id_deploy "$USER@$HOST" "cd '$APP_DIR' && NAME='${{ steps.dump.outputs.name }}' bash -s" < scripts/restore-test.sh
 
       - name: Copy an encrypted copy off the server
         if: env.PASSPHRASE != ''
