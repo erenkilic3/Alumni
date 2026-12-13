@@ -89,7 +89,9 @@ jobs:
               touch .env
               sed -i '/^GIT_COMMIT=/d' .env
               echo "GIT_COMMIT=$GIT_COMMIT" >> .env
-              docker compose up -d --build --remove-orphans server client
+              # --renew-anon-volumes: node_modules lives in an anonymous volume, which compose would
+              # otherwise carry over, so new or upgraded packages in the image never reached the app.
+              docker compose up -d --build --renew-anon-volumes --remove-orphans server client
               for i in $(seq 1 40); do
                 health="$(curl -fsS http://127.0.0.1:5001/api/health 2>/dev/null || true)"
                 if [[ "$health" == *"\"commit\":\"$commit\""* && "$health" == *'"postgresConnected":true'* ]] \
@@ -185,7 +187,7 @@ jobs:
             touch .env
             sed -i '/^GIT_COMMIT=/d' .env
             echo "GIT_COMMIT=$PREV" >> .env
-            GIT_COMMIT="$PREV" docker compose up -d --build --remove-orphans server client
+            GIT_COMMIT="$PREV" docker compose up -d --build --renew-anon-volumes --remove-orphans server client
             for i in $(seq 1 40); do
               if curl -fsS http://127.0.0.1:5001/api/health 2>/dev/null | grep -q "\"commit\":\"$PREV\""; then
                 echo "Rolled back to $PREV"; exit 0

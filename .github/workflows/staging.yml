@@ -109,7 +109,9 @@ jobs:
             setv GIT_COMMIT "$COMMIT"
 
             DC="docker compose -p alumni-staging -f docker-compose.yml -f docker-compose.staging.yml"
-            $DC up -d --build --remove-orphans
+            # --renew-anon-volumes: node_modules comes from the new image, not the old container.
+            # (The database is in a named volume, which this leaves alone.)
+            $DC up -d --build --renew-anon-volumes --remove-orphans
             ok=0
             for i in $(seq 1 50); do
               health="$(curl -fsS http://127.0.0.1:5101/api/health 2>/dev/null || true)"
