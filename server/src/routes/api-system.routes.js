@@ -33,7 +33,9 @@ router.get('/api/admin/system', admin, async (req, res, next) => {
         environment: process.env.NODE_ENV || 'development',
         node: process.version,
         memoryMb: Math.round(mem.rss / 1024 / 1024),
-        database: db.isDbConnected ? 'connected' : 'in-memory'
+        database: db.isDbConnected ? 'connected' : 'in-memory',
+        // Where the sign-in signing secret comes from: env (AUTH_SECRET), database, or process (lost on restart).
+        signingSecret: require('../middlewares/auth.middleware').secretSource()
       },
       live: {
         membersConnected: require('../services/realtime.service').connectedCount(),

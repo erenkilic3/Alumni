@@ -1432,6 +1432,7 @@
             + tile('Database', sv.database === 'connected' ? 'Connected' : 'In-memory', sv.database === 'connected' ? 'sys-ok' : 'sys-bad')
             + tile('Version', sv.commit || '—')
             + tile('Memory', sv.memoryMb + ' MB')
+            + tile('Sign-in key', sv.signingSecret === 'env' ? 'Server setting' : sv.signingSecret === 'database' ? 'Kept in the database' : 'Lost on restart', sv.signingSecret === 'process' ? 'sys-bad' : 'sys-ok')
             + tile('Errors (24h)', String(data.errors.last24h), data.errors.last24h ? 'sys-bad' : 'sys-ok')
             + (data.live ? tile('Members online', String(data.live.membersConnected)) : '')
             + (data.live && data.live.push ? tile('Push devices', String(data.live.push.subscriptions == null ? '—' : data.live.push.subscriptions)) : '');

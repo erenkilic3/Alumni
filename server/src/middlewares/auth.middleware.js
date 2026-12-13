@@ -19,14 +19,24 @@ const SESSION_COOKIE = 'as_session';
 const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const revokedTokens = new Set(); // sha256 hashes of logged-out tokens
 
-// Tokens are HMAC-signed. Set AUTH_SECRET in the environment so sessions survive restarts;
-// without it a random per-process secret is used and everyone is signed out on restart.
-const AUTH_SECRET = process.env.AUTH_SECRET && process.env.AUTH_SECRET.length >= 32
-  ? process.env.AUTH_SECRET
-  : crypto.randomBytes(32).toString('hex');
-if (!process.env.AUTH_SECRET || process.env.AUTH_SECRET.length < 32) {
-  console.warn('⚠️ AUTH_SECRET is not set (or shorter than 32 chars): using a random secret; sessions reset on every restart.');
+// Tokens are HMAC-signed with AUTH_SECRET from the environment. Without it, a secret is
+// generated once and kept in the database (app_settings), so sessions and two-step sign-in
+// secrets still survive restarts and deploys; with no database at all it is per process.
+const SECRET_FROM_ENV = Boolean(process.env.AUTH_SECRET && process.env.AUTH_SECRET.length >= 32);
+let AUTH_SECRET = SECRET_FROM_ENV ? process.env.AUTH_SECRET : crypto.randomBytes(32).toString('hex');
+let secretSource = SECRET_FROM_ENV ? 'env' : 'process';
+if (!SECRET_FROM_ENV) {
+  console.warn('⚠️ AUTH_SECRET is not set (or shorter than 32 chars): using a secret kept in the database (or per process without one).');
+  db.onConnect(async () => {
+    const Settings = require('../models/settings.model');
+    const stored = await Settings.get('auth_secret_fallback');
+    if (typeof stored === 'string' && stored.length >= 32) AUTH_SECRET = stored;
+    else await Settings.set('auth_secret_fallback', AUTH_SECRET);
+    secretSource = 'database';
+  });
 }
+/** The signing secret (also the key for sealing two-step sign-in secrets). */
+const authSecret = () => AUTH_SECRET;
 
 function sign(payloadB64) {
   return crypto.createHmac('sha256', AUTH_SECRET).update(payloadB64).digest('base64url');
@@ -424,6 +434,8 @@ module.exports.requireOwnershipOrAdmin = requireOwnershipOrAdmin;
 module.exports.requireOwnerOrAdmin = requireOwnerOrAdmin;
 module.exports.issueToken = issueToken;
 module.exports.TOKEN_TTL_MS = TOKEN_TTL_MS;
+module.exports.authSecret = authSecret;
+module.exports.secretSource = () => secretSource;
 module.exports.signLink = signLink;
 module.exports.verifyLink = verifyLink;
 module.exports.setSessionCookie = setSessionCookie;

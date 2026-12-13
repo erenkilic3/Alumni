@@ -2,8 +2,8 @@
  * Time-based one-time codes (RFC 6238, as used by Google Authenticator, Microsoft
  * Authenticator, 1Password, Authy...): 6 digits, 30-second steps, HMAC-SHA1.
  *
- * Secrets are stored encrypted (AES-256-GCM, key derived from AUTH_SECRET), so a copy
- * of the database alone is not enough to produce codes.
+ * Secrets are stored encrypted (AES-256-GCM, key derived from the signing secret): with
+ * AUTH_SECRET set in the environment, a copy of the database alone can't produce codes.
  */
 const crypto = require('crypto');
 
@@ -83,11 +83,7 @@ function otpauthUri(secret, account, issuer = 'AlumniSphere') {
 /* ------------------------------------------------------------------ storage encryption */
 
 function key() {
-  const secret = process.env.AUTH_SECRET && process.env.AUTH_SECRET.length >= 32 ? process.env.AUTH_SECRET : null;
-  if (!secret) {
-    if (!key.fallback) key.fallback = crypto.randomBytes(32);
-    return key.fallback;
-  }
+  const secret = require('../middlewares/auth.middleware').authSecret();
   return crypto.createHash('sha256').update('totp-at-rest:' + secret).digest();
 }
 
