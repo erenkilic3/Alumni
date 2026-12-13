@@ -65,6 +65,7 @@ jobs:
           mv "backups/$NAME.partial" "backups/$NAME"
           chmod 600 "backups/$NAME"
           find backups -name 'alumni-*.sql.gz' -mtime +14 -delete
+          find backups -name 'alumni-*.partial' -mmin +60 -delete   # unfinished dumps from failed runs
           echo "Saved backups/$NAME ($size bytes). On the server now:"
           ls -lh backups | tail -n +2
           REMOTE
