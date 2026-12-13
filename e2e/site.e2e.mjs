@@ -832,6 +832,40 @@ scenario('notification preferences: a member turns event notifications off and m
   assert.ok(!n.json.notifications.some((x) => x.type === 'group_post'), 'muted group sends nothing');
 });
 
+scenario('invitations: an admin checks and sends a CSV, the invitee sets a password and lands on their dashboard', async (page) => {
+  const tag = Date.now().toString(36);
+  const csv = `name,email,role,department,graduationYear,company\nNazlı Davetli,nazli.${tag}@invite.test,alumni,Computer Engineering,2015,Globex\nBroken,not-an-email,alumni,,,\n`;
+  await page.signIn(admin);
+  await page.goto('/admin');
+  await page.click('.panel-tab[data-pane="invitations"]');
+  await page.fill('#invCsv', csv);
+  await page.click('#invCheck');
+  await page.waitFor(`document.querySelector('#invPreview .inv-table') && document.getElementById('invSend')`, { message: 'preview' });
+  assert.match(await page.text('#invPreview'), /Email address is not valid/);
+  assert.equal(await page.eval(`document.getElementById('invSend').textContent`), 'Send 1 invitation');
+  await page.click('#invSend');
+  await page.waitFor(`document.querySelector('#invResults [data-copy-link]')`, { message: 'results with a link' });
+  assert.match(await page.text('#invResults'), /Email not sent \(no mail service\)/);
+  await page.waitFor(`/Nazlı Davetli/.test(document.getElementById('invList').textContent)`, { message: 'listed as waiting' });
+
+  // Get the link the way an admin would hand it over, then open it signed out.
+  const pending = await api('GET', '/api/admin/invitations?status=pending', { token: admin.token });
+  const inv = pending.json.invitations.find((r) => r.email === `nazli.${tag}@invite.test`);
+  const again = await api('POST', `/api/admin/invitations/${inv.id}/resend`, { token: admin.token });
+  const link = new URL(again.json.link);
+  await page.eval(`localStorage.removeItem('alumni_auth_token'), localStorage.removeItem('alumni_auth_user'), true`);
+  await page.goto(link.pathname + link.search);
+  await page.waitFor(`document.getElementById('invForm') && location.search === ''`, { message: 'invitation form, token out of the address bar' });
+  assert.match(await page.text('.inv-facts'), /Globex/);
+  await page.fill('#invPass', 'password123');
+  await page.fill('#invPass2', 'password999');
+  await page.eval(`document.getElementById('invForm').requestSubmit(), true`);
+  await page.waitFor(`document.getElementById('invMsg').textContent === 'Passwords do not match.'`, { message: 'mismatch' });
+  await page.fill('#invPass2', 'password123');
+  await page.eval(`document.getElementById('invForm').requestSubmit(), true`);
+  await page.waitFor(`location.pathname === '/alumni-portal' && localStorage.getItem('alumni_auth_token')`, { message: 'signed in on the dashboard' });
+});
+
 scenario('mobile: navigation and pages fit a phone screen', async (page) => {
   const student = verified(await member('STUDENT', { name: 'Ece Mobil' }));
   await page.signIn(student);

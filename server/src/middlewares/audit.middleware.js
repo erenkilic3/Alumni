@@ -12,7 +12,8 @@ const PERSONAL = [
   /^\/api\/me(\/|$)/, /^\/api\/(login|logout|register|forgot-password|reset-password|auth\/)/,
   /^\/api\/alumni\/[^/]+\/(contact|mentorship|referral)$/, /^\/api\/(mentorships|referrals)\//, /^\/api\/events\/[^/]+\/rsvp$/,
   /^\/api\/jobs\/[^/]+\/save$/, /^\/api\/reports$/, /^\/api\/users\/[^/]+\/block$/, /^\/api\/notifications/,
-  /^\/api\/verify/, /^\/api\/me$/, /^\/api\/groups\/[^/]+\/join$/, /^\/api\/groups\/[^/]+\/posts$/
+  /^\/api\/verify/, /^\/api\/me$/, /^\/api\/groups\/[^/]+\/join$/, /^\/api\/groups\/[^/]+\/posts$/,
+  /^\/api\/admin\/invitations\/check$/, /^\/api\/invitations\//
 ];
 
 const SINGULAR = { user: 'users', job: 'jobs', announcement: 'announcements', application: 'applications' };
@@ -60,6 +61,13 @@ function describe(method, path, body, before) {
   if (path === '/api/admin/settings/verification') {
     const list = body && Array.isArray(body.schoolDomains) ? body.schoolDomains.join(', ') : '';
     return { action: 'settings.verification', summary: `Set school email domains: ${list || '(none)'}`.slice(0, 300) };
+  }
+  if (path === '/api/admin/invitations') return { action: 'invitation.send', targetType: 'invitation', summary: 'Sent invitations' };
+  if ((m = path.match(/^\/api\/admin\/invitations\/([^/]+)\/resend$/))) {
+    return { action: 'invitation.resend', targetType: 'invitation', targetId: m[1], summary: `Sent invitation #${m[1]} again` };
+  }
+  if ((m = path.match(/^\/api\/admin\/invitations\/([^/]+)$/)) && method === 'DELETE') {
+    return { action: 'invitation.revoke', targetType: 'invitation', targetId: m[1], summary: `Withdrew invitation #${m[1]}` };
   }
   if (path === '/api/admin/mail/test') return { action: 'mail.test', summary: 'Sent a test email' };
   if (path === '/api/admin/job-reminders') return { action: 'jobs.reminders', summary: 'Ran job deadline reminders' };

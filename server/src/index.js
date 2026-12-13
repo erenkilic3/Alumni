@@ -33,7 +33,17 @@ app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 // Centralized PostgreSQL Database Module
 const db = require('./db');
-db.connectDb();
+// The first connection also creates or updates the tables. Until it has finished (or
+// failed), API requests wait, so nothing runs against a half-built schema at startup.
+let dbStarting = true;
+const dbFirstConnect = db.connectDb().catch(() => false).finally(() => { dbStarting = false; });
+app.use('/api/', (req, res, next) => {
+  if (!dbStarting) return next();
+  let done = false;
+  const go = () => { if (!done) { done = true; next(); } };
+  const timer = setTimeout(go, 30000);
+  dbFirstConnect.then(() => { clearTimeout(timer); go(); });
+});
 
 app.use(requireDatabaseInProduction);
 app.use('/api/', limits.api);
@@ -495,6 +505,7 @@ app.use(require('./routes/api-live.routes'));
 app.use(require('./routes/api-verification.routes'));
 app.use(require('./routes/api-group.routes'));
 app.use(require('./routes/api-referral.routes'));
+app.use(require('./routes/api-invitation.routes'));
 app.use(require('./routes/api-account.routes'));
 app.use(require('./routes/api-event.routes'));
 app.use(require('./routes/api-mentorship.routes'));

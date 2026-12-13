@@ -509,6 +509,25 @@
     [data-theme="dark"] .user-verified { color: #8fdcaa; }
     .user-suspended { display: inline-block; margin-top: 4px; font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--danger, #b42318); }
     .tab-pane.active { display: block; }
+    .inv-import { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 10px; }
+    .inv-filename { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+    .inv-link { margin-left: auto; font-size: 13px; text-decoration: underline; color: var(--ink-soft); }
+    .inv-csv { width: 100%; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface-raised); color: var(--ink); font: 12px/1.5 var(--font-mono); resize: vertical; }
+    .inv-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 10px; }
+    .inv-actions label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+    .inv-summary { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 16px 0 10px; font-size: 13px; color: var(--ink-soft); }
+    .inv-summary b { color: var(--ink); }
+    .inv-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .inv-table th { text-align: left; font-size: 11px; font-weight: 600; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+    .inv-table td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+    .inv-table-wrap { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+    .inv-st { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; padding: 1px 7px; border-radius: 6px; background: var(--surface-tint); color: var(--ink-soft); white-space: nowrap; }
+    .inv-st.ok { background: #e7f6ec; color: #17693a; }
+    .inv-st.warn { background: var(--clay-wash); color: var(--clay); }
+    [data-theme="dark"] .inv-st.ok { background: #17321f; color: #8fdcaa; }
+    .inv-results { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 16px 18px; margin-bottom: 22px; }
+    .inv-results h3 { margin: 0 0 6px; font-size: 16px; }
+    .inv-results p { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
 
     /* Create Forms */
     .create-box {
@@ -747,6 +766,7 @@
       <button type="button" class="panel-tab" data-pane="jobs">Jobs</button>
       <button type="button" class="panel-tab" data-pane="applications">Applications</button>
       <button type="button" class="panel-tab" data-pane="reports">Reports<span class="tab-count" id="reportCount" hidden></span></button>
+      <button type="button" class="panel-tab" data-pane="invitations">Invitations</button>
       <button type="button" class="panel-tab" data-pane="verifications">Verifications<span class="tab-count" id="verifCount" hidden></span></button>
       <button type="button" class="panel-tab" data-pane="system">System<span class="tab-count" id="errorCount" hidden></span></button>
     </div>
@@ -963,6 +983,47 @@
         </section>
 
         <!-- Verifications Pane -->
+        <section id="pane-invitations" class="tab-pane">
+          <div class="create-box">
+            <h3>Import members from a CSV</h3>
+            <p class="verif-help">One person per row, with the column names in the first row. Required: name, email. Optional: role (alumni or student), department, graduationYear, company, jobTitle. Turkish column names work too. Graduates who accept are marked as verified.</p>
+            <div class="inv-import">
+              <label class="btn btn-outline btn-sm" for="invFile">Choose CSV file</label>
+              <input type="file" id="invFile" accept=".csv,text/csv,text/plain" class="visually-hidden">
+              <span id="invFileName" class="inv-filename">No file chosen</span>
+              <a href="#" id="invTemplate" class="inv-link">Download a template</a>
+            </div>
+            <label class="visually-hidden" for="invCsv">CSV contents</label>
+            <textarea id="invCsv" class="inv-csv" rows="5" placeholder="…or paste the rows here, starting with the header row" spellcheck="false"></textarea>
+            <div class="inv-actions">
+              <button type="button" class="btn btn-outline btn-sm" id="invCheck">Check the file</button>
+            </div>
+            <div id="invPreview"></div>
+          </div>
+
+          <div class="create-box">
+            <h3>Invite one person</h3>
+            <form id="invOneForm" class="form-grid" novalidate>
+              <div class="field"><label for="invName">Full name</label><input id="invName" maxlength="120" required></div>
+              <div class="field"><label for="invEmail">Email</label><input id="invEmail" type="email" maxlength="255" required></div>
+              <div class="field"><label for="invRole">Account type</label><select id="invRole"><option value="ALUMNI">Alumni</option><option value="STUDENT">Student</option></select></div>
+              <div class="field"><label for="invDept">Department</label><input id="invDept" maxlength="120"></div>
+              <div class="field"><label for="invYear">Graduation year</label><input id="invYear" inputmode="numeric" maxlength="4"></div>
+              <button type="submit" class="btn btn-primary">Send invitation</button>
+            </form>
+          </div>
+
+          <div id="invResults"></div>
+
+          <div class="report-filter" role="group" aria-label="Show invitations">
+            <button type="button" data-inv-status="pending" aria-pressed="true">Waiting</button>
+            <button type="button" data-inv-status="accepted" aria-pressed="false">Signed up</button>
+            <button type="button" data-inv-status="expired" aria-pressed="false">Expired</button>
+            <button type="button" data-inv-status="revoked" aria-pressed="false">Withdrawn</button>
+          </div>
+          <div id="invList" class="report-list"></div>
+        </section>
+
         <section id="pane-verifications" class="tab-pane">
           <div class="create-box">
             <h3>School email domains</h3>
@@ -1113,6 +1174,7 @@
           renderUsers(data.users || []);
           loadReports();
           loadVerifications();
+          loadInvitations();
           loadAudit(false);
           loadSystem();
           renderAlumni(data.alumni || []);
@@ -1297,6 +1359,197 @@
         if (reason === null) return;
         apiMutate('/api/admin/users/' + encodeURIComponent(id) + '/suspension', 'PUT', { reason }, 'Suspended ' + btn.dataset.name);
       });
+
+      // ---- Invitations
+      const INV_ROW = { new: ['Will be invited', 'ok'], resend: ['Invited before: sends a new link', ''], member: ['Already a member: skipped', ''], duplicate: ['Repeated in the file: skipped', 'warn'], invalid: ['Error', 'warn'] };
+      const INV_ROLE = { ALUMNI: 'Alumni', STUDENT: 'Student' };
+      const MAIL_OK = ['SENT', 'DELIVERED', 'QUEUED'];
+      const MAIL_TEXT = { SENT: 'Email sent', DELIVERED: 'Email sent', QUEUED: 'Email sent', SIMULATED: 'Email not sent (no mail service)', FAILED: 'Email failed', NOT_SENT: 'Not emailed' };
+      let invStatus = 'pending';
+      let lastLinks = [];
+      const invCsv = document.getElementById('invCsv');
+      const invPreview = document.getElementById('invPreview');
+      const invResults = document.getElementById('invResults');
+      async function invCall(method, path, body) {
+        const res = await fetch(API_BASE + path, { method, headers: getAuthHeaders(body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) throw new Error(data.error || 'Something went wrong. Please try again.');
+        return data;
+      }
+      function download(name, text, type) {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([text], { type }));
+        a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      }
+      document.getElementById('invFile').addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (!file) return;
+        if (file.size > 900 * 1024) { showBanner('The file is too large. Split it into files of up to 1000 people.', true); return; }
+        invCsv.value = await file.text();
+        document.getElementById('invFileName').textContent = file.name;
+        invPreview.innerHTML = '';
+      });
+      document.getElementById('invTemplate').addEventListener('click', async (e) => {
+        e.preventDefault();
+        const res = await fetch(API_BASE + '/api/admin/invitations/template.csv', { headers: getAuthHeaders() }).catch(() => null);
+        if (res && res.ok) download('alumnisphere-invitations-template.csv', await res.text(), 'text/csv;charset=utf-8');
+      });
+      document.getElementById('invCheck').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        try {
+          const data = await invCall('POST', '/api/admin/invitations/check', { csv: invCsv.value });
+          const s = data.summary;
+          const toSend = s.new + s.resend;
+          invPreview.innerHTML = `
+            <div class="inv-summary">
+              <span><span>Rows</span> <b>${s.total}</b></span>
+              <span><span>To invite</span> <b>${s.new}</b></span>
+              <span><span>New link</span> <b>${s.resend}</b></span>
+              <span><span>Already members</span> <b>${s.member}</b></span>
+              <span><span>Errors</span> <b>${s.invalid + s.duplicate}</b></span>
+            </div>
+            <div class="inv-table-wrap"><table class="inv-table">
+              <thead><tr><th>Row</th><th>Name</th><th>Email</th><th>Account type</th><th>Result</th></tr></thead>
+              <tbody>${data.rows.map((r) => `<tr>
+                <td>${r.line}</td>
+                <td class="user-content">${escapeHtml(r.entry.name || '')}</td>
+                <td class="user-content">${escapeHtml(r.entry.email || '')}</td>
+                <td>${escapeHtml(INV_ROLE[r.entry.role] || r.entry.role || '')}</td>
+                <td><span class="inv-st ${INV_ROW[r.status][1]}">${INV_ROW[r.status][0]}</span>${r.errors.length ? `<div>${r.errors.map((x) => `<div>${escapeHtml(x)}</div>`).join('')}</div>` : ''}</td>
+              </tr>`).join('')}</tbody>
+            </table></div>
+            <div class="inv-actions">
+              <label><input type="checkbox" id="invSendMail" checked> <span>Email the invitations</span></label>
+              <button type="button" class="btn btn-primary btn-sm" id="invSend"${toSend ? '' : ' disabled'}>${toSend === 1 ? 'Send 1 invitation' : 'Send ' + toSend + ' invitations'}</button>
+            </div>`;
+          const send = document.getElementById('invSend');
+          send.addEventListener('click', async () => {
+            send.disabled = true;
+            try {
+              const out = await invCall('POST', '/api/admin/invitations', { csv: invCsv.value, send: document.getElementById('invSendMail').checked });
+              showResults(out);
+              invPreview.innerHTML = '';
+              invCsv.value = '';
+              document.getElementById('invFileName').textContent = 'No file chosen';
+              loadInvitations();
+            } catch (err) { showBanner(err.message, true); send.disabled = false; }
+          });
+        } catch (err) {
+          invPreview.innerHTML = '';
+          showBanner(err.message, true);
+        } finally { btn.disabled = false; }
+      });
+      document.getElementById('invOneForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const entry = {
+          name: document.getElementById('invName').value, email: document.getElementById('invEmail').value,
+          role: document.getElementById('invRole').value, department: document.getElementById('invDept').value,
+          graduationYear: document.getElementById('invYear').value
+        };
+        try {
+          const out = await invCall('POST', '/api/admin/invitations', { entry, send: true });
+          showResults(out);
+          e.target.reset();
+          loadInvitations();
+        } catch (err) { showBanner(err.message, true); }
+      });
+      function showResults(out) {
+        const rows = out.results.filter((r) => r.link);
+        lastLinks = rows;
+        const unsent = rows.filter((r) => !MAIL_OK.includes(r.emailStatus)).length;
+        invResults.innerHTML = `
+          <div class="inv-results">
+            <h3>${rows.length === 1 ? '1 invitation ready' : rows.length + ' invitations ready'}</h3>
+            <p>${unsent ? 'Some invitations were not emailed. Copy their links and send them yourself, or download them all as a file. Links are shown only now; sending again makes a new one.' : 'Everyone was emailed. The links are valid for 14 days.'}</p>
+            <div class="inv-table-wrap"><table class="inv-table">
+              <thead><tr><th>Name</th><th>Email</th><th>Email status</th><th></th></tr></thead>
+              <tbody>${rows.map((r, i) => `<tr>
+                <td class="user-content">${escapeHtml(r.name)}</td>
+                <td class="user-content">${escapeHtml(r.email)}</td>
+                <td><span class="inv-st ${MAIL_OK.includes(r.emailStatus) ? 'ok' : 'warn'}">${MAIL_TEXT[r.emailStatus] || escapeHtml(r.emailStatus)}</span></td>
+                <td><button type="button" class="btn btn-outline btn-sm" data-copy-link="${i}">Copy link</button></td>
+              </tr>`).join('')}</tbody>
+            </table></div>
+            <div class="inv-actions">
+              <button type="button" class="btn btn-outline btn-sm" id="invDownload">Download links (CSV)</button>
+              ${out.summary.member ? `<span class="inv-filename"><span>Already members, skipped:</span> ${out.summary.member}</span>` : ''}
+            </div>
+          </div>`;
+        showBanner(rows.length === 1 ? 'Invitation created' : rows.length + ' invitations created');
+      }
+      async function copyText(btn, text) {
+        try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; }
+        catch (_) { window.prompt('Copy this link:', text); }
+        setTimeout(() => { btn.textContent = 'Copy link'; }, 2000);
+      }
+      invResults.addEventListener('click', (e) => {
+        const copy = e.target.closest('[data-copy-link]');
+        if (copy) { copyText(copy, lastLinks[Number(copy.dataset.copyLink)].link); return; }
+        if (e.target.closest('#invDownload')) {
+          const q = (v) => '"' + String(v || '').replace(/"/g, '""') + '"';
+          const csv = '﻿name,email,link\r\n' + lastLinks.map((r) => [q(r.name), q(r.email), q(r.link)].join(',')).join('\r\n') + '\r\n';
+          download('alumnisphere-invitation-links.csv', csv, 'text/csv;charset=utf-8');
+        }
+      });
+      async function loadInvitations() {
+        const list = document.getElementById('invList');
+        try {
+          const data = await invCall('GET', '/api/admin/invitations?status=' + invStatus);
+          if (!data.invitations.length) {
+            list.innerHTML = '<div class="reports-empty">' + ({ pending: 'No invitations are waiting.', accepted: 'Nobody has joined from an invitation yet.', expired: 'No expired invitations.', revoked: 'No withdrawn invitations.' }[invStatus]) + '</div>';
+            return;
+          }
+          list.innerHTML = data.invitations.map((r) => `
+            <article class="report-card" data-inv="${escapeHtml(r.id)}">
+              <div class="report-top">
+                <span class="report-reason">${escapeHtml(INV_ROLE[r.role] || r.role)}</span>
+                ${r.emailStatus ? `<span class="inv-st ${MAIL_OK.includes(r.emailStatus) ? 'ok' : 'warn'}">${MAIL_TEXT[r.emailStatus] || escapeHtml(r.emailStatus)}</span>` : ''}
+                <time class="report-time" datetime="${escapeHtml(r.lastSentAt)}">${escapeHtml(when(r.lastSentAt))}</time>
+              </div>
+              <p class="report-title user-content">${escapeHtml(r.name)}</p>
+              <p class="report-meta user-content">${escapeHtml(r.email)}</p>
+              <div class="verif-facts">
+                ${r.department ? `<span><span>Department</span> <b class="user-content">${escapeHtml(r.department)}</b></span>` : ''}
+                ${r.graduationYear ? `<span><span>Class of</span> <b>${escapeHtml(r.graduationYear)}</b></span>` : ''}
+                ${r.status === 'accepted' ? `<span><span>Signed up</span> <b>${escapeHtml(when(r.acceptedAt))}</b></span>` : `<span><span>Sent</span> <b>${r.sentCount}×</b></span>`}
+              </div>
+              ${r.status === 'pending' || r.status === 'expired' ? `
+                <div class="report-actions">
+                  <button type="button" class="btn btn-outline btn-sm" data-inv-act="resend">Send again</button>
+                  <button type="button" class="btn btn-outline btn-sm" data-inv-act="revoke">Withdraw</button>
+                </div>` : ''}
+            </article>`).join('');
+        } catch (err) {
+          list.innerHTML = '<div class="reports-empty">' + escapeHtml(err.message) + '</div>';
+        }
+      }
+      document.getElementById('invList').addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-inv-act]');
+        if (!btn) return;
+        const card = btn.closest('[data-inv]');
+        const id = card.dataset.inv;
+        if (btn.dataset.invAct === 'revoke' && !window.confirm('Withdraw this invitation? Its link stops working.')) return;
+        btn.disabled = true;
+        try {
+          if (btn.dataset.invAct === 'revoke') {
+            await invCall('DELETE', '/api/admin/invitations/' + encodeURIComponent(id));
+            showBanner('Invitation withdrawn');
+          } else {
+            const out = await invCall('POST', '/api/admin/invitations/' + encodeURIComponent(id) + '/resend');
+            showResults({ results: [{ ...out.invitation, link: out.link, emailStatus: out.emailStatus }], summary: { member: 0 } });
+          }
+          loadInvitations();
+        } catch (err) { showBanner(err.message, true); btn.disabled = false; }
+      });
+      document.querySelectorAll('[data-inv-status]').forEach((b) => b.addEventListener('click', () => {
+        invStatus = b.dataset.invStatus;
+        document.querySelectorAll('[data-inv-status]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        loadInvitations();
+      }));
 
       // ---- Graduate verification
       let verifStatus = 'pending';

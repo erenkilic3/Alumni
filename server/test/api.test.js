@@ -1565,3 +1565,81 @@ test('notification preferences: members turn kinds off for the bell or devices, 
   const exp = JSON.parse((await api('GET', '/api/me/export', { token: fan.token })).text);
   assert.equal(exp.notificationPrefs.categories.events.inApp, false);
 });
+
+test('invitations: admins import a CSV, invitees accept with a password, links are single-use', async () => {
+  const adminTok = await adminToken();
+  const outsider = await register('invoutsider', 'STUDENT');
+  const tag = uid.replace(/[^a-z0-9]/g, '');
+  const csv = [
+    'Ad Soyad;E-posta;Rol;Bölüm;Mezuniyet Yılı;Şirket;Unvan',
+    `"Ayşe; Yılmaz";ayse.${tag}@invite.test;mezun;Computer Engineering;2016;Acme;Engineer`,
+    `Can Demir;can.${tag}@invite.test;öğrenci;Industrial Engineering;;;`,
+    `Bad Row;not-an-email;mezun;;1890;;`,
+    `Ayşe Again;AYSE.${tag}@invite.test;mezun;;;;`,
+    `Existing;${outsider.email};student;;;;`
+  ].join('\n');
+
+  assert.equal((await api('POST', '/api/admin/invitations/check', { token: outsider.token, body: { csv } })).status, 403);
+  assert.equal((await api('POST', '/api/admin/invitations/check', { token: adminTok, body: { csv: 'foo,bar\n1,2' } })).status, 400, 'needs name and email columns');
+  const check = await api('POST', '/api/admin/invitations/check', { token: adminTok, body: { csv } });
+  assert.equal(check.status, 200, check.text);
+  assert.deepEqual(check.json.summary, { total: 5, new: 2, resend: 0, member: 1, duplicate: 1, invalid: 1 });
+  assert.equal(check.json.rows[0].entry.name, 'Ayşe; Yılmaz', 'quoted cell with the delimiter');
+  assert.equal(check.json.rows[1].entry.role, 'STUDENT');
+  assert.equal(check.json.rows[2].errors.length, 2);
+
+  // Send (no mail service in tests, so the emails are simulated and the links come back to copy).
+  const sent = await api('POST', '/api/admin/invitations', { token: adminTok, body: { csv } });
+  assert.equal(sent.status, 201, sent.text);
+  assert.equal(sent.json.summary.invited, 2);
+  const ayse = sent.json.results.find((r) => r.email === `ayse.${tag}@invite.test`);
+  assert.match(ayse.link, /\/invite\?token=/);
+  const token = decodeURIComponent(ayse.link.split('token=')[1]);
+
+  const list = await api('GET', '/api/admin/invitations?status=pending', { token: adminTok });
+  assert.ok(list.json.invitations.some((r) => r.email === `ayse.${tag}@invite.test` && r.emailStatus));
+  assert.ok(!JSON.stringify(list.json).includes(token), 'the link is not stored or listed');
+
+  // The invitee sees their details, then accepts.
+  assert.equal((await api('GET', '/api/invitations/nonsense-token-that-is-long-enough')).status, 404);
+  const view = await api('GET', `/api/invitations/${encodeURIComponent(token)}`);
+  assert.equal(view.status, 200, view.text);
+  assert.equal(view.json.invitation.company, 'Acme');
+  assert.equal(view.json.invitation.invitedBy, undefined);
+  assert.equal((await api('POST', `/api/invitations/${encodeURIComponent(token)}/accept`, { body: { password: 'short' } })).status, 400);
+  assert.equal((await api('POST', `/api/invitations/${encodeURIComponent(token)}/accept`, { body: { password: 'password123', confirmPassword: 'nope' } })).status, 400);
+  const acc = await api('POST', `/api/invitations/${encodeURIComponent(token)}/accept`, { body: { password: 'password123', confirmPassword: 'password123' } });
+  assert.equal(acc.status, 201, acc.text);
+  assert.equal(acc.json.user.emailVerified, true);
+  assert.ok(acc.json.user.verifiedAt, 'graduates from the school list are verified');
+  assert.equal(acc.json.alumniProfile.company, 'Acme');
+  assert.equal(acc.json.alumniProfile.graduationYear, 2016);
+  assert.equal((await api('POST', `/api/invitations/${encodeURIComponent(token)}/accept`, { body: { password: 'password123' } })).status, 404, 'single use');
+  const login = await api('POST', '/api/login', { body: { email: `ayse.${tag}@invite.test`, password: 'password123' } });
+  assert.equal(login.status, 200, login.text);
+  assert.equal((await api('GET', '/api/admin/invitations?status=accepted', { token: adminTok })).json.invitations.some((r) => r.email === `ayse.${tag}@invite.test`), true);
+
+  // Sending again replaces the link; withdrawing stops it.
+  const can = (await api('GET', '/api/admin/invitations?status=pending', { token: adminTok })).json.invitations.find((r) => r.email === `can.${tag}@invite.test`);
+  const oldToken = decodeURIComponent(sent.json.results.find((r) => r.email === can.email).link.split('token=')[1]);
+  const again = await api('POST', `/api/admin/invitations/${can.id}/resend`, { token: adminTok });
+  assert.equal(again.status, 200, again.text);
+  assert.equal(again.json.invitation.sentCount, 2);
+  assert.equal((await api('GET', `/api/invitations/${encodeURIComponent(oldToken)}`)).status, 404, 'old link replaced');
+  const newToken = decodeURIComponent(again.json.link.split('token=')[1]);
+  assert.equal((await api('DELETE', `/api/admin/invitations/${can.id}`, { token: adminTok })).status, 200);
+  assert.equal((await api('GET', `/api/invitations/${encodeURIComponent(newToken)}`)).status, 404, 'withdrawn');
+  assert.equal((await api('POST', `/api/admin/invitations/${can.id}/resend`, { token: adminTok })).status, 409);
+
+  // A single entry, validated.
+  assert.equal((await api('POST', '/api/admin/invitations', { token: adminTok, body: { entry: { name: 'X', email: 'bad' } } })).status, 400);
+  const one = await api('POST', '/api/admin/invitations', { token: adminTok, body: { entry: { name: 'Deniz Tek', email: `deniz.${tag}@invite.test`, role: 'STUDENT' }, send: false } });
+  assert.equal(one.status, 201, one.text);
+  assert.equal(one.json.results[0].emailStatus, 'NOT_SENT');
+
+  // Template download and audit entry.
+  const tpl = await api('GET', '/api/admin/invitations/template.csv', { token: adminTok });
+  assert.match(tpl.text, /name,email,role,department,graduationYear,company,jobTitle/);
+  const audit = await api('GET', '/api/admin/audit', { token: adminTok });
+  assert.ok(audit.json.entries.some((e) => e.action === 'invitation.revoke'), audit.text.slice(0, 300));
+});

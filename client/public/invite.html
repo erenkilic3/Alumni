@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#111418">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <title>Accept your invitation — AlumniSphere</title>
+  <meta name="description" content="Accept your invitation and open your AlumniSphere account.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    .inv-page { flex: 1 0 auto; display: grid; place-items: center; padding: 56px 0 88px; }
+    .inv-card { width: min(460px, 100% - 32px); padding: 32px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface, #fff); }
+    .inv-card h1 { margin: 0 0 8px; font-size: 24px; letter-spacing: -0.01em; }
+    .inv-card > p { margin: 0 0 20px; color: var(--muted); line-height: 1.6; }
+    .inv-facts { margin: 0 0 22px; padding: 14px 16px; border-radius: 10px; background: var(--surface-tint, #f6f7f8); display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; }
+    .inv-facts dt { color: var(--muted); }
+    .inv-facts dd { margin: 0; overflow-wrap: anywhere; }
+    .inv-card label { display: block; font-size: 13px; font-weight: 600; margin: 0 0 6px; }
+    .inv-card input { width: 100%; height: 42px; padding: 0 12px; margin-bottom: 14px; border: 1px solid var(--line-strong, var(--line)); border-radius: 8px; background: var(--surface-raised, #fff); color: var(--ink); font: inherit; font-size: 15px; }
+    .inv-card .btn { width: 100%; justify-content: center; }
+    .inv-msg { min-height: 20px; margin: 10px 0 0; font-size: 14px; color: var(--danger, #b42318); }
+    .inv-note { margin: 16px 0 0; font-size: 13px; color: var(--muted); text-align: center; }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="inv-page">
+    <div class="inv-card" id="invCard" aria-live="polite">
+      <div class="skeleton" style="height:24px;width:70%"></div>
+      <div class="skeleton" style="height:14px;width:100%;margin-top:14px"></div>
+      <div class="skeleton" style="height:120px;width:100%;margin-top:20px;border-radius:10px"></div>
+    </div>
+  </main>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const card = document.getElementById('invCard');
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const token = new URLSearchParams(location.search).get('token') || '';
+      const ROLE = { ALUMNI: 'Graduate', STUDENT: 'Student' };
+      const HOME = { ALUMNI: '/alumni-portal', STUDENT: '/student' };
+
+      function dead(title, text) {
+        card.innerHTML = '<h1></h1><p></p><a class="btn btn-primary btn-sm" href="/login">Log in</a>';
+        card.querySelector('h1').textContent = title;
+        card.querySelector('p').textContent = text;
+      }
+      // Keep the link's key out of the browser history; it stays in memory for this page.
+      if (token) history.replaceState(null, '', '/invite');
+      if (!token) { dead('This link is incomplete', 'Open the link from your invitation email again.'); return; }
+
+      fetch(API_BASE + '/api/invitations/' + encodeURIComponent(token))
+        .then((r) => r.json().catch(() => ({})).then((d) => ({ ok: r.ok, d })))
+        .then(({ ok, d }) => {
+          if (!ok || !d.invitation) { dead('This invitation is no longer valid', 'It may have expired or already been used. Ask the alumni office for a new one, or log in if you already have an account.'); return; }
+          const inv = d.invitation;
+          const facts = [
+            ['Name', inv.name], ['Email', inv.email], ['Account', ROLE[inv.role] || inv.role],
+            ['Department', inv.department], ['Class of', inv.graduationYear], ['Company', inv.company], ['Role', inv.jobTitle]
+          ].filter(([, v]) => v);
+          card.innerHTML = `
+            <h1>Welcome to AlumniSphere</h1>
+            <p>You've been invited to join the network of our graduates and students. Choose a password to open your account. You can edit your details later.</p>
+            <dl class="inv-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd class="user-content">${esc(v)}</dd>`).join('')}</dl>
+            <form id="invForm" novalidate>
+              <input type="email" autocomplete="username" value="${esc(inv.email)}" hidden readonly>
+              <label for="invPass">Password</label>
+              <input id="invPass" type="password" autocomplete="new-password" minlength="8" required>
+              <label for="invPass2">Repeat password</label>
+              <input id="invPass2" type="password" autocomplete="new-password" minlength="8" required>
+              <button class="btn btn-primary" type="submit" id="invBtn">Create my account</button>
+              <p class="inv-msg" id="invMsg" role="alert"></p>
+            </form>
+            <p class="inv-note">Already have an account? <a href="/login">Log in</a></p>`;
+          const form = document.getElementById('invForm');
+          form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const msg = document.getElementById('invMsg');
+            const password = document.getElementById('invPass').value;
+            const confirmPassword = document.getElementById('invPass2').value;
+            msg.textContent = '';
+            if (password.length < 8) { msg.textContent = 'Use at least 8 characters.'; return; }
+            if (password !== confirmPassword) { msg.textContent = 'Passwords do not match.'; return; }
+            const btn = document.getElementById('invBtn');
+            btn.disabled = true;
+            const r = await fetch(API_BASE + '/api/invitations/' + encodeURIComponent(token) + '/accept', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password, confirmPassword })
+            }).catch(() => null);
+            const data = r ? await r.json().catch(() => ({})) : {};
+            if (!r || !r.ok || !data.success) { btn.disabled = false; msg.textContent = data.error || 'Something went wrong. Please try again.'; return; }
+            localStorage.setItem('alumni_auth_user', JSON.stringify(data.user));
+            if (data.token) localStorage.setItem('alumni_auth_token', data.token);
+            location.replace(HOME[data.user.role] || '/');
+          });
+        })
+        .catch(() => dead('Something went wrong', 'Please refresh the page in a moment.'));
+    })();
+  </script>
+</body>
+</html>

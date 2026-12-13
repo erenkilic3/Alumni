@@ -393,6 +393,31 @@ async function initDb() {
     `);
     await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uniq_referral_open ON referrals (referrer_user_id, requester_user_id, lower(job_title), lower(company)) WHERE status IN ('PENDING', 'ACCEPTED')`);
     await pool.query('CREATE INDEX IF NOT EXISTS idx_referrals_requester ON referrals (requester_user_id)');
+    // Invitations an admin sent (one by one or from a CSV import); the link holds a random token, only its hash is kept.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS invitations (
+        id BIGSERIAL PRIMARY KEY,
+        email VARCHAR(255) NOT NULL,
+        name VARCHAR(120) NOT NULL,
+        role VARCHAR(16) NOT NULL DEFAULT 'ALUMNI',
+        department VARCHAR(120),
+        graduation_year INTEGER,
+        company VARCHAR(200),
+        job_title VARCHAR(200),
+        token_hash VARCHAR(64) NOT NULL UNIQUE,
+        batch_id VARCHAR(40),
+        invited_by VARCHAR(255),
+        email_status VARCHAR(20),
+        sent_count INTEGER NOT NULL DEFAULT 1,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        last_sent_at TIMESTAMPTZ DEFAULT NOW(),
+        expires_at TIMESTAMPTZ NOT NULL,
+        accepted_at TIMESTAMPTZ,
+        accepted_user_id VARCHAR(255),
+        revoked_at TIMESTAMPTZ
+      );
+    `);
+    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uniq_invitation_open ON invitations (lower(email)) WHERE accepted_at IS NULL AND revoked_at IS NULL`);
     // Jobs a member bookmarked; reminded_at is set once a deadline reminder was sent.
     await pool.query(`
       CREATE TABLE IF NOT EXISTS saved_jobs (

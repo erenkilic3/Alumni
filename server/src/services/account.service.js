@@ -148,6 +148,7 @@ async function deleteAccount(userId) {
   await Mentorships.deleteForUser(user.id).catch(() => 0);
   await Referrals.deleteForUser(user.id).catch(() => 0);
   await NotificationPrefs.deleteForUser(user.id).catch(() => null);
+  await require('../models/invitation.model').forgetUser(user.id).catch(() => null);
   await SavedJobs.deleteForUser(user.id).catch(() => null);
   await Cvs.delete(user.id).catch(() => null);
   if (alumni) await ProfileExtras.delete(alumni.id).catch(() => null);
