@@ -221,7 +221,7 @@
               <div><strong>${esc(jobTitles[a.jobId] || 'Job no longer listed')}</strong><div class="muted">Applied ${esc(new Date(a.createdAt).toLocaleDateString())}</div></div>
               <div style="display:flex;align-items:center;gap:10px;">
                 <span class="status-pill status-${esc(String(a.status).toLowerCase())}">${esc(statusLabel(a.status))}</span>
-                <button type="button" class="btn btn-outline btn-sm" onclick="window.__withdrawApp(${esc(JSON.stringify(String(a.id)))})">Withdraw</button>
+                <button type="button" class="btn btn-outline btn-sm" data-onclick="__withdrawApp" data-args="[${esc(JSON.stringify(String(a.id)))}]">Withdraw</button>
               </div>
             </div>`).join('')
           : '<div class="empty-note">You haven\'t applied to any jobs yet.</div>';

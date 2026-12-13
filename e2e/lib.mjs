@@ -196,6 +196,8 @@ export class Page {
     browser.listeners.add((msg) => {
       if (msg.sessionId !== sessionId) return;
       if (msg.method === 'Runtime.exceptionThrown') this.errors.push(msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text);
+      // Content-Security-Policy violations count as page errors: the site must run under its own policy.
+      if (msg.method === 'Log.entryAdded' && msg.params.entry.source === 'security') this.errors.push('CSP: ' + msg.params.entry.text);
       if (msg.method === 'Page.javascriptDialogOpening') this.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {});
       if (msg.method === 'Page.loadEventFired' && this.loaded) { this.loaded(); this.loaded = null; }
     });
@@ -206,6 +208,7 @@ export class Page {
   async init({ width, height, mobile }) {
     await this.send('Page.enable');
     await this.send('Runtime.enable');
+    await this.send('Log.enable');
     await this.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
   }
 

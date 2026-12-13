@@ -18,6 +18,10 @@ function securityHeaders(req, res, next) {
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   if (req.path.startsWith('/api/')) {
     res.setHeader('Cache-Control', 'no-store');
+    // API answers are data, never pages: nothing in them may run or be framed.
+    if (!/^\/api\/(swagger|docs)/.test(req.path)) {
+      res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    }
   }
   next();
 }

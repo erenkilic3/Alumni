@@ -1,6 +1,8 @@
 const express = require('express');
 const path = require('path');
+const fs = require('fs');
 const seo = require('./seo');
+const { sendHtml } = require('./csp');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -17,6 +19,14 @@ app.use((req, res, next) => {
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self)'
   });
   next();
+});
+
+// Any other .html file (offline page, 404...) also goes out under the content policy.
+app.use((req, res, next) => {
+  if (req.method !== 'GET' || !/^\/[\w-]+\.html$/.test(req.path)) return next();
+  const file = req.path.slice(1);
+  if (!fs.existsSync(path.join(PUBLIC_DIR, file))) return next();
+  return sendHtml(req, res, seo.template(file));
 });
 
 // HTML pages are served by the routes below; static assets get a short cache.
@@ -111,7 +121,7 @@ app.get('/favicon.ico', (req, res) => res.redirect(301, '/favicon.svg'));
 // Anything else is a real 404, not a silent copy of the home page.
 app.use((req, res) => {
   if (req.method === 'GET' && req.accepts('html')) {
-    return res.status(404).sendFile(path.join(PUBLIC_DIR, '404.html'));
+    return sendHtml(req, res, seo.template('404.html'), 404);
   }
   res.status(404).json({ error: 'Not found' });
 });

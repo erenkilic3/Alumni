@@ -541,7 +541,7 @@
               <div><strong><a href="/jobs/${encodeURIComponent(j.id)}">${esc(j.title)}</a></strong><div class="muted">${esc(j.company)} &middot; ${esc(j.location || 'Remote')}</div></div>
               <div style="display:flex;align-items:center;gap:10px;">
                 <span class="status-pill ${j.status === 'ACTIVE' ? 'status-accepted' : ''}">${j.status === 'ACTIVE' ? 'Open' : 'Closed'}</span>
-                <button type="button" class="btn btn-outline btn-sm" onclick="window.__toggleMyJob(${esc(JSON.stringify(String(j.id)))}, '${j.status === 'ACTIVE' ? 'CLOSED' : 'ACTIVE'}')">${j.status === 'ACTIVE' ? 'Close' : 'Reopen'}</button>
+                <button type="button" class="btn btn-outline btn-sm" data-onclick="__toggleMyJob" data-args="[${esc(JSON.stringify(String(j.id)))}, &quot;${j.status === 'ACTIVE' ? 'CLOSED' : 'ACTIVE'}&quot;]">${j.status === 'ACTIVE' ? 'Close' : 'Reopen'}</button>
               </div>
             </div>`).join('')
           : '<div class="empty-note">You haven\'t posted any jobs yet.</div>';

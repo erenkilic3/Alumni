@@ -1844,10 +1844,10 @@
               </select>
             </td>
             <td class="row-actions">
-              <button type="button" class="btn btn-outline btn-sm" onclick="window.__saveUser(${escapeHtml(JSON.stringify(String(u.id)))})">Save</button>
+              <button type="button" class="btn btn-outline btn-sm" data-onclick="__saveUser" data-args="[${escapeHtml(JSON.stringify(String(u.id)))}]">Save</button>
               ${u.role === 'ADMIN' ? '' : `<button type="button" class="btn btn-outline btn-sm" data-verify="${escapeHtml(u.id)}" data-name="${escapeHtml(u.name)}" data-on="${u.verifiedAt ? '1' : ''}">${u.verifiedAt ? 'Unverify' : 'Verify'}</button>`}
               ${u.role === 'ADMIN' ? '' : `<button type="button" class="btn btn-outline btn-sm" data-suspend="${escapeHtml(u.id)}" data-name="${escapeHtml(u.name)}" data-on="${suspensions[u.id] ? '1' : ''}">${suspensions[u.id] ? 'Lift suspension' : 'Suspend'}</button>`}
-              <button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteUser(${escapeHtml(JSON.stringify(String(u.id)))}, ${escapeHtml(JSON.stringify(String(u.name)))})">Delete</button>
+              <button type="button" class="btn btn-danger btn-sm" data-onclick="__deleteUser" data-args="[${escapeHtml(JSON.stringify(String(u.id)))}, ${escapeHtml(JSON.stringify(String(u.name)))}]">Delete</button>
             </td>
           </tr>
         `).join('');
@@ -1862,12 +1862,12 @@
             <td><strong>${escapeHtml(a.name)}</strong><br><span class="mono-id">Class ${escapeHtml(a.graduationYear)} &middot; ${escapeHtml(a.department)}</span></td>
             <td>${escapeHtml(a.company || '—')}<br><span class="mono-id">${escapeHtml(a.role || '')}</span></td>
             <td>
-              <button type="button" class="btn btn-outline btn-sm" onclick="window.__toggleMentor(${escapeHtml(JSON.stringify(String(a.id)))}, ${!a.isMentor})">
+              <button type="button" class="btn btn-outline btn-sm" data-onclick="__toggleMentor" data-args="[${escapeHtml(JSON.stringify(String(a.id)))}, ${!a.isMentor}]">
                 ${a.isMentor ? 'Mentor: ON' : 'Mentor: OFF'}
               </button>
             </td>
             <td>
-              <button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteAlumni(${escapeHtml(JSON.stringify(String(a.id)))}, ${escapeHtml(JSON.stringify(String(a.name)))})">Delete</button>
+              <button type="button" class="btn btn-danger btn-sm" data-onclick="__deleteAlumni" data-args="[${escapeHtml(JSON.stringify(String(a.id)))}, ${escapeHtml(JSON.stringify(String(a.name)))}]">Delete</button>
             </td>
           </tr>
         `).join('');
@@ -1881,19 +1881,19 @@
             <td class="mono-id">#${escapeHtml(ann.id)}</td>
             <td><strong>${escapeHtml(ann.title)}</strong><br><span class="mono-id">${escapeHtml(ann.category || 'GENERAL')} &middot; ${escapeHtml(ann.author || '')}</span></td>
             <td>
-              <select class="inline-select" onchange="window.__updateAnnPriority(${escapeHtml(JSON.stringify(String(ann.id)))}, this.value)">
+              <select class="inline-select" data-onchange="__updateAnnPriority" data-args="[${escapeHtml(JSON.stringify(String(ann.id)))}]" data-pass-value>
                 <option value="NORMAL" ${ann.priority === 'NORMAL' ? 'selected' : ''}>NORMAL</option>
                 <option value="HIGH" ${ann.priority === 'HIGH' ? 'selected' : ''}>HIGH</option>
                 <option value="URGENT" ${ann.priority === 'URGENT' ? 'selected' : ''}>URGENT</option>
               </select>
             </td>
             <td>
-              <button type="button" class="btn btn-outline btn-sm" onclick="window.__togglePin(${escapeHtml(JSON.stringify(String(ann.id)))}, ${!ann.isPinned})">
+              <button type="button" class="btn btn-outline btn-sm" data-onclick="__togglePin" data-args="[${escapeHtml(JSON.stringify(String(ann.id)))}, ${!ann.isPinned}]">
                 ${ann.isPinned ? 'Pinned' : 'Unpinned'}
               </button>
             </td>
             <td>
-              <button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteAnn(${escapeHtml(JSON.stringify(String(ann.id)))})">Delete</button>
+              <button type="button" class="btn btn-danger btn-sm" data-onclick="__deleteAnn" data-args="[${escapeHtml(JSON.stringify(String(ann.id)))}]">Delete</button>
             </td>
           </tr>
         `).join('');
@@ -1908,12 +1908,12 @@
             <td><strong>${escapeHtml(j.title)}</strong><br><span class="mono-id">${escapeHtml(j.company)} &middot; ${escapeHtml(j.location || 'Remote')}</span></td>
             <td>${escapeHtml(j.type || 'Full-Time')}</td>
             <td>
-              <button type="button" class="btn btn-outline btn-sm" onclick="window.__toggleJobStatus(${escapeHtml(JSON.stringify(String(j.id)))}, '${j.status === 'ACTIVE' ? 'CLOSED' : 'ACTIVE'}')">
+              <button type="button" class="btn btn-outline btn-sm" data-onclick="__toggleJobStatus" data-args="[${escapeHtml(JSON.stringify(String(j.id)))}, &quot;${j.status === 'ACTIVE' ? 'CLOSED' : 'ACTIVE'}&quot;]">
                 ${escapeHtml(j.status || 'ACTIVE')}
               </button>
             </td>
             <td>
-              <button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteJob(${escapeHtml(JSON.stringify(String(j.id)))})">Delete</button>
+              <button type="button" class="btn btn-danger btn-sm" data-onclick="__deleteJob" data-args="[${escapeHtml(JSON.stringify(String(j.id)))}]">Delete</button>
             </td>
           </tr>
         `).join('');
@@ -1928,7 +1928,7 @@
             <td><strong>${escapeHtml(app.applicantName || 'Candidate')}</strong><br><span class="mono-id">${escapeHtml(app.applicantEmail || '')}</span></td>
             <td class="mono-id">${escapeHtml(app.jobId)}</td>
             <td>
-              <select class="inline-select" onchange="window.__updateAppStatus(${escapeHtml(JSON.stringify(String(app.id)))}, this.value)">
+              <select class="inline-select" data-onchange="__updateAppStatus" data-args="[${escapeHtml(JSON.stringify(String(app.id)))}]" data-pass-value>
                 <option value="PENDING" ${app.status === 'PENDING' ? 'selected' : ''}>PENDING</option>
                 <option value="REVIEWING" ${app.status === 'REVIEWING' ? 'selected' : ''}>REVIEWING</option>
                 <option value="SHORTLISTED" ${app.status === 'SHORTLISTED' ? 'selected' : ''}>SHORTLISTED</option>
@@ -1937,7 +1937,7 @@
               </select>
             </td>
             <td>
-              <button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteApp(${escapeHtml(JSON.stringify(String(app.id)))})">Delete</button>
+              <button type="button" class="btn btn-danger btn-sm" data-onclick="__deleteApp" data-args="[${escapeHtml(JSON.stringify(String(app.id)))}]">Delete</button>
             </td>
           </tr>
         `).join('');

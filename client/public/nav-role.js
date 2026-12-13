@@ -8,6 +8,36 @@
 (function (global) {
   'use strict';
 
+  // Buttons in rendered lists say what they do with data attributes instead of inline
+  // onclick="" handlers, which the Content-Security-Policy blocks:
+  //   data-onclick="fnName" data-args='["id", true]'  (data-onchange: + data-pass-value adds the value)
+  //   <img data-remove-on-error> drops a picture that fails to load.
+  function callAction(el, kind) {
+    const name = el.getAttribute(kind);
+    if (name === 'reload') { window.location.reload(); return; }
+    const fn = name && name.split('.').reduce((o, k) => (o ? o[k] : undefined), window);
+    if (typeof fn !== 'function') return;
+    let args = [];
+    try { args = JSON.parse(el.getAttribute('data-args') || '[]'); } catch (e) { args = []; }
+    if (el.hasAttribute('data-pass-value')) args.push(el.value);
+    fn.apply(window, args);
+  }
+  if (typeof document !== 'undefined' && !global.__alumniActions) {
+    global.__alumniActions = true;
+    document.addEventListener('click', (e) => {
+      const el = e.target.closest && e.target.closest('[data-onclick]');
+      if (el) callAction(el, 'data-onclick');
+    });
+    document.addEventListener('change', (e) => {
+      const el = e.target.closest && e.target.closest('[data-onchange]');
+      if (el) callAction(el, 'data-onchange');
+    });
+    document.addEventListener('error', (e) => {
+      const t = e.target;
+      if (t && t.tagName === 'IMG' && t.hasAttribute('data-remove-on-error')) t.remove();
+    }, true);
+  }
+
   const IS_LOCAL_CLIENT_DEV =
     typeof window !== 'undefined' &&
     window.location &&
@@ -948,6 +978,10 @@
     window.addEventListener('error', function (e) {
       if (!e || !e.message) return; // failed images/scripts carry no message
       report({ message: String(e.message).slice(0, 500), source: e.filename, line: e.lineno, col: e.colno, stack: e.error && e.error.stack ? String(e.error.stack).slice(0, 3000) : '' });
+    });
+    // Something the content security policy blocked (a script or connection it doesn't allow).
+    document.addEventListener('securitypolicyviolation', function (e) {
+      report({ message: 'Blocked by the content security policy: ' + e.effectiveDirective + ' ' + (e.blockedURI || 'inline'), source: e.sourceFile, line: e.lineNumber });
     });
     window.addEventListener('unhandledrejection', function (e) {
       const r = e && e.reason;

@@ -168,7 +168,7 @@ function page(file, kind) {
     let meta = staticMeta(req);
     if (kind) meta = { ...meta, ...(await detailMeta(kind, req.params.id)) };
     res.set('Cache-Control', 'no-cache');
-    res.status(meta.status || 200).type('html').send(render(template(file), req, meta));
+    require('./csp').sendHtml(req, res, render(template(file), req, meta), meta.status || 200);
   };
 }
 
@@ -212,4 +212,4 @@ async function sitemap(req, res) {
   res.type('application/xml').set('Cache-Control', 'public, max-age=600').send(body);
 }
 
-module.exports = { page, robots, sitemap, render, originOf };
+module.exports = { template, page, robots, sitemap, render, originOf };

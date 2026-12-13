@@ -28,9 +28,9 @@
       </div>
       <h1>You're offline</h1>
       <p>This page hasn't been saved on this device yet. Pages you've opened before still work; everything else will load when you're back online.</p>
-      <button type="button" class="btn btn-primary" onclick="location.reload()">Try again</button>
+      <button type="button" class="btn btn-primary" id="retryBtn">Try again</button>
     </div>
   </main>
-  <script>window.addEventListener('online', () => location.reload());</script>
+  <script>window.addEventListener('online', () => location.reload()); document.getElementById('retryBtn').addEventListener('click', () => location.reload());</script>
 </body>
 </html>

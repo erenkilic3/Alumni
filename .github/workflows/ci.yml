@@ -1,7 +1,7 @@
 # Continuous integration: runs on every pull request and as the first stage of
 # every deploy (deploy.yml calls it). A deploy only starts when all of it passes.
 #
-#   checks      syntax of every JS file, JSON files, workflow files (actionlint)
+#   checks      syntax of every JS file, JSON files, npm audit (high/critical), workflow files (actionlint)
 #   api-tests   API test suite against the in-memory store AND a real PostgreSQL
 #   e2e         browser tests: real pages + API in headless Chrome
 #   docker      the production images still build
@@ -45,6 +45,15 @@ jobs:
             [ -f "$f" ] || continue
             node -e "JSON.parse(require('fs').readFileSync('$f','utf8'))" || { echo "::error file=$f::Invalid JSON"; exit 1; }
           done
+      - name: Known vulnerabilities in dependencies (npm audit)
+        # Fails on high or critical advisories in what ships to production; lower ones are listed only.
+        run: |
+          status=0
+          for d in server client; do
+            echo "== $d"
+            (cd "$d" && npm audit --omit=dev --audit-level=high) || { echo "::error file=$d/package-lock.json::npm audit found high or critical vulnerabilities in $d (run npm audit fix)"; status=1; }
+          done
+          exit $status
       - name: Workflow files (actionlint, advisory)
         # Advisory for now: reports problems in the workflow files without blocking a deploy.
         continue-on-error: true

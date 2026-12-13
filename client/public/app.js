@@ -526,11 +526,11 @@ function renderApplications() {
 
           <div class="app-action-buttons">
             ${job && canManageJob(job) ? `
-            <button class="btn-tag" onclick="window.updateAppStatus(${h(JSON.stringify(String(app.id)))}, 'REVIEWING')">Reviewing</button>
-            <button class="btn-tag" onclick="window.updateAppStatus(${h(JSON.stringify(String(app.id)))}, 'SHORTLISTED')">Shortlist</button>
-            <button class="btn-tag btn-tag-accept" onclick="window.updateAppStatus(${h(JSON.stringify(String(app.id)))}, 'ACCEPTED')">Accept</button>
-            <button class="btn-tag btn-tag-reject" onclick="window.updateAppStatus(${h(JSON.stringify(String(app.id)))}, 'REJECTED')">Reject</button>` : ''}
-            ${isAdminUser() || isOwnApplication(app) ? `<button class="btn-tag btn-tag-danger" onclick="window.deleteApp(${h(JSON.stringify(String(app.id)))})">${isOwnApplication(app) ? 'Withdraw' : 'Delete'}</button>` : ''}
+            <button class="btn-tag" data-onclick="updateAppStatus" data-args="[${h(JSON.stringify(String(app.id)))}, &quot;REVIEWING&quot;]">Reviewing</button>
+            <button class="btn-tag" data-onclick="updateAppStatus" data-args="[${h(JSON.stringify(String(app.id)))}, &quot;SHORTLISTED&quot;]">Shortlist</button>
+            <button class="btn-tag btn-tag-accept" data-onclick="updateAppStatus" data-args="[${h(JSON.stringify(String(app.id)))}, &quot;ACCEPTED&quot;]">Accept</button>
+            <button class="btn-tag btn-tag-reject" data-onclick="updateAppStatus" data-args="[${h(JSON.stringify(String(app.id)))}, &quot;REJECTED&quot;]">Reject</button>` : ''}
+            ${isAdminUser() || isOwnApplication(app) ? `<button class="btn-tag btn-tag-danger" data-onclick="deleteApp" data-args="[${h(JSON.stringify(String(app.id)))}]">${isOwnApplication(app) ? 'Withdraw' : 'Delete'}</button>` : ''}
           </div>
         </div>
       </article>
@@ -682,10 +682,10 @@ window.openJobAppsModal = async function(jobId) {
         <div class="candidate-footer">
           ${app.resumeUrl ? `<a href="${h(safeUrl(app.resumeUrl))}" target="_blank" rel="noopener noreferrer" class="resume-btn-link">Resume</a>` : '<span class="no-resume">No resume</span>'}
           <div class="app-action-buttons">
-            <button class="btn-tag" onclick="window.updateAppStatus(${h(JSON.stringify(String(app.id)))}, 'REVIEWING')">Review</button>
-            <button class="btn-tag" onclick="window.updateAppStatus(${h(JSON.stringify(String(app.id)))}, 'SHORTLISTED')">Shortlist</button>
-            <button class="btn-tag btn-tag-accept" onclick="window.updateAppStatus(${h(JSON.stringify(String(app.id)))}, 'ACCEPTED')">Accept</button>
-            <button class="btn-tag btn-tag-reject" onclick="window.updateAppStatus(${h(JSON.stringify(String(app.id)))}, 'REJECTED')">Reject</button>
+            <button class="btn-tag" data-onclick="updateAppStatus" data-args="[${h(JSON.stringify(String(app.id)))}, &quot;REVIEWING&quot;]">Review</button>
+            <button class="btn-tag" data-onclick="updateAppStatus" data-args="[${h(JSON.stringify(String(app.id)))}, &quot;SHORTLISTED&quot;]">Shortlist</button>
+            <button class="btn-tag btn-tag-accept" data-onclick="updateAppStatus" data-args="[${h(JSON.stringify(String(app.id)))}, &quot;ACCEPTED&quot;]">Accept</button>
+            <button class="btn-tag btn-tag-reject" data-onclick="updateAppStatus" data-args="[${h(JSON.stringify(String(app.id)))}, &quot;REJECTED&quot;]">Reject</button>
           </div>
         </div>
       </div>
@@ -866,7 +866,7 @@ function renderAlumni() {
 
       <div class="card-footer">
         ${item.isMentor ? '<span class="mentor-status">Open to mentoring</span>' : '<span class="mentor-status mentor-status-muted">Alumni</span>'}
-        ${isOwnProfile(item) ? '<span class="mentor-status mentor-status-muted">Your profile</span>' : `<button class="btn btn-secondary btn-sm" onclick="openContactModal(${h(JSON.stringify(String(item.id)))})">${item.isMentor ? 'Ask for advice' : 'Message'}</button>`}
+        ${isOwnProfile(item) ? '<span class="mentor-status mentor-status-muted">Your profile</span>' : `<button class="btn btn-secondary btn-sm" data-onclick="openContactModal" data-args="[${h(JSON.stringify(String(item.id)))}]">${item.isMentor ? 'Ask for advice' : 'Message'}</button>`}
       </div>
     </article>
   `).join('');
