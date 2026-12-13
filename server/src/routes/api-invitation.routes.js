@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { admin } = require('../middlewares/guards');
 const { rateLimit } = require('../middlewares/security');
-const { issueToken, setSessionCookie } = require('../middlewares/auth.middleware');
+const { setSessionCookie } = require('../middlewares/auth.middleware');
 const Invitations = require('../models/invitation.model');
 const service = require('../services/invitation.service');
 const { stringify } = require('../utils/csv');
@@ -129,7 +129,7 @@ router.post('/api/invitations/:token/accept', acceptLimit, async (req, res, next
     }
     const result = await service.accept(req.params.token, { password: body.password });
     if (result.error) return bad(res, result.error, result.status);
-    const token = issueToken(result.user);
+    const token = await require('../services/signin.service').startSession(req, null, result.user, 'invitation');
     setSessionCookie(res, token);
     return res.status(201).json({ success: true, token, user: result.user, alumniProfile: result.alumniProfile });
   } catch (err) {

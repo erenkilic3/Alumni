@@ -69,6 +69,9 @@ function describe(method, path, body, before) {
   if ((m = path.match(/^\/api\/admin\/invitations\/([^/]+)$/)) && method === 'DELETE') {
     return { action: 'invitation.revoke', targetType: 'invitation', targetId: m[1], summary: `Withdrew invitation #${m[1]}` };
   }
+  if ((m = path.match(/^\/api\/admin\/users\/([^/]+)\/2fa$/))) {
+    return { action: 'user.mfa.reset', targetType: 'user', targetId: m[1], summary: `Turned off two-step sign-in of user ${name(before) || '#' + m[1]}` };
+  }
   if (path === '/api/admin/digest/run') return { action: 'digest.run', summary: 'Sent the weekly summary' };
   if (path === '/api/admin/mail/test') return { action: 'mail.test', summary: 'Sent a test email' };
   if (path === '/api/admin/job-reminders') return { action: 'jobs.reminders', summary: 'Ran job deadline reminders' };

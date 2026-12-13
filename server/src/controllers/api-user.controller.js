@@ -6,8 +6,10 @@ const AnnouncementModel = require('../models/announcement.model');
 const JobPostingModel = require('../models/job-posting.model');
 const ApplicationModel = require('../models/application.model');
 const { MailtrapService, GoogleAuthService } = require('../services');
-const { issueToken, extractToken, revokeToken, setSessionCookie, clearSessionCookie, SUSPENDED_MESSAGE } = require('../middlewares/auth.middleware');
+const { extractToken, revokeToken, clearSessionCookie, SUSPENDED_MESSAGE } = require('../middlewares/auth.middleware');
 const { Suspensions } = require('../models/moderation.model');
+const { Sessions } = require('../models/security.model');
+const signin = require('../services/signin.service');
 const { hashPassword, verifyPassword, validatePassword } = require('../utils/password');
 
 /**
@@ -324,8 +326,7 @@ class ApiUserController {
         .catch(() => ({ emailDelivery: null }));
       const welcomeEmail = verification.emailDelivery;
 
-      const token = issueToken(newUser);
-      setSessionCookie(res, token);
+      const token = await signin.startSession(req, res, newUser, 'password');
       return res.status(201).json({
         success: true,
         message: 'Registration completed successfully.',
@@ -374,9 +375,13 @@ class ApiUserController {
         return res.status(403).json({ success: false, error: SUSPENDED_MESSAGE, suspended: true });
       }
 
+      // Two-step sign-in: the password was right; the code comes next (POST /api/login/2fa).
+      const done = await signin.complete(req, res, user, { method: 'password' });
+      if (done.mfaRequired) {
+        return res.status(200).json({ success: true, mfaRequired: true, mfaToken: done.mfaToken });
+      }
+      const token = done.token;
       const alumniProfile = await AlumniModel.findByUserId(user.id).catch(() => null);
-      const token = issueToken(user);
-      setSessionCookie(res, token);
 
       return res.status(200).json({
         success: true,
@@ -400,6 +405,8 @@ class ApiUserController {
   async logout(req, res) {
     const token = extractToken(req);
     const revoked = revokeToken(token);
+    const claims = req.auth && req.auth.claims;
+    if (claims && claims.sid) await Sessions.revoke(claims.sid).catch(() => null);
     clearSessionCookie(res);
     return res.status(200).json({
       success: true,
@@ -536,6 +543,8 @@ class ApiUserController {
 
       await this.model.setPasswordHash(user.id, await hashPassword(password));
       this.resetTokens.delete(trimmedToken);
+      // A new password signs out every device (someone else may have known the old one).
+      await Sessions.revokeAll(user.id);
 
       const confirmationEmail = await MailtrapService.sendPasswordChangedEmail(user).catch(() => null);
 
@@ -632,8 +641,11 @@ class ApiUserController {
 
       // Google only returns verified addresses (checked in GoogleAuthService).
       user = await Verification.markVerified(user);
-      const token = issueToken(user);
-      setSessionCookie(res, token);
+      const done = await signin.complete(req, res, user, { method: 'google' });
+      if (done.mfaRequired) {
+        return res.status(200).json({ success: true, provider: 'google', mfaRequired: true, mfaToken: done.mfaToken });
+      }
+      const token = done.token;
 
       return res.status(isNewUser ? 201 : 200).json({
         success: true,

@@ -5,6 +5,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServers, Browser, api, member, APP, API } from './lib.mjs';
+import { createRequire } from 'node:module';
+const totp = createRequire(import.meta.url)('../server/src/utils/totp.js');
 
 let servers;
 let browser;
@@ -904,6 +906,47 @@ scenario('analytics: an admin reads the engagement report, switches the period a
   await page.click('#exportBtn');
   await page.waitFor(`window.__dl.length === 1 && /^alumnisphere-jobs-\\d{4}-\\d{2}-\\d{2}\\.csv$/.test(window.__dl[0])`, { message: 'file name' });
   await page.waitFor(`/Downloaded jobs CSV/.test(document.getElementById('adminAuditLog').textContent)`, { message: 'audited' });
+});
+
+scenario('two-step sign-in: a member turns it on with the QR key, signs in with a code, and signs out another device', async (page) => {
+  const m = verified(await member('STUDENT', { name: 'Defne Güvenli' }));
+  await page.signIn(m);
+  await page.goto('/profile');
+  await page.waitFor(`document.querySelector('[data-sec="on"]')`, { message: 'turn on button' });
+  await page.click('[data-sec="on"]');
+  await page.fill('#secPass', 'password123');
+  await page.eval(`document.querySelector('#mfaFlow form').requestSubmit(), true`);
+  await page.waitFor(`document.querySelector('#mfaFlow .qr svg path') && document.getElementById('secKey')`, { message: 'QR code and key' });
+  const secret = (await page.text('#secKey')).replace(/\s/g, '');
+  const step = totp.currentStep();
+  await page.fill('#secCode', totp.codeAt(secret, step));
+  await page.eval(`document.querySelector('#mfaFlow form').requestSubmit(), true`);
+  await page.waitFor(`document.querySelectorAll('.sec-codes li').length === 10`, { message: 'recovery codes shown' });
+  await page.screenshot('two-step-codes');
+  await page.click('[data-sec="done"]');
+  await page.waitFor(`document.querySelector('.sec-state.on')`, { message: 'shown as on' });
+
+  // Signing in again: the password, then the code.
+  await page.eval(`localStorage.removeItem('alumni_auth_token'), localStorage.removeItem('alumni_auth_user'), true`);
+  await page.goto('/login');
+  await page.fill('#loginEmail', m.email);
+  await page.fill('#loginPassword', 'password123');
+  await page.eval(`document.getElementById('loginForm').requestSubmit(), true`);
+  await page.waitFor(`!document.getElementById('mfaForm').hidden && document.getElementById('loginForm').hidden`, { message: 'code step' });
+  await page.fill('#mfaCode', '000000' === totp.codeAt(secret, step + 1) ? '111111' : '000000');
+  await page.eval(`document.getElementById('mfaForm').requestSubmit(), true`);
+  await page.waitFor(`/not right/.test(document.getElementById('loginAlert').textContent)`, { message: 'wrong code refused' });
+  await page.fill('#mfaCode', totp.codeAt(secret, step + 1));
+  await page.eval(`document.getElementById('mfaForm').requestSubmit(), true`);
+  await page.waitFor(`location.pathname === '/student' && localStorage.getItem('alumni_auth_token')`, { message: 'signed in' });
+
+  // The registration session is listed as another device and can be signed out.
+  await page.goto('/profile');
+  await page.waitFor(`document.querySelectorAll('.sec-session').length >= 2 && document.querySelector('.sec-this')`, { message: 'sessions listed' });
+  assert.equal((await api('GET', '/api/me', { token: m.token })).status, 200);
+  await page.click('[data-revoke]');
+  await page.waitFor(`document.getElementById('securityMsg').textContent === 'Signed out.'`, { message: 'signed out' });
+  assert.equal((await api('GET', '/api/me', { token: m.token })).status, 401, 'the other device lost access');
 });
 
 scenario('mobile: navigation and pages fit a phone screen', async (page) => {

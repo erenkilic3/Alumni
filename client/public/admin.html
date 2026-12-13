@@ -466,6 +466,12 @@
     @media (max-width: 860px) { .insights { grid-template-columns: 1fr; } }
     .tab-pane { display: none; }
     .viz-wide { grid-column: 1 / -1; }
+    .mfa-nudge { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin: 0 0 20px; padding: 12px 16px; border: 1px solid var(--line); border-left: 3px solid var(--danger); border-radius: 8px; background: var(--clay-wash); font-size: 14px; }
+    .mfa-nudge[hidden] { display: none; }
+    .sec-admin { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+    .sec-admin small { display: block; color: var(--muted); font-size: 12px; }
+    .sec-chip { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted); white-space: nowrap; }
+    .sec-chip.on { border-color: var(--green); color: var(--green); }
     .eng-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 20px; margin-bottom: 8px; }
     .eng-bar .report-filter { margin: 0; }
     .eng-export { display: flex; align-items: center; gap: 8px; font-size: 13px; }
@@ -771,6 +777,10 @@
 
   <div class="container">
     <div id="adminAlert" class="alert-banner" role="alert" aria-live="polite"></div>
+    <div id="mfaNudge" class="mfa-nudge" hidden>
+      <div><strong>Protect your admin account</strong> <span>Turn on two-step sign-in: a code from your phone after your password.</span></div>
+      <a class="btn btn-outline btn-sm" href="/profile">Turn on</a>
+    </div>
 
     <div id="adminInsights" class="insights" aria-label="Insights"></div>
 
@@ -1093,6 +1103,11 @@
               <button type="button" class="btn btn-outline btn-sm" id="digestRun">Send to everyone due now</button>
             </div>
           </div>
+          <div class="create-box">
+            <h3>Admin sign-in</h3>
+            <p class="verif-help">Admins with two-step sign-in. If an admin loses their phone and recovery codes, another admin can turn it off for them; they are signed out everywhere and set it up again.</p>
+            <div id="adminSecurity" class="report-list"></div>
+          </div>
           <div class="sys-head">
             <h3>Errors</h3>
             <p>Server errors and errors in visitors' browsers, grouped. Admins get a notification when a new one appears.</p>
@@ -1373,8 +1388,37 @@
         finally { btn.disabled = false; }
       });
 
+      async function loadAdminSecurity() {
+        const box = document.getElementById('adminSecurity');
+        try {
+          const d = await invCall('GET', '/api/admin/security');
+          const me = d.admins.find((a) => a.you);
+          document.getElementById('mfaNudge').hidden = !me || me.mfa;
+          box.innerHTML = d.admins.map((a) => `<div class="sec-admin">
+              <div><strong>${escapeHtml(a.name)}</strong>${a.you ? ' <span class="sec-chip">You</span>' : ''}<small>${escapeHtml(a.email)}</small></div>
+              <div style="display:flex;gap:8px;align-items:center">
+                <span class="sec-chip${a.mfa ? ' on' : ''}">${a.mfa ? 'Two-step on' : 'Password only'}</span>
+                ${a.mfa && !a.you ? `<button type="button" class="btn btn-outline btn-sm" data-mfa-reset="${escapeHtml(a.id)}" data-name="${escapeHtml(a.name)}">Turn off</button>` : ''}
+              </div>
+            </div>`).join('');
+        } catch (err) { box.textContent = err.message; }
+      }
+      document.getElementById('adminSecurity').addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-mfa-reset]');
+        if (!b) return;
+        if (!window.confirm('Turn off two-step sign-in for ' + b.dataset.name + '? Do this only if they lost their phone and recovery codes. They will be signed out everywhere.')) return;
+        b.disabled = true;
+        try {
+          await invCall('DELETE', '/api/admin/users/' + encodeURIComponent(b.dataset.mfaReset) + '/2fa');
+          showBanner('Two-step sign-in turned off');
+          loadAdminSecurity();
+          loadAudit(false);
+        } catch (err) { showBanner(err.message, true); b.disabled = false; }
+      });
+
       async function loadSystem() {
         loadDigest();
+        loadAdminSecurity();
         const tiles = document.getElementById('sysTiles');
         const list = document.getElementById('errorList');
         try {

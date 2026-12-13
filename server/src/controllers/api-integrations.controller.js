@@ -1,7 +1,6 @@
 const UserModel = require('../models/user.model');
 const AlumniModel = require('../models/alumni.model');
 const JobPostingModel = require('../models/job-posting.model');
-const { issueToken } = require('../middlewares/auth.middleware');
 const {
   MailtrapService,
   GoogleAuthService,
@@ -147,7 +146,12 @@ class ApiIntegrationsController {
       if (profile.emailVerified) {
         user = await require('../services/email-verification.service').markVerified(user);
       }
-      const token = issueToken(user);
+      const done = await require('../services/signin.service').complete(req, null, user, { method: 'linkedin' });
+      if (done.mfaRequired) {
+        // The code step happens on the sign-in page; the token stays out of the query string.
+        return res.redirect(`${clientUrl}/login#mfa=${encodeURIComponent(done.mfaToken)}`);
+      }
+      const token = done.token;
       const returnPath = stateCtx.returnTo && stateCtx.returnTo.startsWith('/') ? stateCtx.returnTo : '/login';
       const redirectParams = new URLSearchParams({
         linkedin_token: token,

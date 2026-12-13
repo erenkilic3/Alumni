@@ -508,6 +508,7 @@ app.use(require('./routes/api-referral.routes'));
 app.use(require('./routes/api-invitation.routes'));
 app.use(require('./routes/api-digest.routes'));
 app.use(require('./routes/api-reports.routes'));
+app.use(require('./routes/api-security.routes'));
 app.use(require('./routes/api-account.routes'));
 app.use(require('./routes/api-event.routes'));
 app.use(require('./routes/api-mentorship.routes'));

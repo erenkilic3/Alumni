@@ -152,6 +152,35 @@ async function initDb() {
       );
     `);
     await pool.query('ALTER TABLE notification_prefs ADD COLUMN IF NOT EXISTS digest_sent_at TIMESTAMPTZ');
+    // Signed-in devices (one row per sign-in), listed in the profile and revocable one by one.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS sessions (
+        id VARCHAR(64) PRIMARY KEY,
+        user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        method VARCHAR(20) DEFAULT 'password',
+        ip VARCHAR(64),
+        user_agent VARCHAR(400),
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        last_seen_at TIMESTAMPTZ DEFAULT NOW(),
+        expires_at TIMESTAMPTZ NOT NULL,
+        revoked_at TIMESTAMPTZ
+      );
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions (user_id)');
+    // Two-step sign-in (TOTP secret sealed with AES-GCM, hashed recovery codes) and the
+    // "signed out everywhere" time: tokens issued before it no longer work.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS user_security (
+        user_id VARCHAR(255) PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        totp_secret TEXT,
+        totp_pending TEXT,
+        totp_enabled_at TIMESTAMPTZ,
+        recovery JSONB NOT NULL DEFAULT '[]',
+        last_step BIGINT,
+        sessions_valid_after TIMESTAMPTZ,
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
 
     // 2. Announcements Table
     await pool.query(`

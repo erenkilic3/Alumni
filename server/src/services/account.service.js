@@ -5,6 +5,7 @@
  * on foreign keys, which older databases may not have.
  */
 const UserModel = require('../models/user.model');
+const { Sessions, Mfa } = require('../models/security.model');
 const AlumniModel = require('../models/alumni.model');
 const JobPostingModel = require('../models/job-posting.model');
 const ApplicationModel = require('../models/application.model');
@@ -89,6 +90,8 @@ async function exportData(userId) {
     status: v.status, decidedAt: v.decidedAt, decisionNote: v.decisionNote, createdAt: v.createdAt
   }));
   const notificationPrefs = await NotificationPrefs.get(user.id).catch(() => null);
+  const sessions = (await Sessions.listForUser(user.id).catch(() => [])).map((x) => ({ method: x.method, ip: x.ip, userAgent: x.userAgent, createdAt: x.createdAt, lastSeenAt: x.lastSeenAt }));
+  const mfa = await Mfa.get(user.id).catch(() => null);
   const groupData = await Groups.exportFor(user.id).catch(() => ({ groups: [], posts: [] }));
   const { avatar, ...profile } = alumni || {};
 
@@ -115,6 +118,7 @@ async function exportData(userId) {
     groups: groupData.groups,
     groupPosts: groupData.posts,
     notificationPrefs,
+    signIn: { twoStep: Boolean(mfa && mfa.enabledAt), twoStepSince: mfa ? mfa.enabledAt : null, sessions },
     notifications
   };
 }
@@ -158,6 +162,8 @@ async function deleteAccount(userId) {
   await PushSubscriptions.deleteForUser(user.id).catch(() => null);
   await Verifications.deleteForUser(user.id).catch(() => null);
   await Groups.deleteForUser(user.id).catch(() => null);
+  await Sessions.deleteForUser(user.id).catch(() => null);
+  await Mfa.deleteForUser(user.id).catch(() => null);
   require('./realtime.service').forget(user.id);
   await UserModel.delete(user.id);
   if (UserModel.passwordHashes) UserModel.passwordHashes.delete(String(user.id));

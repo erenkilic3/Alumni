@@ -142,6 +142,24 @@
     .verify-status p { margin: 4px 0 0; color: var(--ink-soft); font-size: 14px; line-height: 1.55; }
     .verify-note { margin: 10px 0 16px; padding: 10px 12px; border-left: 3px solid var(--danger); background: var(--clay-wash); font-size: 13px; }
     @media (max-width: 640px) { .verify-form { grid-template-columns: 1fr; } }
+    .sec-state { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--line-strong); color: var(--muted); vertical-align: 1px; }
+    .sec-state.on { border-color: var(--green); color: var(--green); }
+    .sec-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+    .sec-form { margin: 4px 0 8px; padding: 18px; border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 12px; max-width: 640px; }
+    .sec-form ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; color: var(--ink-soft); }
+    .sec-qr { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }
+    .sec-qr .qr { background: #fff; padding: 6px; border-radius: 8px; border: 1px solid var(--line); line-height: 0; }
+    .sec-qr .qr svg { width: 180px; height: 180px; }
+    .sec-key { font: 500 14px/1.6 var(--font-mono); letter-spacing: .04em; word-break: break-all; }
+    .sec-form input { padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 2px; background: var(--surface-raised); font-size: 15px; max-width: 260px; }
+    .sec-form .code-input { letter-spacing: .15em; font-variant-numeric: tabular-nums; }
+    .sec-form label { font-size: 12px; font-weight: 600; color: var(--ink-soft); }
+    .sec-codes { display: grid; grid-template-columns: repeat(2, max-content); gap: 6px 28px; margin: 0; padding: 12px 16px; list-style: none; border: 1px dashed var(--line-strong); border-radius: 8px; font: 500 15px/1.5 var(--font-mono); }
+    .sec-sessions { margin-top: 18px; }
+    .sec-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0 12px; }
+    .sec-session { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+    .sec-session p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+    .sec-this { margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--green); }
   </style>
   <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="/site-chrome.css">
@@ -243,6 +261,20 @@
       <div id="pushMsg" class="alert" role="alert"></div>
     </section>
 
+    <section id="securityPanel" class="panel data-panel" style="display:none;">
+      <h2>Sign-in and security</h2>
+      <p class="sub">Protect your account with a code from your phone, and see where you are signed in.</p>
+      <div id="securityMsg" class="alert" role="status"></div>
+      <div id="mfaBox"><p class="sub" style="margin:0">Loading…</p></div>
+      <div class="sec-sessions">
+        <div class="sec-head">
+          <strong>Where you're signed in</strong>
+          <button type="button" id="signOutOthers" class="btn btn-outline" hidden>Sign out everywhere else</button>
+        </div>
+        <div id="sessionList"></div>
+      </div>
+    </section>
+
     <section id="prefsPanel" class="panel data-panel" style="display:none;">
       <h2>What you hear about</h2>
       <p class="sub">Choose which notifications appear in the bell and which are sent to your devices. Changes are saved straight away.</p>
@@ -305,6 +337,7 @@
   </main>
 
   <script src="/nav-role.js"></script>
+  <script src="/qr.js"></script>
   <script>
     (function () {
       const API_BASE = ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && window.location.port === '3000') ? 'http://localhost:5001' : '';
@@ -551,6 +584,192 @@
             <button type="button" class="btn btn-outline" id="digestPreview">Preview this week's summary</button>
           </div>`;
       }
+      // ---- Sign-in and security: two-step sign-in and signed-in devices
+      const secPanel = document.getElementById('securityPanel');
+      const mfaBox = document.getElementById('mfaBox');
+      const secMsg = document.getElementById('securityMsg');
+      let secState = null;
+      function secNote(text, error) {
+        secMsg.textContent = text;
+        secMsg.className = 'alert visible' + (error ? ' error' : '');
+      }
+      async function secCall(method, path, body) {
+        const r = await fetch(API_BASE + path, { method, headers: authHeadersCv(body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || d.success === false) throw new Error(d.error || 'Something went wrong. Please try again.');
+        return d;
+      }
+      const fmtWhen = (v) => (v ? new Date(v).toLocaleString(document.documentElement.lang || 'en', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+      const METHOD = { password: 'Email and password', google: 'Google', linkedin: 'LinkedIn', invitation: 'Invitation' };
+
+      function drawMfa() {
+        const m = secState.mfa;
+        mfaBox.innerHTML = `<div class="data-row">
+          <div>
+            <strong><span>Two-step sign-in</span><span class="sec-state${m.enabled ? ' on' : ''}">${m.enabled ? '<span>On</span>' : '<span>Off</span>'}</span></strong>
+            <p>${m.enabled
+              ? `<span>Signing in asks for a code from your authenticator app.</span> <span>Recovery codes left:</span> <b>${m.recoveryLeft}</b>`
+              : '<span>After your password, signing in also asks for a 6-digit code from an app on your phone (Google Authenticator, Microsoft Authenticator, 1Password...). Someone who learns your password still can\'t get in.</span>'}</p>
+          </div>
+          <div class="sec-actions">
+            ${m.enabled
+              ? '<button type="button" class="btn btn-outline" data-sec="codes">New recovery codes</button><button type="button" class="btn btn-danger-outline" data-sec="off">Turn off</button>'
+              : '<button type="button" class="btn btn-primary" data-sec="on">Turn on</button>'}
+          </div>
+        </div>
+        <div id="mfaFlow"></div>`;
+        if (m.enabled && m.recoveryLeft <= 2) secNote(m.recoveryLeft ? 'You are running out of recovery codes. Make a new set.' : 'You have no recovery codes left. Make a new set.', true);
+      }
+
+      function drawSessions() {
+        const list = document.getElementById('sessionList');
+        const rows = secState.sessions;
+        list.innerHTML = rows.map((x) => `<div class="sec-session">
+            <div>
+              <strong><span>${esc(x.device)}</span>${x.current ? '<span class="sec-this">This device</span>' : ''}</strong>
+              <p><span>${esc(METHOD[x.method] || x.method)}</span> · <span>Last active</span> <span>${esc(fmtWhen(x.lastSeenAt))}</span>${x.ip ? ` · <span>${esc(x.ip)}</span>` : ''}</p>
+            </div>
+            ${x.current ? '' : `<button type="button" class="btn btn-outline" data-revoke="${esc(x.id)}">Sign out</button>`}
+          </div>`).join('') || '<p class="sub" style="margin:0">No other sign-ins.</p>';
+        if (secState.untracked) list.insertAdjacentHTML('beforeend', '<p class="sub" style="margin:10px 0 0">This device signed in before sign-ins were listed here. "Sign out everywhere else" covers it too.</p>');
+        document.getElementById('signOutOthers').hidden = rows.filter((x) => !x.current).length === 0 && !secState.untracked;
+      }
+
+      async function loadSecurity() {
+        try {
+          secState = await secCall('GET', '/api/me/security');
+          secPanel.style.display = 'block';
+          drawMfa();
+          drawSessions();
+        } catch (err) { /* panel stays hidden */ }
+      }
+
+      function showCodes(flow, codes, title) {
+        flow.innerHTML = `<div class="sec-form">
+          <strong>${esc(title)}</strong>
+          <p class="sub" style="margin:0">Keep these somewhere safe, away from your phone. Each one works once, if you can't use your app.</p>
+          <ul class="sec-codes">${codes.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>
+          <div class="sec-actions" style="justify-content:flex-start">
+            <button type="button" class="btn btn-outline" data-sec="download">Download</button>
+            <button type="button" class="btn btn-outline" data-sec="copy">Copy</button>
+            <button type="button" class="btn btn-primary" data-sec="done">I saved them</button>
+          </div>
+        </div>`;
+        flow.dataset.codes = codes.join('\n');
+      }
+
+      mfaBox.addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-sec]');
+        if (!b) return;
+        const flow = document.getElementById('mfaFlow');
+        const act = b.dataset.sec;
+        secMsg.className = 'alert';
+        if (act === 'on') {
+          flow.innerHTML = `<form class="sec-form" data-step="password">
+            ${secState.hasPassword ? '<label for="secPass">Your password</label><input id="secPass" type="password" autocomplete="current-password" required>' : '<p class="sub" style="margin:0">Have your phone ready.</p>'}
+            <div class="sec-actions" style="justify-content:flex-start"><button type="submit" class="btn btn-primary">Continue</button><button type="button" class="btn btn-outline" data-sec="cancel">Cancel</button></div>
+          </form>`;
+          const f = flow.querySelector('#secPass'); if (f) f.focus();
+        } else if (act === 'off') {
+          flow.innerHTML = `<form class="sec-form" data-step="off">
+            ${secState.hasPassword ? '<label for="secPass">Your password</label><input id="secPass" type="password" autocomplete="current-password" required>' : ''}
+            <label for="secCode">Code from your app, or a recovery code</label><input id="secCode" class="code-input" inputmode="numeric" autocomplete="one-time-code" required>
+            <div class="sec-actions" style="justify-content:flex-start"><button type="submit" class="btn btn-danger">Turn off two-step sign-in</button><button type="button" class="btn btn-outline" data-sec="cancel">Cancel</button></div>
+          </form>`;
+        } else if (act === 'codes') {
+          flow.innerHTML = `<form class="sec-form" data-step="codes">
+            <p class="sub" style="margin:0">Your old recovery codes stop working.</p>
+            <label for="secCode">Code from your app</label><input id="secCode" class="code-input" inputmode="numeric" autocomplete="one-time-code" required>
+            <div class="sec-actions" style="justify-content:flex-start"><button type="submit" class="btn btn-primary">Make new codes</button><button type="button" class="btn btn-outline" data-sec="cancel">Cancel</button></div>
+          </form>`;
+        } else if (act === 'cancel') {
+          flow.innerHTML = '';
+        } else if (act === 'download') {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob(['AlumniSphere recovery codes\n\n' + flow.dataset.codes + '\n'], { type: 'text/plain' }));
+          a.download = 'alumnisphere-recovery-codes.txt';
+          document.body.appendChild(a); a.click(); a.remove();
+        } else if (act === 'copy') {
+          navigator.clipboard && navigator.clipboard.writeText(flow.dataset.codes).then(() => secNote('Copied.'));
+        } else if (act === 'done') {
+          loadSecurity();
+        }
+      });
+
+      mfaBox.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const form = e.target;
+        const flow = document.getElementById('mfaFlow');
+        const btn = form.querySelector('[type="submit"]');
+        const val = (id) => { const el = form.querySelector('#' + id); return el ? el.value.trim() : ''; };
+        btn.disabled = true;
+        try {
+          if (form.dataset.step === 'password') {
+            const d = await secCall('POST', '/api/me/2fa/setup', { password: val('secPass') });
+            const key = d.secret.replace(/(.{4})/g, '$1 ').trim();
+            flow.innerHTML = `<form class="sec-form" data-step="confirm">
+              <ol>
+                <li>Open your authenticator app and add an account.</li>
+                <li>Scan this code, or type the key by hand.</li>
+                <li>Enter the 6-digit code the app shows.</li>
+              </ol>
+              <div class="sec-qr">
+                <div class="qr" aria-label="QR code for your authenticator app">${window.AlumniQR ? window.AlumniQR.svg(d.uri, { scale: 4 }) : ''}</div>
+                <div><label>Key</label><div class="sec-key" id="secKey">${esc(key)}</div></div>
+              </div>
+              <label for="secCode">Code from the app</label><input id="secCode" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required>
+              <div class="sec-actions" style="justify-content:flex-start"><button type="submit" class="btn btn-primary">Turn on</button><button type="button" class="btn btn-outline" data-sec="cancel">Cancel</button></div>
+            </form>`;
+            flow.querySelector('#secCode').focus();
+          } else if (form.dataset.step === 'confirm') {
+            const d = await secCall('POST', '/api/me/2fa/enable', { code: val('secCode') });
+            secState.mfa = { enabled: true, recoveryLeft: d.recoveryCodes.length };
+            drawMfa();
+            showCodes(document.getElementById('mfaFlow'), d.recoveryCodes, 'Two-step sign-in is on. Your recovery codes:');
+          } else if (form.dataset.step === 'off') {
+            await secCall('POST', '/api/me/2fa/disable', { password: val('secPass'), code: val('secCode') });
+            await loadSecurity();
+            secNote('Two-step sign-in is off.');
+          } else if (form.dataset.step === 'codes') {
+            const d = await secCall('POST', '/api/me/2fa/recovery-codes', { code: val('secCode') });
+            showCodes(flow, d.recoveryCodes, 'Your new recovery codes:');
+          }
+        } catch (err) {
+          secNote(err.message, true);
+        } finally {
+          if (btn.isConnected) btn.disabled = false;
+        }
+      });
+
+      document.getElementById('sessionList').addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-revoke]');
+        if (!b) return;
+        b.disabled = true;
+        try {
+          await secCall('DELETE', '/api/me/sessions/' + encodeURIComponent(b.dataset.revoke));
+          await loadSecurity();
+          secNote('Signed out.');
+        } catch (err) { secNote(err.message, true); b.disabled = false; }
+      });
+      document.getElementById('signOutOthers').addEventListener('click', async (e) => {
+        if (!window.confirm('Sign out on every other device and browser? You stay signed in here.')) return;
+        e.currentTarget.disabled = true;
+        try {
+          const d = await secCall('POST', '/api/me/sessions/sign-out-others');
+          if (d.token && localStorage.getItem('alumni_auth_token')) localStorage.setItem('alumni_auth_token', d.token);
+          location.reload();
+        } catch (err) { secNote(err.message, true); e.currentTarget.disabled = false; }
+      });
+      const recoveryLeft = sessionStorage.getItem('alumni_recovery_left');
+      loadSecurity().then(() => {
+        if (recoveryLeft !== null) {
+          sessionStorage.removeItem('alumni_recovery_left');
+          secMsg.className = 'alert visible' + (Number(recoveryLeft) <= 2 ? ' error' : '');
+          secMsg.innerHTML = '<span>You signed in with a recovery code. Recovery codes left:</span> <b>' + esc(recoveryLeft) + '</b>';
+          secPanel.scrollIntoView({ block: 'start' });
+        }
+      });
+
       document.getElementById('prefsPanel').style.display = 'block';
       fetch(API_BASE + '/api/me/notification-prefs', { headers: authHeadersCv() })
         .then((r) => (r.ok ? r.json() : Promise.reject()))

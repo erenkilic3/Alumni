@@ -539,6 +539,10 @@
     @media (prefers-reduced-motion: reduce) {
       * { transition: none !important; scroll-behavior: auto !important; }
     }
+      .mfa-title { margin: 0 0 6px; font-size: 18px; }
+    .mfa-help { margin: 0 0 14px; font-size: 14px; color: var(--muted, #666); }
+    #mfaCode { letter-spacing: .15em; font-variant-numeric: tabular-nums; }
+    .mfa-back { margin-top: 10px; }
   </style>
   <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="/site-chrome.css">
@@ -625,6 +629,18 @@
         </label>
 
         <button type="submit" id="loginSubmitBtn" class="btn btn-primary btn-block">Log in</button>
+      </form>
+
+      <form id="mfaForm" novalidate hidden>
+        <h3 class="mfa-title">Two-step sign-in</h3>
+        <p class="mfa-help">Open your authenticator app and enter the 6-digit code for AlumniSphere.</p>
+        <div class="form-group">
+          <label for="mfaCode">Code</label>
+          <input type="text" id="mfaCode" name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="16" placeholder="123 456" spellcheck="false">
+        </div>
+        <p class="mfa-help">No phone? Enter one of your recovery codes instead.</p>
+        <button type="submit" id="mfaSubmitBtn" class="btn btn-primary btn-block">Continue</button>
+        <button type="button" id="mfaBackBtn" class="btn btn-outline btn-block mfa-back">Back</button>
       </form>
     </section>
 
@@ -737,6 +753,66 @@
 
       navLogoutBtn.addEventListener('click', handleLogout);
 
+      // ---- Two-step sign-in: after the password (or Google / LinkedIn), a code from the app.
+      const mfaForm = document.getElementById('mfaForm');
+      let mfaToken = null;
+      function showMfaStep(token) {
+        mfaToken = token;
+        alertBox.className = 'alert-box';
+        alertBox.innerHTML = '';
+        ['loginForm', 'googleLoginSection'].forEach((id) => { document.getElementById(id).hidden = true; });
+        document.querySelector('.auth-divider').hidden = true;
+        mfaForm.hidden = false;
+        document.getElementById('mfaCode').value = '';
+        document.getElementById('mfaCode').focus();
+      }
+      function leaveMfaStep() {
+        mfaToken = null;
+        mfaForm.hidden = true;
+        ['loginForm', 'googleLoginSection'].forEach((id) => { document.getElementById(id).hidden = false; });
+        document.querySelector('.auth-divider').hidden = false;
+      }
+      document.getElementById('mfaBackBtn').addEventListener('click', leaveMfaStep);
+      mfaForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const code = document.getElementById('mfaCode').value.trim();
+        if (!code) { showAlert('error', 'Code needed', 'Enter the code from your authenticator app.'); return; }
+        const btn = document.getElementById('mfaSubmitBtn');
+        btn.disabled = true;
+        try {
+          const res = await fetch(API_BASE + '/api/login/2fa', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({ mfaToken, code })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.success) {
+            if (res.status === 429 || /expired/.test(data.error || '')) leaveMfaStep();
+            throw new Error(data.error || 'Sign in failed.');
+          }
+          localStorage.setItem('alumni_auth_user', JSON.stringify(data.user));
+          if (data.token && (document.getElementById('loginRemember').checked || hashMfa)) localStorage.setItem('alumni_auth_token', data.token);
+          if (window.AlumniNav) window.AlumniNav.refresh();
+          if (typeof data.recoveryLeft === 'number') {
+            // Used a recovery code: show how many are left, where new ones are made.
+            sessionStorage.setItem('alumni_recovery_left', String(data.recoveryLeft));
+            window.location.href = '/profile';
+            return;
+          }
+          window.location.href = nextUrl(data.user);
+        } catch (err) {
+          showAlert('error', 'Sign in failed', err.message);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+      // LinkedIn (and Google from other pages) come back here with the step in the address.
+      const hashMfa = /^#mfa=(.+)$/.exec(location.hash);
+      if (hashMfa) {
+        history.replaceState(null, '', location.pathname + location.search);
+        showMfaStep(decodeURIComponent(hashMfa[1]));
+      }
+
       loginForm.addEventListener('submit', async function (e) {
         e.preventDefault();
         const email = document.getElementById('loginEmail').value.trim();
@@ -764,6 +840,10 @@
           const data = await res.json();
           if (!res.ok || !data.success) {
             throw new Error(data.error || 'Login failed.');
+          }
+          if (data.mfaRequired) {
+            showMfaStep(data.mfaToken);
+            return;
           }
 
           if (remember) {
@@ -795,6 +875,7 @@
           onSuccess: function (data) {
             window.location.href = nextUrl(data.user || {});
           },
+          onMfa: function (data) { showMfaStep(data.mfaToken); },
           onError: function (err) {
             showAlert('error', 'Google sign-in failed', err.message || 'Unable to sign in with Google.');
           }

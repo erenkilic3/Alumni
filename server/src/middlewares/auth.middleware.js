@@ -64,12 +64,13 @@ function verifyLink(purpose, token) {
  * @param {Object} user
  * @returns {string}
  */
-function issueToken(user) {
+function issueToken(user, { sid = null } = {}) {
   const now = Date.now();
   const payload = Buffer.from(JSON.stringify({
     id: String(user.id),
     iat: now,
-    exp: now + TOKEN_TTL_MS
+    exp: now + TOKEN_TTL_MS,
+    ...(sid ? { sid } : {})
   }), 'utf8').toString('base64url');
   return `${TOKEN_PREFIX}${payload}.${sign(payload)}`;
 }
@@ -174,7 +175,7 @@ function verifyToken(token) {
   try {
     const claims = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
     if (!claims || !claims.id || !claims.exp || Date.now() > claims.exp) return null;
-    return { id: String(claims.id), iat: claims.iat, exp: claims.exp };
+    return { id: String(claims.id), iat: claims.iat, exp: claims.exp, sid: claims.sid || null };
   } catch (err) {
     return null;
   }
@@ -226,6 +227,15 @@ async function authMiddleware(req, res, next) {
     }
 
     const claims = verifyToken(token);
+    // Signed out from another device ("sign out this session" / "everywhere else"), or a
+    // password reset since this token was issued.
+    if (claims) {
+      const { Sessions } = require('../models/security.model');
+      if (Sessions.isRevoked(claims.sid) || claims.iat < Sessions.cutoff(claims.id)) {
+        req.auth = { isAuthenticated: false, token, revoked: true };
+        return next();
+      }
+    }
     if (!claims) {
       req.auth = {
         isAuthenticated: false,
@@ -247,6 +257,7 @@ async function authMiddleware(req, res, next) {
       req.user = user;
       req.auth = { isAuthenticated: true, token, claims };
       UserModel.touchLastSeen(user.id);
+      if (claims.sid) require('../models/security.model').Sessions.touch(claims.sid, req.ip);
     }
   } catch (err) {
     // Non-blocking context resolution: fallback to unauthenticated state
@@ -412,6 +423,7 @@ module.exports.requireRole = requireRole;
 module.exports.requireOwnershipOrAdmin = requireOwnershipOrAdmin;
 module.exports.requireOwnerOrAdmin = requireOwnerOrAdmin;
 module.exports.issueToken = issueToken;
+module.exports.TOKEN_TTL_MS = TOKEN_TTL_MS;
 module.exports.signLink = signLink;
 module.exports.verifyLink = verifyLink;
 module.exports.setSessionCookie = setSessionCookie;

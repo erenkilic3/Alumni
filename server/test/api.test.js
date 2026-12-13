@@ -73,9 +73,12 @@ async function adminToken() {
     await client.end();
     return member.token;
   }
+  // Once per run: a password reset signs out the admin's other sessions, and sign-ins are rate limited.
+  if (adminToken.cached) return adminToken.cached;
   const forgot = await api('POST', '/api/forgot-password', { body: { email: 'eren@alumni.edu' } });
   await api('POST', '/api/reset-password', { body: { token: forgot.json.devResetToken, password: 'password123', confirmPassword: 'password123' } });
-  return (await api('POST', '/api/login', { body: { email: 'eren@alumni.edu', password: 'password123' } })).json.token;
+  adminToken.cached = (await api('POST', '/api/login', { body: { email: 'eren@alumni.edu', password: 'password123' } })).json.token;
+  return adminToken.cached;
 }
 
 // A stand-in push service: records what the API sends to subscribed browsers.
@@ -1735,4 +1738,97 @@ test('engagement reports: admins see members, activity against the period before
   await new Promise((done) => setTimeout(done, 150));
   const log = await api('GET', '/api/admin/audit?q=CSV', { token: adminTok });
   assert.ok(log.json.entries.some((e) => /Downloaded members CSV/.test(e.summary)), 'download audited');
+});
+
+test('sign-in security: two-step codes, recovery codes, signed-in devices, signing out elsewhere, admin reset', async () => {
+  const totp = require('../src/utils/totp');
+  const adminTok = await adminToken();
+  const m = await register('twostep', 'ALUMNI', { graduationYear: 2014 });
+  let n = 0;
+  const login = () => api('POST', '/api/login', { headers: { 'X-Forwarded-For': `10.88.0.${++n}` }, body: { email: m.email, password: 'password123' } });
+  const me = (token) => api('GET', '/api/me', { token });
+
+  let sec = await api('GET', '/api/me/security', { token: m.token });
+  assert.equal(sec.status, 200, sec.text);
+  assert.equal(sec.json.mfa.enabled, false);
+  assert.equal(sec.json.sessions.length, 1);
+  assert.equal(sec.json.sessions[0].current, true);
+
+  // Set-up: password again, then a code from the app turns it on.
+  assert.equal((await api('POST', '/api/me/2fa/setup', { token: m.token, body: { password: 'nope-nope-nope' } })).status, 403);
+  const setup = await api('POST', '/api/me/2fa/setup', { token: m.token, body: { password: 'password123' } });
+  assert.equal(setup.status, 200, setup.text);
+  assert.match(setup.json.uri, /^otpauth:\/\/totp\/AlumniSphere:.+\?secret=[A-Z2-7]{32}&issuer=AlumniSphere/);
+  const secret = setup.json.secret;
+  const step = totp.currentStep();
+  assert.equal((await api('POST', '/api/me/2fa/enable', { token: m.token, body: { code: '000000' === totp.codeAt(secret, step) ? '111111' : '000000' } })).status, 400);
+  const on = await api('POST', '/api/me/2fa/enable', { token: m.token, body: { code: totp.codeAt(secret, step) } });
+  assert.equal(on.status, 200, on.text);
+  assert.equal(on.json.recoveryCodes.length, 10);
+  assert.match(on.json.recoveryCodes[0], /^[a-z2-9]{5}-[a-z2-9]{5}$/);
+
+  // Signing in now takes a code; the password alone gives no token.
+  const first = await login();
+  assert.equal(first.status, 200, first.text);
+  assert.equal(first.json.mfaRequired, true);
+  assert.equal(first.json.token, undefined);
+  assert.equal((await api('POST', '/api/login/2fa', { body: { mfaToken: first.json.mfaToken, code: totp.codeAt(secret, step) } })).status, 401, 'a code works once');
+  assert.equal((await api('POST', '/api/login/2fa', { body: { mfaToken: 'forged.token', code: totp.codeAt(secret, step + 1) } })).status, 401);
+  const second = await api('POST', '/api/login/2fa', { body: { mfaToken: first.json.mfaToken, code: totp.codeAt(secret, step + 1) } });
+  assert.equal(second.status, 200, second.text);
+  assert.equal((await me(second.json.token)).status, 200);
+  assert.equal((await api('POST', '/api/login/2fa', { body: { mfaToken: first.json.mfaToken, code: totp.codeAt(secret, step + 1) } })).status, 401, 'each step of signing in is single-use');
+
+  // A recovery code instead of the app, once.
+  const viaRecovery = await api('POST', '/api/login/2fa', { body: { mfaToken: (await login()).json.mfaToken, code: on.json.recoveryCodes[0].toUpperCase() } });
+  assert.equal(viaRecovery.status, 200, viaRecovery.text);
+  assert.equal(viaRecovery.json.recoveryLeft, 9);
+  assert.equal((await api('POST', '/api/login/2fa', { body: { mfaToken: (await login()).json.mfaToken, code: on.json.recoveryCodes[0] } })).status, 401);
+
+  // Guessing is cut off after five tries.
+  const guess = (await login()).json.mfaToken;
+  for (let i = 0; i < 5; i++) await api('POST', '/api/login/2fa', { body: { mfaToken: guess, code: '123456' } });
+  assert.equal((await api('POST', '/api/login/2fa', { body: { mfaToken: guess, code: totp.codeAt(secret, step + 1) } })).status, 429);
+
+  // Devices: listed, one signed out, then everywhere else.
+  sec = await api('GET', '/api/me/security', { token: m.token });
+  assert.equal(sec.json.mfa.enabled, true);
+  assert.equal(sec.json.mfa.recoveryLeft, 9);
+  assert.ok(sec.json.sessions.length >= 3);
+  const other = sec.json.sessions.find((s) => !s.current);
+  assert.ok(other.device && other.createdAt);
+  const notMine = await api('DELETE', `/api/me/sessions/${other.id}`, { token: adminTok });
+  assert.equal(notMine.status, 404, 'only your own: ' + notMine.status + notMine.text);
+  assert.equal((await api('DELETE', `/api/me/sessions/${other.id}`, { token: m.token })).status, 200);
+  const stillIn = [second.json.token, viaRecovery.json.token];
+  const statuses = await Promise.all(stillIn.map(async (t) => (await me(t)).status));
+  assert.ok(statuses.includes(401), 'the signed-out device lost access');
+  const out = await api('POST', '/api/me/sessions/sign-out-others', { token: m.token });
+  assert.equal(out.status, 200, out.text);
+  assert.equal((await me(m.token)).status, 401, 'old token of this device replaced');
+  for (const t of stillIn) assert.equal((await me(t)).status, 401);
+  assert.equal((await me(out.json.token)).status, 200);
+  assert.equal((await api('GET', '/api/me/security', { token: out.json.token })).json.sessions.length, 1);
+
+  // Admins see who protects an admin account, and can turn it off for someone who lost their phone.
+  const list = await api('GET', '/api/admin/security', { token: adminTok });
+  assert.equal(list.status, 200, list.text);
+  assert.ok(list.json.admins.some((a) => a.you));
+  assert.equal((await api('DELETE', `/api/admin/users/${m.user.id}/2fa`, { token: out.json.token })).status, 403);
+  assert.equal((await api('DELETE', `/api/admin/users/${m.user.id}/2fa`, { token: adminTok })).status, 200);
+  assert.equal((await me(out.json.token)).status, 401, 'and their sessions end');
+  const plain = await login();
+  assert.ok(plain.json.token && !plain.json.mfaRequired, 'password alone again');
+
+  // Turning it off yourself needs the password and a code.
+  const s2 = (await api('POST', '/api/me/2fa/setup', { token: plain.json.token, body: { password: 'password123' } })).json.secret;
+  const st2 = totp.currentStep();
+  await api('POST', '/api/me/2fa/enable', { token: plain.json.token, body: { code: totp.codeAt(s2, st2) } });
+  assert.equal((await api('POST', '/api/me/2fa/disable', { token: plain.json.token, body: { password: 'password123', code: '999999' === totp.codeAt(s2, st2 + 1) ? '888888' : '999999' } })).status, 403);
+  assert.equal((await api('POST', '/api/me/2fa/disable', { token: plain.json.token, body: { password: 'password123', code: totp.codeAt(s2, st2 + 1) } })).status, 200);
+
+  // A new password signs out every device.
+  const forgot = await api('POST', '/api/forgot-password', { body: { email: m.email } });
+  await api('POST', '/api/reset-password', { body: { token: forgot.json.devResetToken, password: 'password456', confirmPassword: 'password456' } });
+  assert.equal((await me(plain.json.token)).status, 401);
 });

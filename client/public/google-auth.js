@@ -97,6 +97,13 @@
               throw new Error(data.error || 'Google authentication failed.');
             }
 
+            if (data.mfaRequired) {
+              // Two-step sign-in is on for this account: the code is asked on the sign-in page.
+              if (typeof options.onMfa === 'function') options.onMfa(data);
+              else window.location.href = '/login#mfa=' + encodeURIComponent(data.mfaToken);
+              return;
+            }
+
             if (data.user && data.user.id) {
               localStorage.setItem('alumni_auth_user', JSON.stringify(data.user));
               if (data.token) localStorage.setItem('alumni_auth_token', data.token);
