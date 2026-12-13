@@ -120,17 +120,27 @@ function findChrome() {
 }
 
 export class Browser {
-  static async launch() {
+  static async launch(attempt = 1) {
     const dir = mkdtempSync(path.join(tmpdir(), 'alumni-e2e-'));
     const proc = spawn(findChrome(), [
       '--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--no-first-run',
-      '--disable-dev-shm-usage', '--remote-debugging-port=0', `--user-data-dir=${dir}`, 'about:blank'
-    ], { stdio: 'ignore' });
+      '--no-default-browser-check', '--disable-dev-shm-usage', '--disable-features=Translate,MediaRouter',
+      '--remote-debugging-port=0', `--user-data-dir=${dir}`, 'about:blank'
+    ], { stdio: ['ignore', 'ignore', 'pipe'] });
+    let stderr = '';
+    let exited = null;
+    proc.stderr.on('data', (d) => { stderr = (stderr + d).slice(-3000); });
+    proc.on('exit', (code, signal) => { exited = signal || code; });
     let port;
-    for (let i = 0; i < 100 && !port; i++) {
+    // Cold CI machines can take a while to start Chrome the first time.
+    for (let i = 0; i < 300 && !port && exited === null; i++) {
       try { port = readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch { await sleep(100); }
     }
-    if (!port) { proc.kill(); throw new Error('Chrome did not start'); }
+    if (!port) {
+      proc.kill();
+      if (attempt < 2) return Browser.launch(attempt + 1);
+      throw new Error(`Chrome did not start${exited !== null ? ` (exited: ${exited})` : ''}\n${stderr}`);
+    }
     const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
     const ws = new WebSocket(webSocketDebuggerUrl);
     await new Promise((resolve, reject) => { ws.addEventListener('open', resolve); ws.addEventListener('error', reject); });
