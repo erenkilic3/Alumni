@@ -141,6 +141,8 @@ async function initDb() {
     await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ');
     await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS verified_by VARCHAR(255)');
     await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS verified_method VARCHAR(20)');
+    // When the member last used the site (updated at most every 10 minutes); for activity reports.
+    await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ');
     // What each member wants to hear about, and where (bell, push): see notification-prefs.model.js.
     await pool.query(`
       CREATE TABLE IF NOT EXISTS notification_prefs (

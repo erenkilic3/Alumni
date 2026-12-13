@@ -1691,3 +1691,48 @@ test('weekly summary: members with a confirmed email get one a week in their lan
   assert.equal((await api('POST', '/api/digest/unsubscribe', { body: { token: decodeURIComponent(unsub[1]) } })).status, 200);
   assert.equal((await api('GET', '/api/me/notification-prefs', { token: fan.token })).json.prefs.weeklyDigest, false);
 });
+
+test('engagement reports: admins see members, activity against the period before, weekly series, and download CSV exports', async () => {
+  const adminTok = await adminToken();
+  const grad = await register('repgrad', 'ALUMNI', { graduationYear: 2011, company: 'Reportco' });
+  const student = await register('repstudent', 'STUDENT');
+  await api('GET', '/api/me', { token: grad.token }); // being signed in counts as being active
+  const job = await api('POST', '/api/jobs', { token: grad.token, body: { title: `Report Analyst ${uid}`, company: 'Reportco', type: 'Full-Time', description: 'Make sense of numbers for the team.' } });
+  assert.ok(job.status === 201 || job.status === 200, job.text);
+
+  assert.equal((await api('GET', '/api/admin/engagement')).status, 401);
+  assert.equal((await api('GET', '/api/admin/engagement', { token: student.token })).status, 403);
+  const res = await api('GET', '/api/admin/engagement?days=7', { token: adminTok });
+  assert.equal(res.status, 200, res.text);
+  const r = res.json.report;
+  assert.equal(r.period, 7);
+  assert.ok(r.members.total >= 2 && r.members.newInPeriod >= 2, 'new sign-ups counted');
+  assert.ok(r.members.newByRole.STUDENT >= 1 && r.members.newByRole.ALUMNI >= 1);
+  assert.ok(r.members.active7 >= 2, 'members seen this week');
+  assert.ok(r.activity.jobs.current >= 1);
+  assert.equal(typeof r.activity.messages.previous, 'number');
+  assert.ok(r.series.length >= 4 && r.series.every((w) => /^\d{4}-\d{2}-\d{2}$/.test(w.week)));
+  assert.ok(r.series[r.series.length - 1].members >= 2, 'this week in the series');
+  assert.ok(r.top.companies.some((c) => c.label === 'Reportco'));
+  assert.equal((await api('GET', '/api/admin/engagement?days=13', { token: adminTok })).json.report.period, 30, 'unknown periods fall back to 30 days');
+
+  // CSV exports: admins only, Excel friendly, formulas defused, every download in the audit log.
+  assert.equal((await api('GET', '/api/admin/exports/members.csv', { token: student.token })).status, 403);
+  assert.equal((await api('GET', '/api/admin/exports/passwords.csv', { token: adminTok })).status, 404);
+  const members = await api('GET', '/api/admin/exports/members.csv', { token: adminTok });
+  assert.equal(members.status, 200);
+  assert.match(members.headers.get('content-type'), /text\/csv/);
+  assert.match(members.headers.get('content-disposition'), /attachment; filename="alumnisphere-members-\d{4}-\d{2}-\d{2}\.csv"/);
+  const bytes = new Uint8Array(await (await fetch(BASE + '/api/admin/exports/members.csv', { headers: { Authorization: `Bearer ${adminTok}` } })).arrayBuffer());
+  assert.deepEqual([...bytes.slice(0, 3)], [0xef, 0xbb, 0xbf], 'byte-order mark for Excel');
+  assert.ok(members.text.includes(grad.email) && members.text.includes('Reportco'));
+  assert.ok(!/password|hash/i.test(members.text.split('\r\n')[0]), 'no secrets in the columns');
+  for (const kind of ['jobs', 'applications', 'events', 'invitations']) {
+    const out = await api('GET', `/api/admin/exports/${kind}.csv`, { token: adminTok });
+    assert.equal(out.status, 200, `${kind}: ${out.text}`);
+  }
+  assert.ok((await api('GET', '/api/admin/exports/jobs.csv', { token: adminTok })).text.includes(`Report Analyst ${uid}`));
+  await new Promise((done) => setTimeout(done, 150));
+  const log = await api('GET', '/api/admin/audit?q=CSV', { token: adminTok });
+  assert.ok(log.json.entries.some((e) => /Downloaded members CSV/.test(e.summary)), 'download audited');
+});

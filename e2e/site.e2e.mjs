@@ -885,6 +885,27 @@ scenario('weekly summary: a member turns it off in the profile, and the email li
   assert.equal((await api('GET', '/api/me/notification-prefs', { token: fan.token })).json.prefs.weeklyDigest, false);
 });
 
+scenario('analytics: an admin reads the engagement report, switches the period and downloads a CSV', async (page) => {
+  const grad = verified(await member('ALUMNI', { name: 'Rana Rapor', company: 'Umbrella', graduationYear: 2010 }));
+  await api('GET', '/api/me', { token: grad.token });
+  await page.signIn(admin);
+  await page.goto('/admin?tab=analytics');
+  await page.waitFor(`document.querySelectorAll('#engagementReport .eng-tile').length === 8`, { message: 'figures' });
+  assert.match(await page.text('#engagementReport'), /Member activity/);
+  assert.match(await page.text('#engagementReport'), /Where graduates work/);
+  await page.click('[data-eng-days="7"]');
+  await page.waitFor(`/last 7 days/.test(document.getElementById('engagementReport').textContent)`, { message: 'period switched' });
+  assert.equal(await page.eval(`document.querySelector('[data-eng-days="7"]').getAttribute('aria-pressed')`), 'true');
+  await page.screenshot('analytics');
+
+  // The download is an authenticated fetch turned into a file; check it lands in the audit log.
+  await page.eval(`(() => { window.__dl = []; const orig = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) { window.__dl.push(this.download); return; } return orig.call(this); }; return true; })()`);
+  await page.eval(`document.getElementById('exportKind').value = 'jobs', true`);
+  await page.click('#exportBtn');
+  await page.waitFor(`window.__dl.length === 1 && /^alumnisphere-jobs-\\d{4}-\\d{2}-\\d{2}\\.csv$/.test(window.__dl[0])`, { message: 'file name' });
+  await page.waitFor(`/Downloaded jobs CSV/.test(document.getElementById('adminAuditLog').textContent)`, { message: 'audited' });
+});
+
 scenario('mobile: navigation and pages fit a phone screen', async (page) => {
   const student = verified(await member('STUDENT', { name: 'Ece Mobil' }));
   await page.signIn(student);

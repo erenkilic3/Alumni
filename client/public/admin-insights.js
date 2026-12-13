@@ -318,11 +318,100 @@
     c4.alt.appendChild(table([t('Department'), t('Alumni')], ranked.map(function (r) { return [t(r.name), fmt(r.value)]; })));
   }
 
+  /* ------------------------------------------------------------ engagement report */
+  // Activity rows: [key in report.activity, label]
+  var ACTIVITY = [
+    ['members', 'New members'], ['jobs', 'Jobs posted'], ['applications', 'Applications'],
+    ['conversations', 'Conversations started'], ['messages', 'Message replies'], ['events', 'Events created'],
+    ['rsvps', 'Event RSVPs'], ['groupPosts', 'Group posts'], ['mentorshipRequests', 'Mentorship requests'],
+    ['mentorshipsAccepted', 'Mentorships accepted'], ['referralRequests', 'Referral requests'],
+    ['referralsReferred', 'Referrals made'], ['invitationsSent', 'Invitations sent'], ['invitationsAccepted', 'Invitations accepted']
+  ];
+
+  function change(cur, prev) {
+    if (!prev) return cur ? t('new this period') : '–';
+    var d = Math.round(((cur - prev) / prev) * 100);
+    return (d > 0 ? '▲ +' : d < 0 ? '▼ ' : '') + pctText(d);
+  }
+
+  function tile(root, label, value, note) {
+    var b = el('div', { class: 'eng-tile' });
+    b.appendChild(el('span', null, label));
+    b.appendChild(el('strong', null, value));
+    if (note) b.appendChild(el('small', null, note));
+    root.appendChild(b);
+  }
+
+  function renderEngagement(root, r) {
+    if (!root || !r) return;
+    state.report = r;
+    LOCALE = document.documentElement.lang || 'en';
+    root.textContent = '';
+    var m = r.members, a = r.activity;
+    var periodText = t('last ' + r.period + ' days');
+
+    var tiles = el('div', { class: 'eng-tiles' });
+    tile(tiles, t('Members'), fmt(m.total), '+' + fmt(m.newInPeriod) + ' ' + periodText);
+    tile(tiles, t('Active members'), fmt(m.activeInPeriod), pctText(pct(m.activeInPeriod, m.total)) + ' · ' + periodText);
+    tile(tiles, t('Active this week'), fmt(m.active7), pctText(pct(m.active7, m.total)) + ' ' + t('of members'));
+    tile(tiles, t('Email confirmed'), fmt(m.emailConfirmed), pctText(pct(m.emailConfirmed, m.total)) + ' ' + t('of members'));
+    tile(tiles, t('Verified graduates'), fmt(m.verifiedGraduates), fmt(m.mentors) + ' ' + t('open to mentoring'));
+    var rate = function (v) { return v == null ? '–' : pctText(v); };
+    tile(tiles, t('Invitations accepted'), rate(r.rates.invitationAcceptance), fmt(a.invitationsAccepted.current) + ' / ' + fmt(a.invitationsSent.current));
+    tile(tiles, t('Mentorship requests accepted'), rate(r.rates.mentorshipAcceptance), fmt(a.mentorshipsAccepted.current) + ' / ' + fmt(a.mentorshipRequests.current));
+    tile(tiles, t('Referral requests that led to a referral'), rate(r.rates.referralSuccess), fmt(a.referralsReferred.current) + ' / ' + fmt(a.referralRequests.current));
+    root.appendChild(tiles);
+
+    var grid = el('div', { class: 'insights eng-grid' });
+    root.appendChild(grid);
+
+    // Activity against the period before (a table is the clearest form for 14 measures).
+    var act = el('section', { class: 'viz-card viz-wide' });
+    var head = el('div', { class: 'viz-head' });
+    var titles = el('div');
+    titles.appendChild(el('h3', null, t('Member activity')));
+    titles.appendChild(el('p', { class: 'viz-sub' }, periodText + ' ' + t('compared with the period before')));
+    head.appendChild(titles); act.appendChild(head);
+    var rows = ACTIVITY.map(function (x) { var v = a[x[0]] || { current: 0, previous: 0 }; return [t(x[1]), fmt(v.current), fmt(v.previous), change(v.current, v.previous)]; });
+    var tbl = table([t('Measure'), t('This period'), t('Period before'), t('Difference')], rows);
+    tbl.classList.add('eng-table');
+    act.appendChild(tbl);
+    grid.appendChild(act);
+
+    var weeks = (r.series || []).map(function (w) { return { start: new Date(w.week + 'T00:00:00'), w: w }; });
+    function weeklyCard(key, title, noun) {
+      var buckets = weeks.map(function (x) { return { start: x.start, value: x.w[key] }; });
+      var total = buckets.reduce(function (s, b) { return s + b.value; }, 0);
+      var c = card(grid, { title: t(title), sub: fmt(total) + ' ' + t('in the last ' + buckets.length + ' weeks') });
+      columnChart(c.body, buckets, t(noun));
+      c.alt.appendChild(table([t('Week of'), t(title)], buckets.map(function (b) {
+        return [b.start.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' }), fmt(b.value)];
+      })));
+    }
+    weeklyCard('messages', 'Messages per week', 'messages');
+    weeklyCard('groupPosts', 'Group posts per week', 'group posts');
+
+    function topCard(list, title, noun, sub) {
+      var rowsTop = (list || []).map(function (x) { return { name: String(x.label), value: x.count }; });
+      var c = card(grid, { title: t(title), sub: sub });
+      rankedBars(c.body, rowsTop, t(noun));
+      c.alt.appendChild(table([t(title), t('Count')], rowsTop.map(function (x) { return [x.name, fmt(x.value)]; })));
+    }
+    topCard(r.top.companies, 'Where graduates work', 'graduates', t('Top companies on alumni profiles'));
+    topCard(r.top.classes, 'Graduating classes', 'graduates', t('Alumni profiles by year'));
+    topCard(r.top.cities, 'Cities', 'graduates', t('Where alumni live'));
+    topCard(r.top.groups, 'Most active groups', 'posts', t('Posts') + ', ' + periodText);
+  }
+
   var resizeTimer;
   window.addEventListener('resize', function () {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(function () { if (state.data) render(state.data); }, 150);
+    resizeTimer = setTimeout(function () {
+      if (state.data) render(state.data);
+      var er = document.getElementById('engagementReport');
+      if (state.report && er && er.offsetParent) renderEngagement(er, state.report);
+    }, 150);
   });
 
-  global.AdminInsights = { render: render };
+  global.AdminInsights = { render: render, renderEngagement: renderEngagement };
 })(window);

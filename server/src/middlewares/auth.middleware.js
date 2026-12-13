@@ -246,6 +246,7 @@ async function authMiddleware(req, res, next) {
       }
       req.user = user;
       req.auth = { isAuthenticated: true, token, claims };
+      UserModel.touchLastSeen(user.id);
     }
   } catch (err) {
     // Non-blocking context resolution: fallback to unauthenticated state

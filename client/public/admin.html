@@ -465,6 +465,19 @@
     .viz-tip[hidden] { display: none; }
     @media (max-width: 860px) { .insights { grid-template-columns: 1fr; } }
     .tab-pane { display: none; }
+    .viz-wide { grid-column: 1 / -1; }
+    .eng-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 20px; margin-bottom: 8px; }
+    .eng-bar .report-filter { margin: 0; }
+    .eng-export { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+    .eng-export select { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
+    .eng-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 16px 0; }
+    .eng-tile { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--surface); min-width: 0; }
+    .eng-tile span { display: block; font-size: 12px; color: var(--muted); }
+    .eng-tile strong { display: block; margin-top: 4px; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); }
+    .eng-tile small { display: block; margin-top: 2px; font-size: 12px; color: var(--ink-soft); }
+    .eng-table td:last-child { white-space: nowrap; }
+    .eng-table thead th:not(:first-child) { text-align: right; }
+    .eng-table tbody th { background: transparent; font-weight: 500; }
     .sys-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 22px; }
     .sys-tile { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--surface); }
     .sys-tile span { display: block; font-size: 12px; color: var(--muted); }
@@ -767,6 +780,7 @@
       <button type="button" class="panel-tab" data-pane="announcements">Announcements</button>
       <button type="button" class="panel-tab" data-pane="jobs">Jobs</button>
       <button type="button" class="panel-tab" data-pane="applications">Applications</button>
+      <button type="button" class="panel-tab" data-pane="analytics">Analytics</button>
       <button type="button" class="panel-tab" data-pane="reports">Reports<span class="tab-count" id="reportCount" hidden></span></button>
       <button type="button" class="panel-tab" data-pane="invitations">Invitations</button>
       <button type="button" class="panel-tab" data-pane="verifications">Verifications<span class="tab-count" id="verifCount" hidden></span></button>
@@ -976,6 +990,30 @@
         </section>
 
         <!-- Reports Pane -->
+        <section id="pane-analytics" class="tab-pane">
+          <div class="eng-bar">
+            <div class="report-filter" role="group" aria-label="Period">
+              <button type="button" data-eng-days="7" aria-pressed="false">7 days</button>
+              <button type="button" data-eng-days="30" aria-pressed="true">30 days</button>
+              <button type="button" data-eng-days="90" aria-pressed="false">90 days</button>
+              <button type="button" data-eng-days="365" aria-pressed="false">12 months</button>
+            </div>
+            <div class="eng-export">
+              <label for="exportKind">Download as CSV</label>
+              <select id="exportKind">
+                <option value="members">Members</option>
+                <option value="jobs">Jobs</option>
+                <option value="applications">Applications</option>
+                <option value="events">Events</option>
+                <option value="invitations">Invitations</option>
+              </select>
+              <button type="button" class="btn btn-outline btn-sm" id="exportBtn">Download</button>
+            </div>
+          </div>
+          <p class="verif-help">Active means signed in and used the site. Downloads contain personal data: keep them safe, and each one is written to the audit log.</p>
+          <div id="engagementReport" aria-live="polite"><p class="viz-empty">Loading…</p></div>
+        </section>
+
         <section id="pane-reports" class="tab-pane">
           <div class="report-filter" role="group" aria-label="Show reports">
             <button type="button" data-report-status="OPEN" aria-pressed="true">Open</button>
@@ -1292,6 +1330,45 @@
           const out = await invCall('POST', '/api/admin/digest/run', {});
           showBanner('Weekly summary: ' + out.stats.sent + ' sent');
           loadDigest();
+        } catch (err) { showBanner(err.message, true); }
+        finally { btn.disabled = false; }
+      });
+
+      // ---- Analytics
+      let engDays = 30;
+      async function loadEngagement() {
+        const box = document.getElementById('engagementReport');
+        try {
+          const d = await invCall('GET', '/api/admin/engagement?days=' + engDays);
+          if (window.AdminInsights && window.AdminInsights.renderEngagement) window.AdminInsights.renderEngagement(box, d.report);
+        } catch (err) {
+          box.textContent = '';
+          const p = document.createElement('p');
+          p.className = 'viz-empty';
+          p.textContent = err.message;
+          box.appendChild(p);
+        }
+      }
+      document.querySelectorAll('[data-eng-days]').forEach((b) => b.addEventListener('click', () => {
+        engDays = Number(b.dataset.engDays);
+        document.querySelectorAll('[data-eng-days]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        loadEngagement();
+      }));
+      document.querySelector('.panel-tab[data-pane="analytics"]').addEventListener('click', loadEngagement);
+      document.getElementById('exportBtn').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const kind = document.getElementById('exportKind').value;
+        btn.disabled = true;
+        try {
+          const res = await fetch(API_BASE + '/api/admin/exports/' + encodeURIComponent(kind) + '.csv', { headers: getAuthHeaders() });
+          if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Something went wrong. Please try again.');
+          const name = (/filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '') || [])[1] || kind + '.csv';
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(await res.blob());
+          a.download = name;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+          loadAudit(false);
         } catch (err) { showBanner(err.message, true); }
         finally { btn.disabled = false; }
       });

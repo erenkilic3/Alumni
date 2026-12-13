@@ -364,6 +364,35 @@ class UserModel {
     return user;
   }
 
+  /**
+   * Remember that a member used the site. Written at most every 10 minutes per member,
+   * never awaited, never fails the request.
+   */
+  touchLastSeen(id) {
+    if (!id) return;
+    const key = String(id);
+    if (!this.lastSeenWritten) this.lastSeenWritten = new Map();
+    const now = Date.now();
+    if (now - (this.lastSeenWritten.get(key) || 0) < 10 * 60 * 1000) return;
+    this.lastSeenWritten.set(key, now);
+    if (this.lastSeenWritten.size > 20000) this.lastSeenWritten.clear();
+    if (db.isDbConnected) {
+      db.query('UPDATE users SET last_seen_at = NOW() WHERE id = $1', [key]).catch(() => null);
+      return;
+    }
+    const user = this.users.find((u) => u.id === key);
+    if (user) user.lastSeenAt = new Date(now).toISOString();
+  }
+
+  /** id → last seen (ISO) for every member who has been seen. */
+  async lastSeenMap() {
+    if (db.isDbConnected) {
+      const res = await db.query('SELECT id, last_seen_at FROM users WHERE last_seen_at IS NOT NULL');
+      return new Map(res.rows.map((r) => [String(r.id), r.last_seen_at instanceof Date ? r.last_seen_at.toISOString() : r.last_seen_at]));
+    }
+    return new Map(this.users.filter((u) => u.lastSeenAt).map((u) => [String(u.id), u.lastSeenAt]));
+  }
+
   /** Ids of verified members (for badges on lists). @returns {Promise<Set<string>>} */
   async verifiedIds() {
     if (db.isDbConnected) {
