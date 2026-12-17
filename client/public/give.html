@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#111418">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <title>Give — AlumniSphere</title>
+  <meta name="description" content="Support scholarships and school projects: campaigns run by the alumni network.">
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/fonts/inter.css">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    .gv-page { flex: 1 0 auto; padding: 40px 0 80px; }
+    .gv-head { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; }
+    .gv-head h1 { margin: 0; font-size: clamp(28px, 3.4vw, 38px); }
+    .gv-head p { margin: 8px 0 0; color: var(--muted); font-size: 16px; max-width: 640px; }
+    .gv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; margin-top: 26px; }
+    .gv-card { display: flex; flex-direction: column; gap: 10px; padding: 22px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface, #fff); color: inherit; text-decoration: none; }
+    .gv-card:hover { border-color: var(--ink); }
+    .gv-card h2 { margin: 0; font-size: 20px; line-height: 1.3; }
+    .gv-card p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.55; }
+    .gv-progress { height: 10px; border-radius: 0 5px 5px 0; background: var(--surface-tint, #efe9dd); overflow: hidden; }
+    .gv-progress span { display: block; height: 100%; background: var(--clay, #8b2635); border-radius: 0 4px 4px 0; }
+    .gv-nums { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; font-size: 14px; }
+    .gv-nums strong { font-size: 18px; }
+    .gv-muted { color: var(--muted); font-size: 14px; }
+    .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--surface-tint, #efe9dd); color: var(--ink); white-space: nowrap; }
+    .badge.ok { background: #e3f1e7; color: #1d5e33; } .badge.wait { background: #f6ecd6; color: #6b4a0b; } .badge.no { background: #f6e1e3; color: #7d1f2c; }
+    [data-theme="dark"] .badge.ok { background: #183522; color: #9fdbb2; } [data-theme="dark"] .badge.wait { background: #3a2f17; color: #e9cd8c; } [data-theme="dark"] .badge.no { background: #3d1f24; color: #f0aab4; }
+    .back-link { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; text-decoration: none; margin-bottom: 20px; }
+    .gv-layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 28px; align-items: start; }
+    .gv-story { font-size: 16px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .gv-box { padding: 22px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface, #fff); margin-bottom: 18px; }
+    .gv-box h2 { margin: 0 0 12px; font-size: 18px; }
+    .gv-amounts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .gv-amounts button { min-height: 42px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface, #fff); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+    .gv-amounts button[aria-pressed="true"] { background: var(--ink); color: var(--surface, #fff); border-color: var(--ink); }
+    .gv-form label { display: block; font-size: 14px; font-weight: 600; margin: 14px 0 6px; }
+    .gv-form input[type="text"], .gv-form input[type="email"], .gv-form input[type="number"], .gv-form textarea, .gv-form select, .gv-form input[type="datetime-local"] { width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg, #fff); color: var(--ink); font: inherit; font-size: 16px; }
+    .gv-form textarea { min-height: 80px; resize: vertical; }
+    .gv-form .check { display: flex; gap: 8px; align-items: center; font-weight: 400; }
+    .gv-actions { display: flex; gap: 10px; align-items: center; margin-top: 16px; flex-wrap: wrap; }
+    .form-msg { font-size: 14px; } .form-msg.error { color: var(--danger, #b42318); }
+    .gv-pay dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; margin: 12px 0; font-size: 15px; }
+    .gv-pay dt { color: var(--muted); }
+    .gv-pay dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+    .gv-ref { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 20px; letter-spacing: .05em; }
+    .gv-copy { margin-left: 6px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; }
+    .gv-wall { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+    .gv-wall li { padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+    .gv-wall li:first-child { border-top: 0; }
+    .gv-wall q { display: block; margin-top: 4px; color: var(--muted); }
+    .gv-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .gv-table th, .gv-table td { text-align: left; padding: 8px 6px; border-top: 1px solid var(--line); vertical-align: top; }
+    .gv-table td.num { text-align: right; white-space: nowrap; }
+    .gv-scroll { overflow-x: auto; }
+    @media (max-width: 900px) { .gv-layout { grid-template-columns: 1fr; } }
+    @media (max-width: 420px) { .gv-amounts { grid-template-columns: repeat(2, 1fr); } }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="gv-page">
+    <div class="container" id="gvRoot" aria-live="polite"></div>
+  </main>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const LOCALE = document.documentElement.lang || 'en';
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const t = (s) => (window.AlumniI18n && window.AlumniI18n.t ? window.AlumniI18n.t(s) : s);
+      const token = () => localStorage.getItem('alumni_auth_token');
+      const user = () => { try { return JSON.parse(localStorage.getItem('alumni_auth_user') || 'null'); } catch (e) { return null; } };
+      const isAdmin = () => Boolean(token()) && String((user() || {}).role || '').toUpperCase() === 'ADMIN';
+      const root = document.getElementById('gvRoot');
+      const id = decodeURIComponent(location.pathname.split('/').filter(Boolean)[1] || '');
+      const params = new URLSearchParams(location.search);
+      const tl = (n) => new Intl.NumberFormat(LOCALE === 'tr' ? 'tr-TR' : 'en-GB', { style: 'currency', currency: 'TRY', maximumFractionDigits: Number(n) % 1 ? 2 : 0 }).format(Number(n) || 0);
+      const day = (iso) => (iso ? new Date(iso).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+      const daysLeft = (iso) => Math.ceil((new Date(iso) - Date.now()) / 864e5);
+      const STATUS = { PLEDGED: ['wait', 'Waiting for the transfer'], CONFIRMED: ['ok', 'Received'], CANCELLED: ['no', 'Cancelled'] };
+
+      async function call(method, path, body) {
+        const headers = { Accept: 'application/json' };
+        if (token()) headers.Authorization = 'Bearer ' + token();
+        if (body !== undefined) headers['Content-Type'] = 'application/json';
+        const res = await fetch(API_BASE + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined }).catch(() => null);
+        if (!res) return { ok: false, status: 0, data: { error: 'Could not reach the server. Check your connection.' } };
+        let data = {};
+        try { data = await res.json(); } catch (e) { /* empty */ }
+        return { ok: res.ok, status: res.status, data };
+      }
+      const empty = (title, text) => `<div class="empty-state" style="margin-top:24px"><h3>${esc(t(title))}</h3><p>${esc(t(text))}</p></div>`;
+      const progress = (c) => `
+        <div class="gv-nums"><span><strong>${esc(tl(c.raised))}</strong> ${esc(t('raised'))}</span><span class="gv-muted">${esc(t('Goal: {x}').replace('{x}', tl(c.goalAmount)))}</span></div>
+        <div class="gv-progress" role="progressbar" aria-label="${esc(t('Raised so far'))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${c.percent}"><span style="width:${c.percent}%"></span></div>
+        <div class="gv-nums gv-muted"><span>${esc(c.donorCount === 1 ? t('1 donor') : t('{n} donors').replace('{n}', c.donorCount))} · %${c.percent}</span><span>${c.status === 'CLOSED' ? esc(t('Ended')) : c.status === 'DRAFT' ? esc(t('Draft')) : c.endsAt ? esc(t('{n} days left').replace('{n}', Math.max(daysLeft(c.endsAt), 0))) : ''}</span></div>`;
+
+      // ---------------------------------------------------------------- list
+      async function renderList() {
+        root.innerHTML = `<div class="gv-head"><div><h1>${esc(t('Give'))}</h1><p>${esc(t('Scholarships, labs and student projects funded by graduates. Every gift goes straight to the school’s account.'))}</p></div>${isAdmin() ? `<a class="btn btn-primary" href="/give?new=1">${esc(t('New campaign'))}</a>` : ''}</div><div class="gv-grid" id="gvGrid"><p class="gv-muted">${esc(t('Loading…'))}</p></div>`;
+        const r = await call('GET', '/api/campaigns');
+        const grid = document.getElementById('gvGrid');
+        if (!r.ok) { grid.innerHTML = empty("Couldn't load campaigns", 'Please refresh the page in a moment.'); return; }
+        const list = r.data.campaigns || [];
+        if (!list.length) { grid.innerHTML = `<div style="grid-column:1/-1">${empty('No campaigns yet', 'When the school starts a fundraising campaign, it appears here.')}</div>`; return; }
+        const order = { ACTIVE: 0, DRAFT: 1, CLOSED: 2 };
+        list.sort((a, b) => order[a.status] - order[b.status]);
+        grid.innerHTML = list.map((c) => `
+          <a class="gv-card" href="/give/${encodeURIComponent(c.id)}">
+            ${c.status !== 'ACTIVE' ? `<span class="badge">${esc(t(c.status === 'DRAFT' ? 'Draft' : 'Ended'))}</span>` : ''}
+            <h2 class="user-content">${esc(c.title)}</h2>
+            ${c.summary ? `<p class="user-content">${esc(c.summary)}</p>` : ''}
+            ${progress(c)}
+          </a>`).join('');
+      }
+
+      // -------------------------------------------------------------- detail
+      async function renderDetail() {
+        root.innerHTML = `<p class="gv-muted">${esc(t('Loading…'))}</p>`;
+        const r = await call('GET', `/api/campaigns/${encodeURIComponent(id)}`);
+        if (!r.ok) { root.innerHTML = `<a class="back-link" href="/give">&larr; ${esc(t('All campaigns'))}</a>` + empty('Campaign not found', 'It may have ended or been removed.'); return; }
+        const { campaign: c, wall, myPledges, canManage } = r.data;
+        document.title = `${c.title} — AlumniSphere`;
+        const me = user();
+        const amounts = [100, 250, 500, 1000];
+        const form = c.status === 'ACTIVE' ? `
+          <section class="gv-box" id="giveBox">
+            <h2>${esc(t('Make a gift'))}</h2>
+            <form class="gv-form" id="pledgeForm" novalidate>
+              <div class="gv-amounts" role="group" aria-label="${esc(t('Amount'))}">${amounts.map((a) => `<button type="button" data-amount="${a}" aria-pressed="${a === 250}">${esc(tl(a))}</button>`).join('')}</div>
+              <label for="pAmount">${esc(t('Amount (TL)'))}</label>
+              <input type="number" id="pAmount" min="10" step="1" inputmode="decimal" value="250">
+              ${token() && me ? '' : `
+                <label for="pName">${esc(t('Your name'))}</label><input type="text" id="pName" maxlength="160" autocomplete="name">
+                <label for="pEmail">${esc(t('Email'))}</label><input type="email" id="pEmail" maxlength="255" autocomplete="email">`}
+              <label for="pMsg">${esc(t('Message (optional)'))}</label>
+              <textarea id="pMsg" maxlength="300" placeholder="${esc(t('A few words for the students'))}"></textarea>
+              <label class="check"><input type="checkbox" id="pAnon"> ${esc(t('Give anonymously (your name is not shown on the page)'))}</label>
+              <div class="gv-actions"><button type="submit" class="btn btn-primary">${esc(t('Continue to payment details'))}</button><span class="form-msg" id="pMsgState" role="status"></span></div>
+              <p class="gv-muted" style="margin:12px 0 0">${esc(t('You pay by bank transfer. Your gift is shown once the school confirms it has arrived.'))}</p>
+            </form>
+          </section>` : `<section class="gv-box"><p style="margin:0">${esc(t(c.status === 'DRAFT' ? 'This campaign is a draft. Only admins can see it.' : 'This campaign has ended. Thank you to everyone who gave.'))}</p></section>`;
+        const mine = myPledges && myPledges.length ? `
+          <section class="gv-box"><h2>${esc(t('Your gifts'))}</h2>${myPledges.map((p) => `<div class="gv-nums" style="padding:6px 0"><span>${esc(tl(p.amount))} · <span class="gv-ref" style="font-size:14px">${esc(p.reference)}</span></span><span class="badge ${STATUS[p.status][0]}">${esc(t(STATUS[p.status][1]))}</span></div>`).join('')}</section>` : '';
+        root.innerHTML = `
+          <a class="back-link" href="/give">&larr; ${esc(t('All campaigns'))}</a>
+          <div class="gv-layout">
+            <article>
+              <h1 class="user-content" style="margin:0 0 10px;font-size:clamp(26px,3.4vw,38px);line-height:1.2">${esc(c.title)}</h1>
+              ${c.summary ? `<p class="user-content" style="font-size:18px;margin:0 0 18px">${esc(c.summary)}</p>` : ''}
+              <div class="gv-box">${progress(c)}${c.endsAt ? `<p class="gv-muted" style="margin:8px 0 0">${esc(t('Ends on {d}').replace('{d}', day(c.endsAt)))}</p>` : ''}</div>
+              ${c.story ? `<div class="gv-story user-content">${esc(c.story)}</div>` : ''}
+              ${canManage ? `<section class="gv-box" style="margin-top:24px" id="manageBox"><h2>${esc(t('Manage'))}</h2><p class="gv-muted">${esc(t('Loading…'))}</p></section>` : ''}
+            </article>
+            <aside>
+              ${form}
+              ${mine}
+              <section class="gv-box"><h2>${esc(t('Thank you'))}</h2>${wall.length ? `<ul class="gv-wall">${wall.map((w) => `<li><strong class="${w.name ? 'user-content' : ''}">${esc(w.name || t('Anonymous donor'))}</strong> <span class="gv-muted">· ${esc(day(w.at))}</span>${w.message ? `<q class="user-content">${esc(w.message)}</q>` : ''}</li>`).join('')}</ul>` : `<p class="gv-muted" style="margin:0">${esc(t('Be the first to give.'))}</p>`}</section>
+            </aside>
+          </div>`;
+        const pf = document.getElementById('pledgeForm');
+        if (pf) {
+          const amountInput = document.getElementById('pAmount');
+          pf.querySelectorAll('[data-amount]').forEach((b) => b.addEventListener('click', () => {
+            amountInput.value = b.dataset.amount;
+            pf.querySelectorAll('[data-amount]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+          }));
+          amountInput.addEventListener('input', () => pf.querySelectorAll('[data-amount]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.amount === amountInput.value))));
+          pf.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const msg = document.getElementById('pMsgState');
+            msg.className = 'form-msg';
+            msg.textContent = t('Sending…');
+            const body = { amount: Number(amountInput.value), message: document.getElementById('pMsg').value, anonymous: document.getElementById('pAnon').checked };
+            if (document.getElementById('pName')) { body.name = document.getElementById('pName').value; body.email = document.getElementById('pEmail').value; }
+            const res = await call('POST', `/api/campaigns/${encodeURIComponent(c.id)}/pledges`, body);
+            if (!res.ok) { msg.className = 'form-msg error'; msg.textContent = t(res.data.error || 'Something went wrong.'); return; }
+            const p = res.data.payment;
+            document.getElementById('giveBox').innerHTML = `
+              <div class="gv-pay">
+                <h2>${esc(t('Thank you! One last step'))}</h2>
+                <p style="margin:0">${esc(t('Send {x} by bank transfer and write this code in the description, so we can match your gift:').replace('{x}', tl(res.data.pledge.amount)))}</p>
+                <p class="gv-ref" id="pRef" style="margin:12px 0">${esc(res.data.pledge.reference)} <button type="button" class="gv-copy" data-copy="${esc(res.data.pledge.reference)}">${esc(t('Copy'))}</button></p>
+                ${p.iban ? `<dl>
+                  <dt>${esc(t('Account holder'))}</dt><dd class="user-content">${esc(p.accountName)}</dd>
+                  ${p.bankName ? `<dt>${esc(t('Bank'))}</dt><dd class="user-content">${esc(p.bankName)}</dd>` : ''}
+                  <dt>IBAN</dt><dd>${esc(p.ibanFormatted)} <button type="button" class="gv-copy" data-copy="${esc(p.iban)}">${esc(t('Copy'))}</button></dd>
+                </dl>` : ''}
+                ${p.paymentUrl ? `<p><a class="btn btn-primary" href="${esc(p.paymentUrl)}" target="_blank" rel="noopener">${esc(t('Pay on the school’s payment page'))}</a></p>` : ''}
+                <p class="gv-muted" style="margin:0">${esc(t('We show your gift here as soon as the school sees the transfer.'))}</p>
+              </div>`;
+            document.getElementById('giveBox').querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+              try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = t('Copied'); } catch (err) { /* select manually */ }
+            }));
+          });
+        }
+        if (canManage) manage(c);
+      }
+
+      async function manage(c) {
+        const box = document.getElementById('manageBox');
+        const r = await call('GET', `/api/admin/campaigns/${encodeURIComponent(c.id)}/donations`);
+        const list = (r.ok && r.data.donations) || [];
+        box.innerHTML = `
+          <h2>${esc(t('Manage'))}</h2>
+          <div class="gv-actions" style="margin:0 0 14px"><a class="btn btn-secondary btn-sm" href="/give/${encodeURIComponent(c.id)}?edit=1">${esc(t('Edit campaign'))}</a><button type="button" class="btn btn-secondary btn-sm" id="gvCsv">${esc(t('Download donations (CSV)'))}</button><span class="form-msg" id="gvAdminMsg" role="status"></span></div>
+          ${list.length ? `<div class="gv-scroll"><table class="gv-table"><thead><tr><th>${esc(t('Code'))}</th><th>${esc(t('Donor'))}</th><th class="num">${esc(t('Amount'))}</th><th>${esc(t('Status'))}</th><th></th></tr></thead><tbody>${list.map((d) => `
+            <tr data-id="${esc(d.id)}"><td class="gv-ref" style="font-size:13px">${esc(d.reference)}</td><td><span class="user-content">${esc(d.name || '—')}</span>${d.anonymous ? ' <span class="badge">' + esc(t('Anonymous')) + '</span>' : ''}<br><small class="gv-muted user-content">${esc(d.email || '')}</small></td><td class="num">${esc(tl(d.amount))}</td><td><span class="badge ${STATUS[d.status][0]}">${esc(t(STATUS[d.status][1]))}</span></td>
+            <td>${d.status !== 'CONFIRMED' ? `<button type="button" class="btn btn-primary btn-sm" data-act="confirm">${esc(t('Mark received'))}</button>` : ''} ${d.status === 'PLEDGED' ? `<button type="button" class="btn btn-secondary btn-sm" data-act="cancel">${esc(t('Cancel'))}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<p class="gv-muted">${esc(t('No pledges yet.'))}</p>`}`;
+        box.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', async () => {
+          const rowId = b.closest('tr').dataset.id;
+          const res = await call('POST', `/api/admin/donations/${encodeURIComponent(rowId)}/${b.dataset.act}`);
+          if (!res.ok) { document.getElementById('gvAdminMsg').textContent = t(res.data.error || 'Something went wrong.'); return; }
+          renderDetail();
+        }));
+        document.getElementById('gvCsv').addEventListener('click', async () => {
+          const res = await fetch(API_BASE + `/api/admin/campaigns/${encodeURIComponent(c.id)}/donations.csv`, { headers: { Authorization: 'Bearer ' + token() } }).catch(() => null);
+          if (!res || !res.ok) return;
+          const url = URL.createObjectURL(await res.blob());
+          const a = document.createElement('a');
+          a.href = url; a.download = `campaign-${c.id}-donations.csv`;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        });
+      }
+
+      // -------------------------------------------------------------- editor
+      async function renderEditor() {
+        if (!isAdmin()) { root.innerHTML = empty('Only admins can start campaigns', 'Ask the school if you would like to raise money for a project.'); return; }
+        let c = { title: '', summary: '', story: '', goalAmount: '', endsAt: null, status: 'DRAFT', bankName: '', accountName: '', iban: '', paymentUrl: '' };
+        if (id) {
+          const r = await call('GET', `/api/campaigns/${encodeURIComponent(id)}`);
+          if (!r.ok) { root.innerHTML = empty('Campaign not found', 'It may have been removed.'); return; }
+          c = r.data.campaign;
+        }
+        const localDate = (iso) => { if (!iso) return ''; const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+        const f = (fid, label, value, extra = '') => `<label for="${fid}">${esc(t(label))}</label><input type="text" id="${fid}" value="${esc(value || '')}" ${extra}>`;
+        root.innerHTML = `
+          <a class="back-link" href="${id ? '/give/' + encodeURIComponent(id) : '/give'}">&larr; ${esc(t(id ? 'Back to the campaign' : 'All campaigns'))}</a>
+          <h1 style="margin:0">${esc(t(id ? 'Edit campaign' : 'New campaign'))}</h1>
+          <form class="gv-form gv-box" id="cForm" style="max-width:780px;margin-top:18px" novalidate>
+            ${f('cTitle', 'Title', c.title, 'maxlength="160" placeholder="' + esc(t('e.g. Ten scholarships for 2027')) + '"')}
+            ${f('cSummary', 'One-line summary', c.summary, 'maxlength="300"')}
+            <label for="cStory">${esc(t('The story'))}</label><textarea id="cStory" maxlength="8000" style="min-height:180px">${esc(c.story)}</textarea>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 14px">
+              <div><label for="cGoal">${esc(t('Goal (TL)'))}</label><input type="number" id="cGoal" min="100" step="1" value="${esc(c.goalAmount)}"></div>
+              <div><label for="cEnds">${esc(t('Ends on (optional)'))}</label><input type="datetime-local" id="cEnds" value="${esc(localDate(c.endsAt))}"></div>
+            </div>
+            <h2 style="margin:22px 0 0;font-size:17px">${esc(t('Where the money goes'))}</h2>
+            <p class="gv-muted" style="margin:4px 0 0">${esc(t('The school’s or foundation’s account. Donors see these details after they choose an amount.'))}</p>
+            ${f('cAccount', 'Account holder', c.accountName, 'maxlength="160"')}
+            ${f('cBank', 'Bank', c.bankName, 'maxlength="120"')}
+            ${f('cIban', 'IBAN', c.ibanFormatted || c.iban, 'maxlength="40" autocomplete="off" placeholder="TR00 0000 0000 0000 0000 0000 00"')}
+            ${f('cUrl', 'Payment page (optional)', c.paymentUrl, 'maxlength="300" inputmode="url" placeholder="https://"')}
+            <label for="cStatus">${esc(t('Status'))}</label>
+            <select id="cStatus">${['DRAFT', 'ACTIVE', 'CLOSED'].map((s) => `<option value="${s}" ${c.status === s ? 'selected' : ''}>${esc(t({ DRAFT: 'Draft', ACTIVE: 'Open for gifts', CLOSED: 'Ended' }[s]))}</option>`).join('')}</select>
+            <div class="gv-actions"><button type="submit" class="btn btn-primary">${esc(t('Save'))}</button>${id && !c.donorCount ? `<button type="button" class="btn btn-secondary" id="cDelete">${esc(t('Delete'))}</button>` : ''}<span class="form-msg" id="cMsg" role="status"></span></div>
+          </form>`;
+        const msg = document.getElementById('cMsg');
+        document.getElementById('cForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const ends = document.getElementById('cEnds').value;
+          const body = {
+            title: document.getElementById('cTitle').value, summary: document.getElementById('cSummary').value, story: document.getElementById('cStory').value,
+            goalAmount: Number(document.getElementById('cGoal').value), endsAt: ends ? new Date(ends).toISOString() : null,
+            accountName: document.getElementById('cAccount').value, bankName: document.getElementById('cBank').value, iban: document.getElementById('cIban').value,
+            paymentUrl: document.getElementById('cUrl').value, status: document.getElementById('cStatus').value
+          };
+          const res = id ? await call('PATCH', `/api/admin/campaigns/${encodeURIComponent(id)}`, body) : await call('POST', '/api/admin/campaigns', body);
+          if (!res.ok) { msg.className = 'form-msg error'; msg.textContent = t(res.data.error || 'Could not save.'); return; }
+          location.href = `/give/${encodeURIComponent(res.data.campaign.id)}`;
+        });
+        const del = document.getElementById('cDelete');
+        if (del) del.addEventListener('click', async () => {
+          if (!confirm(t('Delete this campaign and its pledges? This cannot be undone.'))) return;
+          const res = await call('DELETE', `/api/admin/campaigns/${encodeURIComponent(id)}`);
+          if (!res.ok) { msg.className = 'form-msg error'; msg.textContent = t(res.data.error || 'Something went wrong.'); return; }
+          location.href = '/give';
+        });
+      }
+
+      if (params.get('new') === '1' || (id && params.get('edit') === '1')) renderEditor();
+      else if (id) renderDetail();
+      else renderList();
+    })();
+  </script>
+</body>
+</html>

@@ -481,6 +481,76 @@ async function initDb() {
     `);
     await pool.query('CREATE INDEX IF NOT EXISTS idx_survey_responses_user ON survey_responses (user_id)');
 
+    // Company pages are built from profiles; this keeps what people wrote about the company.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS company_profiles (
+        slug VARCHAR(120) PRIMARY KEY,
+        name VARCHAR(200) NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        website TEXT NOT NULL DEFAULT '',
+        updated_by VARCHAR(255),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+
+    // Donation campaigns: pledges are paid by bank transfer with a reference code; admins confirm them.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS campaigns (
+        id BIGSERIAL PRIMARY KEY,
+        title VARCHAR(160) NOT NULL,
+        summary VARCHAR(300) NOT NULL DEFAULT '',
+        story TEXT NOT NULL DEFAULT '',
+        goal_amount NUMERIC(14,2) NOT NULL,
+        currency VARCHAR(3) NOT NULL DEFAULT 'TRY',
+        ends_at TIMESTAMPTZ,
+        status VARCHAR(10) NOT NULL DEFAULT 'DRAFT',
+        bank_name VARCHAR(120) NOT NULL DEFAULT '',
+        account_name VARCHAR(160) NOT NULL DEFAULT '',
+        iban VARCHAR(40) NOT NULL DEFAULT '',
+        payment_url TEXT NOT NULL DEFAULT '',
+        created_by VARCHAR(255),
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS donations (
+        id BIGSERIAL PRIMARY KEY,
+        campaign_id BIGINT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+        user_id VARCHAR(255) REFERENCES users(id) ON DELETE SET NULL,
+        donor_name VARCHAR(160),
+        donor_email VARCHAR(255),
+        amount NUMERIC(14,2) NOT NULL,
+        anonymous BOOLEAN NOT NULL DEFAULT FALSE,
+        message VARCHAR(300) NOT NULL DEFAULT '',
+        reference VARCHAR(16) NOT NULL UNIQUE,
+        status VARCHAR(12) NOT NULL DEFAULT 'PLEDGED',
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        confirmed_at TIMESTAMPTZ,
+        confirmed_by VARCHAR(255)
+      );
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_donations_campaign ON donations (campaign_id, status)');
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_donations_user ON donations (user_id)');
+
+    // Newsletters: admins compose an issue from text and live sections; sent issues are archived on the site.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS newsletters (
+        id BIGSERIAL PRIMARY KEY,
+        subject VARCHAR(200) NOT NULL,
+        intro TEXT NOT NULL DEFAULT '',
+        lang VARCHAR(2) NOT NULL DEFAULT 'tr',
+        blocks JSONB NOT NULL DEFAULT '[]'::jsonb,
+        snapshot JSONB,
+        status VARCHAR(10) NOT NULL DEFAULT 'DRAFT',
+        recipients INTEGER NOT NULL DEFAULT 0,
+        created_by VARCHAR(255),
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW(),
+        sent_at TIMESTAMPTZ
+      );
+    `);
+
     // Mentorship requests from members to alumni mentors.
     await pool.query(`
       CREATE TABLE IF NOT EXISTS mentorships (

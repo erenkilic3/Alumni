@@ -41,7 +41,7 @@ function describePrefs(req, prefs) {
   const categories = Object.entries(Prefs.CATEGORIES)
     .filter(([, c]) => admin || !c.adminOnly)
     .map(([key, c]) => ({ key, inAppLocked: Boolean(c.inAppLocked), ...prefs.categories[key] }));
-  return { categories, mutedGroups: prefs.mutedGroups, weeklyDigest: prefs.weeklyDigest };
+  return { categories, mutedGroups: prefs.mutedGroups, weeklyDigest: prefs.weeklyDigest, newsletter: prefs.newsletter };
 }
 
 router.get('/api/me/notification-prefs', signedIn, async (req, res, next) => {
@@ -56,10 +56,10 @@ router.put('/api/me/notification-prefs', signedIn, async (req, res, next) => {
   try {
     const body = req.body || {};
     const hasCats = body.categories && typeof body.categories === 'object' && !Array.isArray(body.categories);
-    if (!hasCats && typeof body.weeklyDigest !== 'boolean') {
+    if (!hasCats && typeof body.weeklyDigest !== 'boolean' && typeof body.newsletter !== 'boolean') {
       return res.status(400).json({ success: false, error: 'Send the categories to change.' });
     }
-    const prefs = await Prefs.update(req.user.id, { categories: hasCats ? body.categories : {}, weeklyDigest: body.weeklyDigest });
+    const prefs = await Prefs.update(req.user.id, { categories: hasCats ? body.categories : {}, weeklyDigest: body.weeklyDigest, newsletter: body.newsletter });
     return res.json({ success: true, prefs: describePrefs(req, prefs) });
   } catch (err) {
     return next(err);

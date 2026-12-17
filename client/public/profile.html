@@ -560,6 +560,7 @@
         groups: ['Groups', 'Posts and events in your groups. You can also mute a single group from its page.'],
         announcements: ['Announcements', 'News from the school and the network.'],
         surveys: ['Surveys', 'New surveys from the school.'],
+        giving: ['Donations', 'When the school confirms a donation you made.'],
         admin: ['Admin', 'Reports, verification requests and errors to review.']
       };
       const prefsBody = document.getElementById('prefsBody');
@@ -582,6 +583,10 @@
             <label class="digest-toggle"><input type="checkbox" id="digestToggle"${prefs.weeklyDigest ? ' checked' : ''}> <span>Weekly summary by email</span></label>
             <p class="sub">Every Monday: jobs that fit you, upcoming events, your groups and anything waiting for you. Sent only when there is something new.</p>
             <button type="button" class="btn btn-outline" id="digestPreview">Preview this week's summary</button>
+          </div>
+          <div class="digest-row">
+            <label class="digest-toggle"><input type="checkbox" id="newsletterToggle"${prefs.newsletter !== false ? ' checked' : ''}> <span>Newsletter by email</span></label>
+            <p class="sub">News from the school a few times a year. Past issues are on <a href="/newsletters">the newsletter page</a>.</p>
           </div>`;
       }
       // ---- Sign-in and security: two-step sign-in and signed-in devices
@@ -791,10 +796,10 @@
         setTimeout(() => URL.revokeObjectURL(url), 60000);
       });
       prefsBody.addEventListener('change', async (e) => {
-        const box = e.target.closest('input[data-cat], #digestToggle');
+        const box = e.target.closest('input[data-cat], #digestToggle, #newsletterToggle');
         if (!box) return;
         box.disabled = true;
-        const body = box.id === 'digestToggle' ? { weeklyDigest: box.checked } : { categories: { [box.dataset.cat]: { [box.dataset.ch]: box.checked } } };
+        const body = box.id === 'digestToggle' ? { weeklyDigest: box.checked } : box.id === 'newsletterToggle' ? { newsletter: box.checked } : { categories: { [box.dataset.cat]: { [box.dataset.ch]: box.checked } } };
         const r = await fetch(API_BASE + '/api/me/notification-prefs', { method: 'PUT', headers: authHeadersCv({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) }).catch(() => null);
         box.disabled = false;
         if (!r || !r.ok) { box.checked = !box.checked; prefsMsg.className = 'alert visible error'; prefsMsg.textContent = 'Could not save. Please try again.'; return; }

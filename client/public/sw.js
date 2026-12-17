@@ -9,7 +9,7 @@
  * It also shows push notifications (new messages, mentorship answers, …) and opens
  * the right page when one is tapped.
  */
-const VERSION = 'v6';
+const VERSION = 'v7';
 const CACHE = 'alumnisphere-' + VERSION;
 const PRECACHE = ['/offline.html', '/styles.css', '/site-chrome.css', '/theme.css', '/i18n.js', '/favicon.svg', '/icons/icon-192.png', '/fonts/inter.css', '/fonts/inter-latin.woff2', '/fonts/serif-latin.woff2'];
 const MAX_ENTRIES = 80;

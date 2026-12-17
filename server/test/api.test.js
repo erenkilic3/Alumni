@@ -2240,3 +2240,133 @@ test('surveys: admins write and open them, the audience answers once and may cha
   assert.equal((await api('DELETE', `/api/admin/surveys/${s.id}`, { token: adminTok })).status, 200);
   assert.equal((await api('GET', `/api/surveys/${s.id}`, { token: grad.token })).status, 404);
 });
+
+test('companies: pages built from where graduates work, names folded together, open jobs, about text for staff and admins', async () => {
+  const tag = Date.now().toString(36);
+  const a = await register('compa', 'ALUMNI', { graduationYear: 2001 });
+  const b = await register('compb', 'ALUMNI', { graduationYear: 2011 });
+  const outsider = await register('compc', 'ALUMNI');
+  await api('PATCH', `/api/alumni/${a.alumni.id}`, { token: a.token, body: { company: `Kuzey Gemi ${tag} A.Ş.`, location: 'İstanbul', industry: 'Manufacturing' } });
+  await api('PATCH', `/api/alumni/${b.alumni.id}`, { token: b.token, body: { company: `kuzey gemi ${tag}`, location: 'İzmir' } });
+  await api('PATCH', `/api/alumni/${outsider.alumni.id}`, { token: outsider.token, body: { company: 'Elsewhere Ltd' } });
+
+  const list = await api('GET', `/api/companies?q=${tag}`);
+  assert.equal(list.json.companies.length, 1, 'both spellings are one company');
+  const c = list.json.companies[0];
+  assert.equal(c.slug, `kuzey-gemi-${tag}`);
+  assert.equal(c.alumniCount, 2);
+
+  const page = await api('GET', `/api/companies/${c.slug}`);
+  assert.equal(page.status, 200);
+  assert.equal(page.json.company.alumni.length, 2);
+  assert.equal(page.json.company.alumni[0].graduationYear, 2011, 'newest class first');
+  assert.equal(page.json.company.canEdit, false);
+  assert.equal((await api('GET', `/api/companies/${c.slug}`, { token: a.token })).json.company.canEdit, true);
+  assert.equal((await api('GET', '/api/companies/no-such-company-zz')).status, 404);
+
+  assert.equal((await api('PUT', `/api/companies/${c.slug}`, { token: outsider.token, body: { description: 'Not mine' } })).status, 403);
+  assert.equal((await api('PUT', `/api/companies/${c.slug}`, { token: a.token, body: { website: 'javascript:alert(1)' } })).status, 400);
+  const saved = await api('PUT', `/api/companies/${c.slug}`, { token: a.token, body: { description: 'We build electric ferries.', website: 'kuzeygemi.example.com' } });
+  assert.equal(saved.status, 200, saved.text);
+  assert.equal(saved.json.website, 'https://kuzeygemi.example.com/');
+  assert.equal((await api('GET', `/api/companies/${c.slug}`)).json.company.description, 'We build electric ferries.');
+});
+
+test('donation campaigns: admins open one with a valid IBAN, donors pledge with a reference code, confirmed gifts count', async () => {
+  const adminTok = await adminToken();
+  const donor = await register('donor', 'ALUMNI');
+  const IBAN = 'TR33 0006 1005 1978 6457 8413 26';
+  const base = { title: 'Scholarships for 2027', summary: 'Ten scholarships', story: 'Help students.', goalAmount: 50000 };
+
+  assert.equal((await api('POST', '/api/admin/campaigns', { token: donor.token, body: base })).status, 403);
+  assert.equal((await api('POST', '/api/admin/campaigns', { token: adminTok, body: { ...base, iban: 'TR00 1234' } })).status, 400, 'bad IBAN');
+  assert.equal((await api('POST', '/api/admin/campaigns', { token: adminTok, body: { ...base, status: 'ACTIVE' } })).status, 400, 'no way to pay');
+  const created = await api('POST', '/api/admin/campaigns', { token: adminTok, body: { ...base, iban: IBAN, accountName: 'School Foundation', bankName: 'Bank' } });
+  assert.equal(created.status, 201, created.text);
+  const c = created.json.campaign;
+  assert.equal(c.iban, 'TR330006100519786457841326');
+  assert.equal((await api('GET', `/api/campaigns/${c.id}`)).status, 404, 'drafts hidden');
+  await api('PATCH', `/api/admin/campaigns/${c.id}`, { token: adminTok, body: { status: 'ACTIVE' } });
+  const listed = await api('GET', '/api/campaigns');
+  const pub = listed.json.campaigns.find((x) => x.id === c.id);
+  assert.ok(pub);
+  assert.equal(pub.iban, undefined, 'bank details only on the campaign page');
+
+  assert.equal((await api('POST', `/api/campaigns/${c.id}/pledges`, { body: { amount: 5 , name: 'Guest Giver', email: 'g@example.com' } })).status, 400);
+  assert.equal((await api('POST', `/api/campaigns/${c.id}/pledges`, { body: { amount: 100, name: 'Guest Giver', email: 'nope' } })).status, 400);
+  const guest = await api('POST', `/api/campaigns/${c.id}/pledges`, { body: { amount: 250, name: 'Guest Giver', email: 'g@example.com', message: 'Good luck!' } });
+  assert.equal(guest.status, 201, guest.text);
+  assert.match(guest.json.pledge.reference, /^AS-[2-9A-Z]{8}$/);
+  assert.equal(guest.json.payment.ibanFormatted, 'TR33 0006 1005 1978 6457 8413 26');
+  const mine = await api('POST', `/api/campaigns/${c.id}/pledges`, { token: donor.token, body: { amount: 1000.5, anonymous: true } });
+  assert.equal(mine.status, 201);
+
+  const before = (await api('GET', `/api/campaigns/${c.id}`, { token: donor.token })).json;
+  assert.equal(before.campaign.raised, 0, 'pledges do not count until confirmed');
+  assert.equal(before.myPledges.length, 1);
+  const bell = await api('GET', '/api/me/notifications', { token: adminTok });
+  assert.ok(bell.json.notifications.some((n) => n.type === 'donation_pledged'));
+
+  const all = await api('GET', `/api/admin/campaigns/${c.id}/donations`, { token: adminTok });
+  assert.equal(all.json.donations.length, 2);
+  const mineRow = all.json.donations.find((d) => d.reference === mine.json.pledge.reference);
+  const guestRow = all.json.donations.find((d) => d.reference === guest.json.pledge.reference);
+  assert.equal((await api('POST', `/api/admin/donations/${mineRow.id}/confirm`, { token: donor.token })).status, 403);
+  const ok = await api('POST', `/api/admin/donations/${mineRow.id}/confirm`, { token: adminTok });
+  assert.equal(ok.json.campaign.raised, 1000.5);
+  await api('POST', `/api/admin/donations/${guestRow.id}/confirm`, { token: adminTok });
+  const after = (await api('GET', `/api/campaigns/${c.id}`)).json;
+  assert.equal(after.campaign.raised, 1250.5);
+  assert.equal(after.campaign.donorCount, 2);
+  assert.ok(after.wall.some((w) => w.name === null), 'anonymous gift has no name');
+  assert.ok(after.wall.some((w) => w.name === 'Guest Giver' && w.message === 'Good luck!'));
+  assert.ok(!JSON.stringify(after.wall).includes('g@example.com'), 'no emails on the wall');
+  const dn = await api('GET', '/api/me/notifications', { token: donor.token });
+  assert.ok(dn.json.notifications.some((n) => n.type === 'donation_confirmed'));
+
+  const csv = await api('GET', `/api/admin/campaigns/${c.id}/donations.csv`, { token: adminTok });
+  assert.match(csv.text, /Guest Giver/);
+  assert.equal((await api('DELETE', `/api/admin/campaigns/${c.id}`, { token: adminTok })).status, 409, 'kept as a record');
+  const exp = await api('GET', '/api/me/export', { token: donor.token });
+  if (exp.status === 200) assert.equal(exp.json.donations[0].amount, 1000.5);
+});
+
+test('newsletters: admins compose from text and live sections, preview, test, send once to members who want them; archive is public', async () => {
+  const adminTok = await adminToken();
+  const reader = await register('nlreader', 'ALUMNI');
+  const optedOut = await register('nlout', 'ALUMNI');
+  await api('PUT', '/api/me/notification-prefs', { token: optedOut.token, body: { newsletter: false } });
+  assert.equal((await api('GET', '/api/me/notification-prefs', { token: optedOut.token })).json.prefs.newsletter, false);
+
+  assert.equal((await api('POST', '/api/admin/newsletters', { token: reader.token, body: { subject: 'Hi' } })).status, 403);
+  assert.equal((await api('POST', '/api/admin/newsletters', { token: adminTok, body: { subject: 'December news', blocks: [{ type: 'weird' }] } })).status, 400);
+  const created = await api('POST', '/api/admin/newsletters', { token: adminTok, body: {
+    subject: 'December news', intro: 'Hello everyone,\n\nA short update.', lang: 'en',
+    blocks: [{ type: 'text', title: 'Reunion', body: 'Save the date: 14 March.' }, { type: 'jobs', count: 2 }, { type: 'stories', count: 9 }]
+  } });
+  assert.equal(created.status, 201, created.text);
+  const n = created.json.newsletter;
+  assert.equal(n.blocks[2].count, 6, 'counts are capped');
+  assert.equal((await api('GET', `/api/newsletters/${n.id}`)).status, 404, 'drafts are not public');
+
+  const preview = await api('GET', `/api/admin/newsletters/${n.id}/preview`, { token: adminTok });
+  assert.equal(preview.status, 200);
+  assert.match(preview.json.html, /Save the date: 14 March\./);
+  assert.match(preview.json.text, /REUNION/);
+  assert.ok(!/<script/i.test(preview.json.html));
+  assert.equal((await api('POST', `/api/admin/newsletters/${n.id}/test`, { token: adminTok })).status, 200);
+
+  const sent = await api('POST', `/api/admin/newsletters/${n.id}/send`, { token: adminTok });
+  assert.equal(sent.status, 202, sent.text);
+  assert.equal((await api('POST', `/api/admin/newsletters/${n.id}/send`, { token: adminTok })).status, 409, 'only once');
+  assert.equal((await api('PATCH', `/api/admin/newsletters/${n.id}`, { token: adminTok, body: { subject: 'Changed' } })).status, 409);
+  await new Promise((r) => setTimeout(r, 300));
+  const archive = await api('GET', '/api/newsletters');
+  assert.ok(archive.json.newsletters.some((x) => x.id === n.id));
+  const web = await api('GET', `/api/newsletters/${n.id}`);
+  assert.equal(web.json.newsletter.sections[0].title, 'Reunion');
+
+  // The email link turns newsletters off without signing in.
+  const bad = await api('POST', '/api/newsletter/unsubscribe', { body: { token: 'nope' } });
+  assert.equal(bad.status, 400);
+});

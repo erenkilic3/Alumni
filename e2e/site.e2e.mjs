@@ -1348,12 +1348,166 @@ scenario('profile score: the dashboard shows what to add with links, saving rais
   assert.equal(await page.eval(`document.getElementById('profileNudge').hidden`), true);
 });
 
+scenario('company pages: graduates grouped by company, open roles, a graduate who works there edits the about text', async (page) => {
+  const tag = Date.now().toString(36);
+  const company = `Kuzey Teknoloji ${tag} A.Ş.`;
+  const a = verified(await member('ALUMNI', { name: 'Ece Şirket', company, graduationYear: 2015 }));
+  await member('ALUMNI', { name: 'Burak Şirket', company: `kuzey teknoloji ${tag}`, graduationYear: 2018 });
+  const outsider = verified(await member('ALUMNI', { name: 'Zeynep Dışarıda', company: 'Başka Firma' }));
+  await api('POST', '/api/jobs', { token: a.token, body: { title: `Backend Engineer ${tag}`, company, location: 'İstanbul', type: 'Full-time', description: 'Node.js and PostgreSQL services for our logistics platform.' } });
+
+  await page.signIn(a);
+  await page.goto('/companies');
+  await page.fill('#coSearch', `kuzey ${tag}`);
+  await page.waitFor(`document.querySelectorAll('.co-card').length === 1 && document.querySelector('.co-card').textContent.includes('2')`, { message: 'one company, both graduates (legal suffix and case ignored)' });
+  await page.click('.co-card');
+  await page.waitFor(`document.querySelectorAll('.co-person').length === 2 && document.querySelector('.co-job')?.textContent.includes('Backend Engineer')`, { message: 'company page' });
+  await page.click('#coEdit');
+  await page.fill('#coDesc', 'Route planning software for 4,000 trucks.');
+  await page.fill('#coWeb', 'kuzey.example');
+  await page.eval(`document.getElementById('coForm').requestSubmit(), true`);
+  await page.waitFor(`document.querySelector('.co-about')?.textContent.includes('4,000 trucks') && document.querySelector('.co-stats a')?.href === 'https://kuzey.example/'`, { message: 'saved' });
+
+  // Someone who works elsewhere sees it but can't edit; the person page links to the company.
+  await page.signIn(outsider);
+  await page.goto(`/people/${a.alumni.id}`);
+  await page.waitFor(`document.querySelector('.detail-list a[href^="/companies/"]')`, { message: 'company link on the profile' });
+  await page.click('.detail-list a[href^="/companies/"]');
+  await page.waitFor(`document.querySelector('.co-about')?.textContent.includes('trucks') && !document.getElementById('coEdit')`, { message: 'read only' });
+});
+
+scenario('giving: an admin opens a campaign, a guest pledges and gets the transfer code, the admin confirms it and the wall shows it', async (page) => {
+  await page.signIn(admin, { lang: 'tr' });
+  await page.goto('/give?new=1');
+  await page.fill('#cTitle', 'Robotik laboratuvarı için ekipman');
+  await page.fill('#cSummary', 'Yeni dönem için on robot kiti.');
+  await page.fill('#cGoal', '20000');
+  await page.fill('#cAccount', 'Okul Vakfı');
+  await page.fill('#cIban', 'TR12 3456');
+  await page.eval(`(() => { const s = document.getElementById('cStatus'); s.value = 'ACTIVE'; return true; })()`);
+  await page.eval(`document.getElementById('cForm').requestSubmit(), true`);
+  await page.waitFor(`document.getElementById('cMsg').textContent.includes('IBAN geçerli değil')`, { message: 'bad IBAN refused, in Turkish' });
+  await page.fill('#cIban', 'TR33 0006 1005 1978 6457 8413 26');
+  await page.eval(`document.getElementById('cForm').requestSubmit(), true`);
+  await page.waitFor(`location.pathname.startsWith('/give/') && document.getElementById('manageBox')`, { message: 'campaign page' });
+  const id = await page.eval(`location.pathname.split('/')[2]`);
+
+  // A guest gives 750 TL.
+  await page.goto('/404-blank');
+  await page.eval(`localStorage.clear(), true`);
+  await page.goto(`/give/${id}`);
+  await page.waitFor(`document.getElementById('pledgeForm')`, { message: 'pledge form' });
+  await page.fill('#pAmount', '750');
+  await page.fill('#pName', 'Hakan Bağışçı');
+  await page.fill('#pEmail', 'hakan@example.com');
+  await page.fill('#pMsg', 'Kolay gelsin!');
+  await page.eval(`document.getElementById('pledgeForm').requestSubmit(), true`);
+  await page.waitFor(`/AS-[A-Z0-9]{8}/.test(document.getElementById('pRef')?.textContent || '') && document.querySelector('.gv-pay').textContent.includes('TR33 0006')`, { message: 'reference and IBAN shown' });
+  const ref = (await page.text('#pRef')).match(/AS-[A-Z0-9]{8}/)[0];
+  assert.ok(!(await page.text('.gv-wall, .gv-box')).includes('Hakan'), 'not on the wall before the money arrives');
+
+  // The admin marks it received.
+  await page.signIn(admin);
+  await page.goto(`/give/${id}`);
+  await page.waitFor(`[...document.querySelectorAll('#manageBox tr')].some((r) => r.textContent.includes(${JSON.stringify(ref)}))`, { message: 'pledge listed for the admin' });
+  await page.click('#manageBox [data-act="confirm"]');
+  await page.waitFor(`document.querySelector('.gv-wall')?.textContent.includes('Hakan Bağışçı') && document.querySelector('.gv-nums strong')?.textContent.includes('750')`, { message: 'on the wall, counted' });
+  const pct = await page.eval(`document.querySelector('.gv-progress').getAttribute('aria-valuenow')`);
+  assert.equal(pct, '4');
+  // A campaign with confirmed gifts can't be deleted.
+  const del = await api('DELETE', `/api/admin/campaigns/${id}`, { token: admin.token });
+  assert.equal(del.status, 409);
+});
+
+scenario('newsletter: an admin builds an issue from blocks, previews it, sends it; it lands in the archive', async (page) => {
+  const tag = Date.now().toString(36);
+  await page.signIn(admin);
+  await page.goto('/newsletters?new=1');
+  await page.fill('#nSubject', `Winter news ${tag}`);
+  await page.eval(`(() => { const s = document.getElementById('nLang'); s.value = 'en'; return true; })()`);
+  await page.fill('#nIntro', 'Hello graduates.\n\nHere is what happened this term.');
+  await page.fill('#nlBlocks .nl-block [data-f="title"]', 'From the principal');
+  await page.fill('#nlBlocks .nl-block [data-f="body"]', 'The new library opens in March.');
+  await page.click('[data-add="news"]');
+  await page.waitFor(`document.querySelectorAll('#nlBlocks .nl-block').length === 5`, { message: 'block added' });
+  await page.eval(`document.querySelector('#nlBlocks .nl-block:last-child [data-move="-1"]').click(), true`);
+  await page.waitFor(`document.querySelectorAll('#nlBlocks .nl-block')[3].textContent.includes('Latest announcements')`, { message: 'moved up' });
+  await page.eval(`document.getElementById('nlForm').requestSubmit(), true`);
+  await page.waitFor(`location.pathname.startsWith('/newsletters/') && document.getElementById('nPreview')`, { message: 'draft saved' });
+  assert.equal(await page.eval(`document.querySelector('#nlBlocks .nl-block [data-f="body"]').value`), 'The new library opens in March.');
+  await page.click('#nPreview');
+  await page.waitFor(`document.querySelector('.nl-preview')?.textContent.includes('The new library opens in March.') && document.getElementById('nlPreview').textContent.includes('members will get it')`, { message: 'email preview' });
+  await page.click('#nTest');
+  await page.waitFor(`/Test (built|sent)/.test(document.getElementById('nMsg').textContent)`, { message: 'test sent' });
+  await page.click('#nSend');
+  await page.waitFor(`location.search.includes('sent=') && document.querySelector('.nl-issue h1')?.textContent === ${JSON.stringify('Winter news ' + tag)}`, { message: 'sent and shown' });
+  // Sent issues can't change; the archive is public.
+  const id = await page.eval(`location.pathname.split('/')[2]`);
+  assert.equal((await api('PATCH', `/api/admin/newsletters/${id}`, { token: admin.token, body: { subject: 'Changed' } })).status, 409);
+  await page.goto('/404-blank');
+  await page.eval(`localStorage.clear(), true`);
+  await page.goto('/newsletters');
+  await page.waitFor(`[...document.querySelectorAll('.nl-item')].some((a) => a.textContent.includes(${JSON.stringify('Winter news ' + tag)}))`, { message: 'in the public archive' });
+  await page.goto(`/newsletters/${id}`);
+  await page.waitFor(`document.querySelector('.nl-issue .text')?.textContent.includes('library')`, { message: 'web version' });
+});
+
+scenario('LinkedIn import: the data export ZIP fills the profile form and experience, then saves', async (page) => {
+  const zlib = createRequire(import.meta.url)('node:zlib');
+  // A small ZIP like LinkedIn's: Profile.csv stored, Positions.csv and Skills.csv deflated.
+  const files = [
+    ['Profile.csv', 'First Name,Last Name,Maiden Name,Address,Birth Date,Headline,Summary,Industry,Zip Code,Geo Location,Twitter Handles,Websites,Instant Messengers\nDeniz,Aktar,,,,"Engineer at Aselsan","I build radar software, and mentor students.",Defense & Space,,"Ankara, Türkiye",,,\n', false],
+    ['Positions.csv', 'Company Name,Title,Description,Location,Started On,Finished On\nAselsan,Senior Software Engineer,"Radar signal processing, C++",Ankara,Mar 2019,\nHavelsan,Software Engineer,,Ankara,Eyl 2015,Şub 2019\n', true],
+    ['Skills.csv', 'Name\nC++\nSignal Processing\nPython\n', true]
+  ];
+  const parts = [], central = [];
+  let offset = 0;
+  for (const [name, text, deflate] of files) {
+    const raw = Buffer.from(text, 'utf8');
+    const data = deflate ? zlib.deflateRawSync(raw) : raw;
+    const nameBuf = Buffer.from(`Basic_LinkedInDataExport/${name}`);
+    const local = Buffer.alloc(30); local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(deflate ? 8 : 0, 8); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(raw.length, 22); local.writeUInt16LE(nameBuf.length, 26);
+    const cd = Buffer.alloc(46); cd.writeUInt32LE(0x02014b50, 0); cd.writeUInt16LE(deflate ? 8 : 0, 10); cd.writeUInt32LE(data.length, 20); cd.writeUInt32LE(raw.length, 24); cd.writeUInt16LE(nameBuf.length, 28); cd.writeUInt32LE(offset, 42);
+    parts.push(local, nameBuf, data); central.push(cd, nameBuf);
+    offset += 30 + nameBuf.length + data.length;
+  }
+  const cdBuf = Buffer.concat(central);
+  const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(cdBuf.length, 12); end.writeUInt32LE(offset, 16);
+  const zip = path.join(os.tmpdir(), `linkedin-${Date.now()}.zip`);
+  fs.writeFileSync(zip, Buffer.concat([...parts, cdBuf, end]));
+
+  const grad = verified(await member('ALUMNI', { name: 'Deniz Aktar', graduationYear: 2014 }));
+  await page.signIn(grad);
+  await page.goto('/alumni-portal');
+  await page.waitFor(`document.getElementById('alumniProfileForm').dataset.extras === 'ready'`, { message: 'portal loaded' });
+  await page.eval(`document.getElementById('liImport').open = true, true`);
+  const doc = await page.send('DOM.getDocument', {});
+  const { nodeId } = await page.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '#liFile' });
+  await page.send('DOM.setFileInputFiles', { nodeId, files: [zip] });
+  await page.waitFor(`!document.getElementById('liPreview').hidden && document.getElementById('liPreview').textContent.includes('2 positions')`, { message: 'preview' });
+  await page.click('#liApply');
+  await page.waitFor(`document.getElementById('apRole').value === 'Senior Software Engineer'`, { message: 'filled' });
+  assert.equal(await page.eval(`document.getElementById('apCompany').value`), 'Aselsan');
+  assert.equal(await page.eval(`document.getElementById('apLocation').value`), 'Ankara, Türkiye');
+  assert.equal(await page.eval(`document.getElementById('apIndustry').value`), 'Defense & Aerospace');
+  assert.match(await page.eval(`document.getElementById('apSkills').value`), /C\+\+, Signal Processing, Python/);
+  assert.equal(await page.eval(`document.querySelectorAll('#apExperience .exp-item').length`), 2);
+  assert.equal(await page.eval(`document.querySelectorAll('#apExperience [data-f="start"]')[1].value`), '2015-09');
+  assert.equal(await page.eval(`document.querySelectorAll('#apExperience [data-f="current"]')[0].checked`), true);
+  await page.eval(`document.getElementById('alumniProfileForm').requestSubmit(), true`);
+  await page.waitFor(`document.getElementById('alumniAlert').classList.contains('visible')`, { message: 'saved' });
+  const me = await api('GET', `/api/alumni/${grad.alumni.id}`);
+  assert.equal(me.json.alumni.company, 'Aselsan');
+  assert.equal(me.json.alumni.experience.length, 2);
+  assert.equal(me.json.alumni.experience[1].end, '2019-02');
+});
+
 scenario('accessibility: pages have names for every control, alt text, a language and enough contrast, in both themes', async (page) => {
   const student = verified(await member('STUDENT', { name: 'Ada Erişim' }));
   const runs = [
-    [null, ['/', '/news', '/events', '/groups', '/classes', '/stories', '/volunteers', '/integrations', '/login', '/register', '/reset-password', '/privacy', '/nope']],
+    [null, ['/', '/news', '/events', '/groups', '/classes', '/stories', '/volunteers', '/give', '/newsletters', '/app', '/integrations', '/login', '/register', '/reset-password', '/privacy', '/nope']],
     [student, ['/student', '/profile', '/messages', '/mentorship', '/referrals', '/groups', '/surveys', '/volunteers']],
-    [admin, ['/admin', '/admin/mail', '/alumni-portal', '/surveys?new=1']]
+    [admin, ['/admin', '/admin/mail', '/alumni-portal', '/surveys?new=1', '/give?new=1', '/newsletters?new=1', '/companies']]
   ];
   const failures = [];
   for (const theme of ['light', 'dark']) {

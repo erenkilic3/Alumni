@@ -22,7 +22,8 @@ const CATEGORIES = {
   groups: { types: ['group_post', 'group_event'] },
   announcements: { types: ['announcement'] },
   surveys: { types: ['survey'] },
-  admin: { types: ['report_filed', 'verification_request', 'story_submitted', 'system_error'], adminOnly: true }
+  giving: { types: ['donation_confirmed'] },
+  admin: { types: ['report_filed', 'verification_request', 'story_submitted', 'donation_pledged', 'system_error'], adminOnly: true }
 };
 // Account notices (verification outcome) are always delivered.
 const CATEGORY_OF = {};
@@ -49,6 +50,7 @@ function normalise(raw) {
     categories,
     mutedGroups,
     weeklyDigest: src.weeklyDigest !== false,
+    newsletter: src.newsletter !== false,
     lang: src.lang === 'tr' || src.lang === 'en' ? src.lang : null
   };
 }
@@ -89,6 +91,7 @@ class NotificationPrefsModel {
     const current = await this.get(userId);
     const next = { ...current, categories: JSON.parse(JSON.stringify(current.categories)), mutedGroups: current.mutedGroups.slice() };
     if (typeof change.weeklyDigest === 'boolean') next.weeklyDigest = change.weeklyDigest;
+    if (typeof change.newsletter === 'boolean') next.newsletter = change.newsletter;
     if (change.lang === 'tr' || change.lang === 'en') next.lang = change.lang;
     const cats = change && typeof change.categories === 'object' ? change.categories : {};
     for (const [key, c] of Object.entries(cats)) {

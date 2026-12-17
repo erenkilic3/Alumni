@@ -225,6 +225,14 @@
     });
     const toggle = document.querySelector('.nav-menu-toggle');
     if (toggle) toggle.classList.toggle('has-unread', lastUnread > 0);
+    updateAppBadge();
+  }
+
+  // The number on the installed app's icon (where the system supports it).
+  function updateAppBadge() {
+    if (typeof navigator === 'undefined' || !navigator.setAppBadge) return;
+    const total = lastUnread + (typeof notifCount === 'number' ? notifCount : 0);
+    (total ? navigator.setAppBadge(total) : navigator.clearAppBadge()).catch(function () { /* not allowed here */ });
   }
 
   function refreshCounts() {
@@ -501,7 +509,7 @@
       '<div class="container site-footer">' +
         '<div class="site-footer-brand"><strong>AlumniSphere</strong><span>The alumni network for our graduates and students.</span></div>' +
         '<nav class="site-footer-links" aria-label="Footer">' +
-          '<a href="/">Directory</a><a href="/#jobs">Jobs</a><a href="/integrations">Alumni map</a><a href="/news">Announcements</a><a href="/events">Events</a><a href="/groups">Groups</a><a href="/classes">Classes</a><a href="/stories">Alumni stories</a><a href="/volunteers">Volunteer pool</a><a href="/surveys">Surveys</a><a href="/privacy">Privacy</a>' +
+          '<a href="/">Directory</a><a href="/#jobs">Jobs</a><a href="/integrations">Alumni map</a><a href="/news">Announcements</a><a href="/events">Events</a><a href="/groups">Groups</a><a href="/classes">Classes</a><a href="/stories">Alumni stories</a><a href="/volunteers">Volunteer pool</a><a href="/surveys">Surveys</a><a href="/companies">Companies</a><a href="/give">Give</a><a href="/newsletters">Newsletter</a><a href="/app">Get the app</a><a href="/privacy">Privacy</a>' +
         '</nav>' +
         '<div class="site-footer-copy">&copy; ' + new Date().getFullYear() + ' AlumniSphere</div>' +
       '</div>';
@@ -598,6 +606,7 @@
     });
     const btn = document.querySelector('.notif-trigger');
     if (btn) btn.setAttribute('aria-label', notifCount ? 'Notifications (' + notifCount + ' unread)' : 'Notifications');
+    updateAppBadge();
   }
 
   // Sentences are built here (not stored) so they follow the selected language.
@@ -625,6 +634,8 @@
     if (n.type === 'verification_approved') return 'Your account is now verified.';
     if (n.type === 'verification_rejected') return 'Your verification request was not approved.';
     if (n.type === 'survey') return 'New survey: ' + (d.title || '');
+    if (n.type === 'donation_pledged') return 'New pledge to confirm: ' + (d.title || '');
+    if (n.type === 'donation_confirmed') return 'Your gift arrived. Thank you! ' + (d.title || '');
     if (n.type === 'story_submitted') return 'New story to review: ' + (d.title || '');
     if (n.type === 'story_approved') return 'Your story was published: ' + (d.title || '');
     if (n.type === 'story_rejected') return 'Your story needs changes: ' + (d.title || '');
@@ -649,6 +660,8 @@
     referral_referred: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
     referral_declined: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
     survey: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+    donation_pledged: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+    donation_confirmed: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
     story_submitted: '<path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>',
     story_approved: '<path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>',
     story_rejected: '<path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>',

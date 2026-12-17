@@ -123,6 +123,15 @@
     .strength-todo li .muted { font-size: 11px; }
     .strength.complete .strength-todo { display: none; }
     .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .li-import { border: 1px dashed var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; }
+    .li-import summary { cursor: pointer; font-size: 14px; font-weight: 600; min-height: 28px; display: flex; align-items: center; }
+    .li-import ol { margin: 8px 0 12px; padding-left: 20px; font-size: 13px; line-height: 1.7; color: var(--ink-soft); }
+    .li-import .li-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .li-preview { margin-top: 12px; font-size: 13px; }
+    .li-preview dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 10px; }
+    .li-preview dt { color: var(--muted); }
+    .li-preview dd { margin: 0; overflow-wrap: anywhere; }
+    .li-preview .check { display: flex; gap: 8px; align-items: center; margin: 6px 0; cursor: pointer; }
   </style>
   <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="/site-chrome.css">
@@ -186,6 +195,21 @@
             <div class="strength-bar" role="progressbar" aria-label="Profile strength" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="apStrengthBar"></span></div>
             <ul class="strength-todo" id="apMissing"></ul>
           </div>
+
+          <details class="li-import" id="liImport">
+            <summary>Fill in from LinkedIn</summary>
+            <ol>
+              <li>On LinkedIn, open <a href="https://www.linkedin.com/mypreferences/d/download-my-data" target="_blank" rel="noopener">Settings → Data privacy → Get a copy of your data</a>.</li>
+              <li>Choose “Profile”, “Positions” and “Skills” (or the whole archive) and request it. LinkedIn emails you a link within minutes.</li>
+              <li>Choose the ZIP file you downloaded below. It is read here in your browser; nothing is sent until you press Save.</li>
+            </ol>
+            <div class="li-actions">
+              <label class="btn btn-outline btn-sm" for="liFile">Choose the LinkedIn ZIP</label>
+              <input type="file" id="liFile" accept=".zip,.csv,application/zip,text/csv" multiple class="visually-hidden">
+              <span class="muted" id="liState" role="status"></span>
+            </div>
+            <div class="li-preview" id="liPreview" hidden></div>
+          </details>
 
           <div id="alumniAlert" class="alert" role="alert"></div>
           <form id="alumniProfileForm">
@@ -717,6 +741,168 @@
           listEl.innerHTML = '<div class="empty-note">' + esc(err.message) + '</div>';
         }
       }
+
+      // ---- Fill in from a LinkedIn data export (read in the browser, nothing uploaded) ----
+      (function linkedinImport() {
+        const input = document.getElementById('liFile');
+        const state = document.getElementById('liState');
+        const preview = document.getElementById('liPreview');
+        const T = (x) => (window.AlumniI18n && window.AlumniI18n.t ? window.AlumniI18n.t(x) : x);
+        const say = (x) => { state.textContent = T(x); };
+
+        // Minimal ZIP reader: the central directory lists each file; deflated ones are inflated with the browser's own DecompressionStream.
+        async function unzip(buf, wanted) {
+          const v = new DataView(buf);
+          let eocd = -1;
+          for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+          if (eocd < 0) throw new Error('This is not a ZIP file.');
+          const count = v.getUint16(eocd + 10, true);
+          let p = v.getUint32(eocd + 16, true);
+          const out = {};
+          const dec = new TextDecoder('utf-8');
+          for (let n = 0; n < count && p + 46 <= buf.byteLength; n++) {
+            if (v.getUint32(p, true) !== 0x02014b50) break;
+            const method = v.getUint16(p + 10, true);
+            const size = v.getUint32(p + 20, true);
+            const nameLen = v.getUint16(p + 28, true), extraLen = v.getUint16(p + 30, true), commentLen = v.getUint16(p + 32, true);
+            const local = v.getUint32(p + 42, true);
+            const name = dec.decode(new Uint8Array(buf, p + 46, nameLen));
+            p += 46 + nameLen + extraLen + commentLen;
+            const base = name.split('/').pop().toLowerCase();
+            if (!wanted.includes(base)) continue;
+            const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+            const raw = new Uint8Array(buf, start, size);
+            if (method === 0) out[base] = dec.decode(raw);
+            else if (method === 8 && typeof DecompressionStream !== 'undefined') {
+              const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+              out[base] = dec.decode(await new Response(stream).arrayBuffer());
+            }
+          }
+          return out;
+        }
+
+        function parseCsv(text) {
+          const rows = [];
+          let row = [], cell = '', q = false;
+          text = String(text || '').replace(/^﻿/, '');
+          for (let i = 0; i < text.length; i++) {
+            const c = text[i];
+            if (q) {
+              if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c;
+            } else if (c === '"') q = true;
+            else if (c === ',') { row.push(cell); cell = ''; }
+            else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+            else cell += c;
+          }
+          if (cell || row.length) { row.push(cell); rows.push(row); }
+          return rows;
+        }
+        // Some exports start with a few lines of notes; the header is the first row that has the column we need.
+        function records(text, mustHave) {
+          const rows = parseCsv(text);
+          const h = rows.findIndex((r) => r.some((x) => x.trim().toLowerCase() === mustHave));
+          if (h < 0) return [];
+          const keys = rows[h].map((x) => x.trim().toLowerCase());
+          return rows.slice(h + 1).filter((r) => r.some((x) => x.trim())).map((r) => Object.fromEntries(keys.map((k, i) => [k, (r[i] || '').trim()])));
+        }
+        const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12, oca: 1, şub: 2, sub: 2, nis: 4, haz: 6, tem: 7, ağu: 8, agu: 8, eyl: 9, eki: 10, kas: 11, ara: 12 };
+        function month(s) {
+          s = String(s || '').trim();
+          let m = s.match(/^(\d{4})-(\d{1,2})/);
+          if (m) return `${m[1]}-${m[2].padStart(2, '0')}`;
+          m = s.match(/^(\d{1,2})\/(\d{4})$/);
+          if (m) return `${m[2]}-${m[1].padStart(2, '0')}`;
+          m = s.match(/^([A-Za-zÇĞİÖŞÜçğıöşü]{3})[a-zçğıöşü]*\.?\s+(\d{4})$/);
+          if (m && MONTHS[m[1].toLocaleLowerCase('tr')]) return `${m[2]}-${String(MONTHS[m[1].toLocaleLowerCase('tr')]).padStart(2, '0')}`;
+          m = s.match(/^(\d{4})$/);
+          return m ? `${m[1]}-01` : '';
+        }
+
+        let found = null;
+        input.addEventListener('change', async () => {
+          const files = [...input.files];
+          input.value = '';
+          if (!files.length) return;
+          preview.hidden = true;
+          say('Reading…');
+          const wanted = ['profile.csv', 'positions.csv', 'skills.csv'];
+          const texts = {};
+          try {
+            for (const f of files) {
+              if (f.size > 200 * 1024 * 1024) throw new Error('This file is too large.');
+              if (/\.csv$/i.test(f.name)) { const b = f.name.split('/').pop().toLowerCase(); if (wanted.includes(b)) texts[b] = await f.text(); }
+              else Object.assign(texts, await unzip(await f.arrayBuffer(), wanted));
+            }
+          } catch (err) { say(err.message || 'Could not read this file.'); return; }
+          const profile = records(texts['profile.csv'], 'first name')[0] || {};
+          const positions = records(texts['positions.csv'], 'company name').map((r) => ({
+            title: (r.title || '').slice(0, 100), company: (r['company name'] || '').slice(0, 100),
+            start: month(r['started on']), end: month(r['finished on']), description: (r.description || '').slice(0, 600)
+          })).filter((e) => e.title || e.company);
+          const skills = records(texts['skills.csv'], 'name').map((r) => r.name).filter(Boolean);
+          const current = positions.find((e) => !e.end) || positions[0] || null;
+          found = {
+            role: current ? current.title : (profile.headline || ''),
+            company: current ? current.company : '',
+            location: profile['geo location'] || '',
+            industry: profile.industry || '',
+            bio: (profile.summary || '').slice(0, 1000),
+            skills, positions
+          };
+          if (!found.role && !found.company && !found.bio && !skills.length && !positions.length) {
+            say('No profile, positions or skills found. Choose the ZIP from LinkedIn, or Profile.csv, Positions.csv and Skills.csv.');
+            found = null;
+            return;
+          }
+          say('');
+          const row = (label, value) => (value ? `<dt>${esc(T(label))}</dt><dd>${esc(value)}</dd>` : '');
+          preview.innerHTML = `
+            <dl>
+              ${row('Job title', found.role)}${row('Company', found.company)}${row('Location', found.location)}${row('Industry', found.industry)}
+              ${row('Skills', skills.slice(0, 30).join(', '))}
+              ${row('Short bio', found.bio.length > 160 ? found.bio.slice(0, 160) + '…' : found.bio)}
+              ${positions.length ? `<dt>${esc(T('Experience'))}</dt><dd>${esc(positions.length === 1 ? T('1 position') : T('{n} positions').replace('{n}', positions.length))}</dd>` : ''}
+            </dl>
+            <label class="check"><input type="checkbox" id="liOverwrite"> ${esc(T('Also replace what I have already filled in'))}</label>
+            <div class="li-actions"><button type="button" class="btn btn-primary btn-sm" id="liApply">${esc(T('Fill in the form'))}</button></div>`;
+          preview.hidden = false;
+          document.getElementById('liApply').addEventListener('click', apply);
+        });
+
+        function apply() {
+          if (!found) return;
+          const overwrite = document.getElementById('liOverwrite').checked;
+          const set = (id, value) => { const el = document.getElementById(id); if (value && (overwrite || !el.value.trim())) el.value = value; };
+          set('apRole', found.role);
+          set('apCompany', found.company);
+          set('apLocation', found.location);
+          set('apBio', found.bio);
+          if (found.industry) {
+            const sel = document.getElementById('apIndustry');
+            const key = found.industry.toLowerCase();
+            const match = [...sel.options].find((o) => o.value && (o.value.toLowerCase() === key || o.value.toLowerCase().split(/\s*&\s*/).some((w) => key.includes(w.replace(/s$/, '')))));
+            if (match && (overwrite || !sel.value)) sel.value = match.value;
+          }
+          if (found.skills.length) {
+            const box = document.getElementById('apSkills');
+            const have = overwrite ? [] : box.value.split(',').map((x) => x.trim()).filter(Boolean);
+            const seen = new Set(have.map((x) => x.toLowerCase()));
+            found.skills.forEach((x) => { if (!seen.has(x.toLowerCase())) { seen.add(x.toLowerCase()); have.push(x); } });
+            box.value = have.slice(0, 40).join(', ');
+          }
+          if (found.positions.length) {
+            const keep = overwrite ? [] : readExperience();
+            const key = (e) => `${e.title}|${e.company}`.toLowerCase();
+            const seen = new Set(keep.map(key));
+            setExperience(keep.concat(found.positions.filter((e) => !seen.has(key(e)))).slice(0, 15));
+            extrasTouched = true;
+          }
+          updateStrength();
+          preview.hidden = true;
+          say('Filled in. Check the form, then press Save profile.');
+          document.getElementById('apRole').focus();
+        }
+      })();
 
       loadMessages();
       loadAlumniData();

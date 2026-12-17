@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#111418">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <title>Get the app — AlumniSphere</title>
+  <meta name="description" content="Install AlumniSphere on your phone or computer: its own icon, notifications and offline pages.">
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/fonts/inter.css">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    .ap-page { flex: 1 0 auto; padding: 44px 0 80px; }
+    .ap-hero { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 40px; align-items: center; }
+    .ap-hero h1 { margin: 0; font-size: clamp(30px, 4vw, 44px); line-height: 1.15; }
+    .ap-hero p { margin: 14px 0 0; font-size: 18px; line-height: 1.6; color: var(--muted); max-width: 560px; }
+    .ap-phone { justify-self: center; width: 220px; aspect-ratio: 9 / 18; border: 10px solid var(--ink); border-radius: 34px; background: var(--surface, #fff); display: grid; place-items: center; }
+    .ap-phone img { width: 96px; height: 96px; border-radius: 22px; }
+    .ap-cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 24px; }
+    .ap-state { font-size: 15px; color: var(--muted); }
+    .ap-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 48px; }
+    .ap-card { padding: 20px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface, #fff); }
+    .ap-card h2 { margin: 0 0 8px; font-size: 17px; }
+    .ap-card p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.55; }
+    .ap-steps { margin-top: 48px; }
+    .ap-steps h2 { margin: 0 0 14px; font-size: 22px; }
+    .ap-steps details { border-top: 1px solid var(--line); padding: 14px 0; }
+    .ap-steps details:last-child { border-bottom: 1px solid var(--line); }
+    .ap-steps summary { cursor: pointer; font-weight: 600; font-size: 16px; min-height: 32px; display: flex; align-items: center; }
+    .ap-steps ol { margin: 10px 0 0; padding-left: 22px; line-height: 1.8; font-size: 15px; }
+    @media (max-width: 760px) { .ap-hero { grid-template-columns: 1fr; } .ap-phone { display: none; } }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="ap-page">
+    <div class="container">
+      <section class="ap-hero">
+        <div>
+          <h1>AlumniSphere on your phone</h1>
+          <p>Install it from the browser in a few seconds: it gets its own icon, opens full screen, shows message and event notifications and keeps the pages you visited for when you are offline. No app store, no updates to download.</p>
+          <div class="ap-cta">
+            <button type="button" class="btn btn-primary" id="installBtn" hidden>Install the app</button>
+            <span class="ap-state" id="installState" role="status"></span>
+          </div>
+        </div>
+        <div class="ap-phone" aria-hidden="true"><img src="/icons/icon-192.png" alt="" width="96" height="96"></div>
+      </section>
+
+      <div class="ap-grid">
+        <div class="ap-card"><h2>Notifications</h2><p>New messages, mentorship answers and event changes, even when the site is closed. Turn them on in your notification settings.</p></div>
+        <div class="ap-card"><h2>A number on the icon</h2><p>Unread messages and notifications show on the app icon, where your phone supports it.</p></div>
+        <div class="ap-card"><h2>Works offline</h2><p>Pages you opened stay readable without a connection: an event’s address, a ticket, a profile.</p></div>
+        <div class="ap-card"><h2>Shortcuts</h2><p>Press and hold the icon to jump straight to jobs, messages or events.</p></div>
+      </div>
+
+      <section class="ap-steps" aria-labelledby="stepsTitle">
+        <h2 id="stepsTitle">How to install</h2>
+        <details id="stepsIos"><summary>iPhone and iPad (Safari)</summary><ol><li>Open this site in Safari.</li><li>Tap the Share button (the square with an arrow).</li><li>Choose “Add to Home Screen”, then “Add”.</li><li>Open AlumniSphere from the new icon, then turn on notifications in your settings.</li></ol></details>
+        <details id="stepsAndroid"><summary>Android (Chrome)</summary><ol><li>Tap “Install the app” above, or open the ⋮ menu.</li><li>Choose “Install app” or “Add to Home screen”.</li></ol></details>
+        <details id="stepsDesktop"><summary>Computer (Chrome, Edge)</summary><ol><li>Click “Install the app” above, or the install icon at the right of the address bar.</li><li>AlumniSphere opens in its own window and appears with your other apps.</li></ol></details>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const t = (s) => (window.AlumniI18n && window.AlumniI18n.t ? window.AlumniI18n.t(s) : s);
+      const btn = document.getElementById('installBtn');
+      const state = document.getElementById('installState');
+      const ua = navigator.userAgent || '';
+      const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const android = /Android/i.test(ua);
+      const installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+      document.getElementById(ios ? 'stepsIos' : android ? 'stepsAndroid' : 'stepsDesktop').open = true;
+      if (installed) { state.textContent = t('You are using the installed app.'); return; }
+      if (ios) state.textContent = t('On iPhone, use Share → Add to Home Screen (steps below).');
+      let deferred = null;
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferred = e;
+        btn.hidden = false;
+        state.textContent = '';
+      });
+      btn.addEventListener('click', async () => {
+        if (!deferred) return;
+        deferred.prompt();
+        const choice = await deferred.userChoice.catch(() => null);
+        deferred = null;
+        btn.hidden = true;
+        state.textContent = t(choice && choice.outcome === 'accepted' ? 'Installed. Find AlumniSphere with your other apps.' : 'Not installed. You can install it any time from this page.');
+      });
+      window.addEventListener('appinstalled', () => { btn.hidden = true; state.textContent = t('Installed. Find AlumniSphere with your other apps.'); });
+    })();
+  </script>
+</body>
+</html>

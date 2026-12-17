@@ -412,7 +412,7 @@
               </section>
               <section class="person-section">
                 <h2>Details</h2>
-                <dl class="detail-list">${details.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+                <dl class="detail-list">${details.map(([k, v]) => `<dt>${k}</dt><dd>${k === 'Company' ? `<a href="/companies/${encodeURIComponent(v)}">${esc(v)}</a>` : esc(v)}</dd>`).join('')}</dl>
               </section>
             </div>
             <aside>

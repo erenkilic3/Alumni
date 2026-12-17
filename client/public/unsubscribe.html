@@ -53,6 +53,8 @@
       const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
       const card = document.getElementById('verifyCard');
       const token = new URLSearchParams(location.search).get('token') || '';
+      const newsletter = new URLSearchParams(location.search).get('kind') === 'newsletter';
+      const what = newsletter ? 'newsletters' : 'the weekly summary';
       const signedIn = !!localStorage.getItem('alumni_auth_token');
       const check = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
       const cross = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
@@ -65,17 +67,17 @@
 
       if (token) history.replaceState(null, '', '/unsubscribe');
       if (!token) {
-        show(false, 'This link is incomplete', 'You can turn the weekly summary off in your notification settings.', '<a class="btn btn-primary btn-sm" href="/profile">Notification settings</a>');
+        show(false, 'This link is incomplete', (newsletter ? 'You can turn newsletters off in your notification settings.' : 'You can turn the weekly summary off in your notification settings.'), '<a class="btn btn-primary btn-sm" href="/profile">Notification settings</a>');
         return;
       }
-      fetch(API_BASE + '/api/digest/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) })
+      fetch(API_BASE + (newsletter ? '/api/newsletter/unsubscribe' : '/api/digest/unsubscribe'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) })
         .then((r) => r.json().catch(() => ({})).then((d) => ({ ok: r.ok, d })))
         .then(({ ok, d }) => {
           if (!ok || !d.success) {
-            show(false, 'This link is no longer valid', 'You can turn the weekly summary off in your notification settings.', '<a class="btn btn-primary btn-sm" href="/profile">Notification settings</a>');
+            show(false, 'This link is no longer valid', (newsletter ? 'You can turn newsletters off in your notification settings.' : 'You can turn the weekly summary off in your notification settings.'), '<a class="btn btn-primary btn-sm" href="/profile">Notification settings</a>');
             return;
           }
-          show(true, "You won't get the weekly summary", 'You can turn it back on any time in your notification settings. Other notifications are not affected.',
+          show(true, newsletter ? "You won't get newsletters" : "You won't get the weekly summary", 'You can turn it back on any time in your notification settings. Other notifications are not affected.',
             signedIn ? '<a class="btn btn-primary btn-sm" href="/profile">Notification settings</a>' : '<a class="btn btn-primary btn-sm" href="/">Go to directory</a>');
         })
         .catch(() => show(false, 'Something went wrong', 'Please refresh the page in a moment.', ''));

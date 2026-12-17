@@ -125,6 +125,15 @@ app.get('/volunteers', seo.page('volunteers.html'));
 app.get('/surveys', seo.page('surveys.html'));
 app.get('/surveys/:id', seo.page('surveys.html'));
 
+// Company pages, giving campaigns and the newsletter archive.
+app.get('/companies', seo.page('companies.html'));
+app.get('/companies/:id', seo.page('companies.html', 'company'));
+app.get('/give', seo.page('give.html'));
+app.get('/give/:id', seo.page('give.html', 'campaign'));
+app.get('/newsletters', seo.page('newsletters.html'));
+app.get('/newsletters/:id', seo.page('newsletters.html', 'newsletter'));
+app.get('/app', seo.page('app.html'));
+
 // Groups: /groups and /groups/<group id>
 app.get('/groups', seo.page('groups.html'));
 app.get('/groups/:id', seo.page('groups.html', 'group'));

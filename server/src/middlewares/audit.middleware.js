@@ -13,7 +13,7 @@ const PERSONAL = [
   /^\/api\/alumni\/[^/]+\/(contact|mentorship|referral)$/, /^\/api\/(mentorships|referrals)\//, /^\/api\/events\/[^/]+\/rsvp$/,
   /^\/api\/jobs\/[^/]+\/save$/, /^\/api\/reports$/, /^\/api\/users\/[^/]+\/block$/, /^\/api\/notifications/,
   /^\/api\/verify/, /^\/api\/me$/, /^\/api\/groups\/[^/]+\/join$/, /^\/api\/groups\/[^/]+\/posts$/,
-  /^\/api\/admin\/invitations\/check$/, /^\/api\/invitations\//, /^\/api\/digest\//, /^\/api\/surveys\/[^/]+\/response$/
+  /^\/api\/admin\/invitations\/check$/, /^\/api\/invitations\//, /^\/api\/digest\//, /^\/api\/surveys\/[^/]+\/response$/, /^\/api\/campaigns\/[^/]+\/pledges$/, /^\/api\/companies\//, /^\/api\/admin\/newsletters\/[^/]+\/test$/
 ];
 
 const SINGULAR = { user: 'users', job: 'jobs', announcement: 'announcements', application: 'applications' };
@@ -51,6 +51,22 @@ function describe(method, path, body, before) {
   if ((m = path.match(/^\/api\/admin\/stories\/([^/]+)\/decide$/))) {
     const approve = body && body.decision === 'approve';
     return { action: approve ? 'story.approve' : 'story.reject', targetType: 'story', targetId: m[1], summary: `${approve ? 'Approved' : 'Rejected'} story #${m[1]}` };
+  }
+  if (path === '/api/admin/campaigns' && method === 'POST') return { action: 'campaign.create', targetType: 'campaign', summary: `Created donation campaign ${name(body)}`.trim() };
+  if ((m = path.match(/^\/api\/admin\/campaigns\/([^/]+)$/))) {
+    return method === 'DELETE'
+      ? { action: 'campaign.delete', targetType: 'campaign', targetId: m[1], summary: `Deleted donation campaign #${m[1]}` }
+      : { action: 'campaign.update', targetType: 'campaign', targetId: m[1], summary: `Updated donation campaign #${m[1]}${body && body.status ? ` (status → ${String(body.status).toUpperCase()})` : ''}` };
+  }
+  if ((m = path.match(/^\/api\/admin\/donations\/([^/]+)\/(confirm|cancel)$/))) {
+    return { action: `donation.${m[2]}`, targetType: 'donation', targetId: m[1], summary: `${m[2] === 'confirm' ? 'Confirmed' : 'Cancelled'} donation #${m[1]}` };
+  }
+  if (path === '/api/admin/newsletters' && method === 'POST') return { action: 'newsletter.create', targetType: 'newsletter', summary: 'Created a newsletter draft' };
+  if ((m = path.match(/^\/api\/admin\/newsletters\/([^/]+)(?:\/(send))?$/))) {
+    if (m[2]) return { action: 'newsletter.send', targetType: 'newsletter', targetId: m[1], summary: `Sent newsletter #${m[1]} to members` };
+    return method === 'DELETE'
+      ? { action: 'newsletter.delete', targetType: 'newsletter', targetId: m[1], summary: `Deleted newsletter draft #${m[1]}` }
+      : { action: 'newsletter.update', targetType: 'newsletter', targetId: m[1], summary: `Updated newsletter draft #${m[1]}` };
   }
   if (path === '/api/admin/surveys' && method === 'POST') {
     return { action: 'survey.create', targetType: 'survey', summary: `Created survey ${name(body)}`.trim() };

@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#111418">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <title>Companies — AlumniSphere</title>
+  <meta name="description" content="Where our graduates work: companies with alumni and open roles.">
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/fonts/inter.css">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    .co-page { flex: 1 0 auto; padding: 40px 0 80px; }
+    .co-head { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; }
+    .co-head h1 { margin: 0; font-size: clamp(28px, 3.4vw, 38px); }
+    .co-head p { margin: 8px 0 0; color: var(--muted); font-size: 16px; max-width: 640px; }
+    .co-search { margin-top: 24px; width: min(420px, 100%); min-height: 42px; padding: 9px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface, #fff); color: var(--ink); font: inherit; font-size: 16px; }
+    .co-count { margin: 16px 0 0; color: var(--muted); font-size: 14px; }
+    .co-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-top: 14px; }
+    .co-card { display: flex; flex-direction: column; gap: 8px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface, #fff); color: inherit; text-decoration: none; transition: border-color .15s; }
+    .co-card:hover { border-color: var(--ink); }
+    .co-card h2 { margin: 0; font-size: 18px; }
+    .co-card small { color: var(--muted); font-size: 13px; }
+    .co-stats { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; }
+    .co-logo { width: 44px; height: 44px; border-radius: 8px; display: grid; place-items: center; font-weight: 800; font-size: 16px; background: var(--surface-tint, #efe9dd); color: var(--ink); flex: 0 0 auto; }
+    .co-row { display: flex; gap: 12px; align-items: center; }
+    .back-link { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; text-decoration: none; margin-bottom: 20px; }
+    .co-detail-head { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+    .co-detail-head .co-logo { width: 64px; height: 64px; font-size: 24px; }
+    .co-detail-head h1 { margin: 0; font-size: clamp(26px, 3.4vw, 36px); }
+    .co-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; margin-top: 24px; align-items: start; }
+    .co-section { padding: 20px 22px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface, #fff); margin-bottom: 18px; }
+    .co-section h2 { margin: 0 0 12px; font-size: 18px; }
+    .co-about { margin: 0; font-size: 15px; line-height: 1.7; white-space: pre-wrap; }
+    .co-people { display: grid; gap: 4px; }
+    .co-person { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
+    .co-person:first-child { border-top: 0; }
+    .co-person:hover strong { text-decoration: underline; }
+    .co-avatar { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: var(--surface-tint, #efe9dd); overflow: hidden; flex: 0 0 auto; }
+    .co-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .co-person small { display: block; color: var(--muted); font-size: 13px; }
+    .co-bars { display: grid; gap: 8px; font-size: 14px; }
+    .co-bar { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; }
+    .co-bar .track { grid-column: 1 / -1; height: 6px; border-radius: 0 3px 3px 0; background: var(--surface-tint, #efe9dd); }
+    .co-bar .fill { display: block; height: 100%; background: var(--clay, #8b2635); border-radius: 0 3px 3px 0; }
+    .co-job { display: block; padding: 10px 0; border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
+    .co-job:first-of-type { border-top: 0; }
+    .co-job strong { display: block; }
+    .co-job small { color: var(--muted); font-size: 13px; }
+    .co-form label { display: block; font-size: 14px; font-weight: 600; margin: 12px 0 6px; }
+    .co-form textarea, .co-form input { width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg, #fff); color: var(--ink); font: inherit; font-size: 16px; }
+    .co-form textarea { min-height: 130px; resize: vertical; }
+    .co-actions { display: flex; gap: 10px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
+    .form-msg { font-size: 14px; } .form-msg.error { color: var(--danger, #b42318); }
+    @media (max-width: 860px) { .co-layout { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="co-page">
+    <div class="container" id="coRoot" aria-live="polite"></div>
+  </main>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const t = (s) => (window.AlumniI18n && window.AlumniI18n.t ? window.AlumniI18n.t(s) : s);
+      const token = () => localStorage.getItem('alumni_auth_token');
+      const root = document.getElementById('coRoot');
+      const slug = decodeURIComponent(location.pathname.split('/').filter(Boolean)[1] || '');
+      const initials = (n) => String(n || '?').trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+      const photo = (src) => (src && (/^https?:\/\//.test(src) || src.startsWith('/api/avatars/') || src.startsWith('data:image/'))) ? (src.startsWith('/api/') ? API_BASE + src : src) : '';
+      const fold = (s) => String(s || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i');
+      const plural = (n, one, many) => (n === 1 ? t(one) : t(many).replace('{n}', n));
+
+      async function call(method, path, body) {
+        const headers = { Accept: 'application/json' };
+        if (token()) headers.Authorization = 'Bearer ' + token();
+        if (body !== undefined) headers['Content-Type'] = 'application/json';
+        const res = await fetch(API_BASE + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined }).catch(() => null);
+        if (!res) return { ok: false, status: 0, data: { error: 'Could not reach the server. Check your connection.' } };
+        let data = {};
+        try { data = await res.json(); } catch (e) { /* empty */ }
+        return { ok: res.ok, status: res.status, data };
+      }
+      const empty = (title, text) => `<div class="empty-state" style="margin-top:24px"><h3>${esc(t(title))}</h3><p>${esc(t(text))}</p></div>`;
+
+      async function renderList() {
+        root.innerHTML = `
+          <div class="co-head"><div><h1>${esc(t('Companies'))}</h1><p>${esc(t('Where our graduates work. Open a company to see who works there and its open roles.'))}</p></div></div>
+          <input type="search" class="co-search" id="coSearch" placeholder="${esc(t('Search companies'))}" aria-label="${esc(t('Search companies'))}">
+          <p class="co-count" id="coCount">${esc(t('Loading…'))}</p>
+          <div class="co-grid" id="coGrid"></div>`;
+        const r = await call('GET', '/api/companies');
+        const all = (r.ok && r.data.companies) || [];
+        const search = document.getElementById('coSearch');
+        search.value = new URLSearchParams(location.search).get('q') || '';
+        const draw = () => {
+          // Every word must appear somewhere in the name, in any order.
+          const words = fold(search.value.trim()).split(/\s+/).filter(Boolean);
+          const list = all.filter((c) => { const n = fold(c.name); return words.every((w) => n.includes(w)); });
+          history.replaceState(null, '', '/companies' + (search.value.trim() ? '?q=' + encodeURIComponent(search.value.trim()) : ''));
+          document.getElementById('coCount').textContent = all.length ? plural(list.length, '1 company', '{n} companies') : '';
+          document.getElementById('coGrid').innerHTML = !all.length
+            ? empty('No companies yet', 'Companies appear here when graduates add where they work to their profile.')
+            : !list.length ? empty('No company matches your search', 'Try a shorter name.')
+            : list.map((c) => `
+              <a class="co-card" href="/companies/${encodeURIComponent(c.slug)}">
+                <div class="co-row"><span class="co-logo" aria-hidden="true">${esc(initials(c.name))}</span><div><h2 class="user-content">${esc(c.name)}</h2>${c.industry ? `<small>${esc(t(c.industry))}</small>` : ''}</div></div>
+                <div class="co-stats"><span>${esc(plural(c.alumniCount, '1 graduate', '{n} graduates'))}</span>${c.jobCount ? `<span>${esc(plural(c.jobCount, '1 open role', '{n} open roles'))}</span>` : ''}</div>
+                ${c.cities.length ? `<small class="user-content">${esc(c.cities.join(' · '))}</small>` : ''}
+              </a>`).join('');
+        };
+        search.addEventListener('input', draw);
+        if (!r.ok) { document.getElementById('coCount').textContent = t("Couldn't load companies"); return; }
+        draw();
+      }
+
+      function bars(list, total) {
+        return `<div class="co-bars">${list.map((x) => `<div class="co-bar"><span class="user-content">${esc(t(x.name))}</span><span>${x.count}</span><span class="track" aria-hidden="true"><span class="fill" style="width:${Math.round((x.count / Math.max(total, 1)) * 100)}%"></span></span></div>`).join('')}</div>`;
+      }
+
+      async function renderDetail() {
+        root.innerHTML = `<p class="muted">${esc(t('Loading…'))}</p>`;
+        const r = await call('GET', `/api/companies/${encodeURIComponent(slug)}`);
+        if (!r.ok) {
+          root.innerHTML = `<a class="back-link" href="/companies">&larr; ${esc(t('All companies'))}</a>` + empty('Company not found', 'No graduate lists this company any more.');
+          return;
+        }
+        const c = r.data.company;
+        document.title = `${c.name} — AlumniSphere`;
+        const about = c.description
+          ? `<p class="co-about user-content">${esc(c.description)}</p>`
+          : `<p class="muted">${esc(t(c.canEdit ? 'Add a few words about the company for students.' : 'No description yet.'))}</p>`;
+        root.innerHTML = `
+          <a class="back-link" href="/companies">&larr; ${esc(t('All companies'))}</a>
+          <div class="co-detail-head">
+            <span class="co-logo" aria-hidden="true">${esc(initials(c.name))}</span>
+            <div>
+              <h1 class="user-content">${esc(c.name)}</h1>
+              <div class="co-stats" style="margin-top:6px;color:var(--muted)"><span>${esc(plural(c.alumniCount, '1 graduate', '{n} graduates'))}</span>${c.jobs.length ? `<span>${esc(plural(c.jobs.length, '1 open role', '{n} open roles'))}</span>` : ''}${c.website ? `<a href="${esc(c.website)}" target="_blank" rel="noopener nofollow">${esc(c.website.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a>` : ''}</div>
+            </div>
+          </div>
+          <div class="co-layout">
+            <div>
+              <section class="co-section"><h2>${esc(t('About'))}</h2><div id="coAbout">${about}</div>
+                ${c.canEdit ? `<div class="co-actions"><button type="button" class="btn btn-secondary btn-sm" id="coEdit">${esc(t('Edit'))}</button></div>` : ''}
+              </section>
+              <section class="co-section"><h2>${esc(t('Graduates here'))}</h2><div class="co-people">${c.alumni.map((a) => {
+                const img = photo(a.avatar);
+                return `<a class="co-person" href="/people/${encodeURIComponent(a.id)}"><span class="co-avatar" aria-hidden="true">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : esc(initials(a.name))}</span><span><strong class="user-content">${esc(a.name)}</strong><small><span class="user-content">${esc(a.role || '')}</span>${a.role ? ' · ' : ''}${esc(t('Class of {y}').replace('{y}', a.graduationYear))}${a.isMentor ? ' · ' + esc(t('Open to mentoring')) : ''}</small></span></a>`;
+              }).join('')}</div></section>
+            </div>
+            <aside>
+              <section class="co-section"><h2>${esc(t('Open roles'))}</h2>${c.jobs.length ? c.jobs.map((j) => `<a class="co-job" href="/jobs/${encodeURIComponent(j.id)}"><strong class="user-content">${esc(j.title)}</strong><small>${esc([j.location, t(j.type || '')].filter(Boolean).join(' · '))}</small></a>`).join('') : `<p class="muted">${esc(t('No open roles right now.'))}</p>`}</section>
+              ${c.departments.length ? `<section class="co-section"><h2>${esc(t('Departments'))}</h2>${bars(c.departments, c.alumniCount)}</section>` : ''}
+              ${c.cities.length ? `<section class="co-section"><h2>${esc(t('Cities'))}</h2>${bars(c.cities, c.alumniCount)}</section>` : ''}
+            </aside>
+          </div>`;
+        root.querySelectorAll('.co-avatar img').forEach((i) => i.addEventListener('error', () => i.remove(), { once: true }));
+        const edit = document.getElementById('coEdit');
+        if (edit) edit.addEventListener('click', () => {
+          document.getElementById('coAbout').innerHTML = `
+            <form class="co-form" id="coForm">
+              <label for="coDesc">${esc(t('About the company'))}</label>
+              <textarea id="coDesc" maxlength="1500">${esc(c.description)}</textarea>
+              <label for="coWeb">${esc(t('Website'))}</label>
+              <input id="coWeb" type="text" inputmode="url" maxlength="300" value="${esc(c.website)}" placeholder="https://">
+              <div class="co-actions"><button type="submit" class="btn btn-primary btn-sm">${esc(t('Save'))}</button><button type="button" class="btn btn-secondary btn-sm" id="coCancel">${esc(t('Cancel'))}</button><span class="form-msg" id="coMsg" role="status"></span></div>
+            </form>`;
+          edit.hidden = true;
+          document.getElementById('coCancel').addEventListener('click', renderDetail);
+          document.getElementById('coForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const res = await call('PUT', `/api/companies/${encodeURIComponent(c.slug)}`, { description: document.getElementById('coDesc').value, website: document.getElementById('coWeb').value });
+            if (!res.ok) { const m = document.getElementById('coMsg'); m.className = 'form-msg error'; m.textContent = t(res.data.error || 'Could not save.'); return; }
+            renderDetail();
+          });
+        });
+      }
+
+      if (slug) renderDetail(); else renderList();
+    })();
+  </script>
+</body>
+</html>

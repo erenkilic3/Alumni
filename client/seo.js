@@ -104,7 +104,11 @@ const PAGE_META = {
   '/stories': { title: 'Alumni stories', description: 'New jobs, awards and companies founded: news from our graduates.' },
   '/classes': { title: 'Classes', description: 'Every graduating class: its graduates, reunions, stories and photos.' },
   '/volunteers': { title: 'Volunteer pool', description: 'Graduates who give talks, host interns, sit on project juries and run workshops for students.' },
-  '/surveys': { title: 'Surveys', description: 'Short surveys from the school for graduates and students.', noindex: true }
+  '/surveys': { title: 'Surveys', description: 'Short surveys from the school for graduates and students.', noindex: true },
+  '/companies': { title: 'Companies', description: 'Where our graduates work: companies, open roles and the alumni inside them.', noindex: true },
+  '/give': { title: 'Give', description: 'Support scholarships and school projects: campaigns run by the alumni network.' },
+  '/app': { title: 'Get the app', description: 'Install AlumniSphere on your phone or computer: its own icon, notifications and offline pages.' },
+  '/newsletters': { title: 'Newsletter', description: 'Past issues of the AlumniSphere newsletter: news from the school and the alumni network.' }
 };
 
 function staticMeta(req) {
@@ -177,6 +181,28 @@ async function detailMeta(kind, id) {
     // Lists members by name: shareable, but not pushed to search engines (like profiles).
     return { title: `The class of ${c.year}`, description: `${c.count} ${c.count === 1 ? 'graduate' : 'graduates'} of ${c.year} on AlumniSphere: reunions, stories and photos.`, type: 'website', noindex: true };
   }
+  if (kind === 'company') {
+    const d = await apiGet(`/api/companies/${enc}`);
+    if (d && d.missing) return { status: 404, noindex: true, title: 'Company not found' };
+    const c = d && d.company;
+    if (!c) return { noindex: true };
+    // Lists graduates by name, like class pages: shareable, not indexed.
+    return { title: c.name, description: c.description || `Graduates working at ${c.name}, and its open roles.`, noindex: true };
+  }
+  if (kind === 'campaign') {
+    const d = await apiGet(`/api/campaigns/${enc}`);
+    if (d && d.missing) return { noindex: true }; // drafts are hidden from the API but admins open them here
+    const c = d && d.campaign;
+    if (!c) return {};
+    return { title: c.title, description: c.summary || c.story, type: 'article', noindex: c.status !== 'ACTIVE' };
+  }
+  if (kind === 'newsletter') {
+    const d = await apiGet(`/api/newsletters/${enc}`);
+    if (d && d.missing) return { noindex: true }; // drafts: see above
+    const n = d && d.newsletter;
+    if (!n) return {};
+    return { title: n.subject, description: n.intro, type: 'article' };
+  }
   if (kind === 'person') {
     const d = await apiGet(`/api/alumni/${enc}`);
     if (d && d.missing) return { status: 404, noindex: true, title: 'Profile not found' };
@@ -238,6 +264,8 @@ async function sitemap(req, res) {
     { loc: '/stories', freq: 'daily', priority: '0.7' },
     { loc: '/classes', freq: 'weekly', priority: '0.5' },
     { loc: '/volunteers', freq: 'weekly', priority: '0.5' },
+    { loc: '/give', freq: 'weekly', priority: '0.6' },
+    { loc: '/newsletters', freq: 'monthly', priority: '0.5' },
     ...((stories && stories.stories) || []).map((s) => ({ loc: `/stories/${encodeURIComponent(s.id)}`, lastmod: day(s.updatedAt || s.publishedAt), freq: 'monthly', priority: '0.6' })),
     { loc: '/privacy', freq: 'yearly', priority: '0.2' },
     ...((groups && groups.groups) || []).map((g) => ({ loc: `/groups/${encodeURIComponent(g.id)}`, lastmod: day(g.lastActivityAt || g.updatedAt || g.createdAt), freq: 'weekly', priority: '0.5' })),
