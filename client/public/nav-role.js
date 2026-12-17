@@ -507,12 +507,24 @@
     footer.setAttribute('data-chrome', '');
     footer.innerHTML =
       '<div class="container site-footer">' +
-        '<div class="site-footer-brand"><strong>AlumniSphere</strong><span>The alumni network for our graduates and students.</span></div>' +
+        '<div class="site-footer-brand"><strong>AlumniSphere</strong>' + footerTagline() + '</div>' +
         '<nav class="site-footer-links" aria-label="Footer">' +
           '<a href="/">Directory</a><a href="/#jobs">Jobs</a><a href="/integrations">Alumni map</a><a href="/news">Announcements</a><a href="/events">Events</a><a href="/groups">Groups</a><a href="/classes">Classes</a><a href="/stories">Alumni stories</a><a href="/volunteers">Volunteer pool</a><a href="/surveys">Surveys</a><a href="/companies">Companies</a><a href="/give">Give</a><a href="/newsletters">Newsletter</a><a href="/app">Get the app</a><a href="/privacy">Privacy</a>' +
         '</nav>' +
         '<div class="site-footer-copy">&copy; ' + new Date().getFullYear() + ' AlumniSphere</div>' +
       '</div>';
+  }
+
+  // The school's own line (Admin → System → Branding), shown as written; otherwise the default, translated.
+  function footerTagline() {
+    const b = global.ALUMNI_BRAND;
+    if (b && b.tagline) {
+      const span = document.createElement('span');
+      span.className = 'user-content';
+      span.textContent = b.tagline;
+      return span.outerHTML;
+    }
+    return '<span>The alumni network for our graduates and students.</span>';
   }
 
   function ensureMenuToggle() {

@@ -92,6 +92,11 @@ function describe(method, path, body, before) {
     const list = body && Array.isArray(body.schoolDomains) ? body.schoolDomains.join(', ') : '';
     return { action: 'settings.verification', summary: `Set school email domains: ${list || '(none)'}`.slice(0, 300) };
   }
+  if (path === '/api/admin/branding') {
+    const name = (body && String(body.name || '').replace(/\s+/g, ' ').trim()) || 'AlumniSphere';
+    const logo = body && body.logo === null ? ', logo removed' : body && typeof body.logo === 'string' ? ', new logo' : '';
+    return { action: 'settings.branding', summary: `Set the school branding: ${name}${logo}`.slice(0, 300) };
+  }
   if (path === '/api/admin/settings/privacy') {
     const who = (body && String(body.controller || '').replace(/\s+/g, ' ').trim()) || '(none)';
     const mail = (body && String(body.contactEmail || '').trim().toLowerCase()) || '(none)';

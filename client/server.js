@@ -33,6 +33,9 @@ app.use((req, res, next) => {
   return sendHtml(req, res, seo.template(file));
 });
 
+// Scripts and the manifest that carry the site's name, renamed for this school (branding.js).
+app.use(require('./branding').staticFiles);
+
 // HTML pages are served by the routes below; static assets get a short cache.
 // The service worker and manifest are re-checked on every visit so updates roll out at once.
 app.use(express.static(PUBLIC_DIR, {

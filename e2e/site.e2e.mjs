@@ -1507,7 +1507,7 @@ scenario('accessibility: pages have names for every control, alt text, a languag
   const runs = [
     [null, ['/', '/news', '/events', '/groups', '/classes', '/stories', '/volunteers', '/give', '/newsletters', '/app', '/integrations', '/login', '/register', '/reset-password', '/privacy', '/nope']],
     [student, ['/student', '/profile', '/messages', '/mentorship', '/referrals', '/groups', '/surveys', '/volunteers']],
-    [admin, ['/admin', '/admin/mail', '/alumni-portal', '/surveys?new=1', '/give?new=1', '/newsletters?new=1', '/companies']]
+    [admin, ['/admin', '/admin?tab=system', '/admin/mail', '/alumni-portal', '/surveys?new=1', '/give?new=1', '/newsletters?new=1', '/companies']]
   ];
   const failures = [];
   for (const theme of ['light', 'dark']) {
@@ -1558,3 +1558,67 @@ scenario('mobile: a 360px phone keeps the header on one line and offers the them
   const after = await page.eval(`document.documentElement.getAttribute('data-theme')`);
   assert.notEqual(after, before, 'the menu item switches the theme');
 }, { width: 360, height: 740, mobile: true });
+
+scenario('school branding: an admin sets the name, tagline, colours and logo; pages, translations, emails and the manifest follow; reset restores the defaults', async (page) => {
+  // Stays last: other scenarios expect the default name.
+  await page.signIn(admin);
+  await page.goto('/admin?tab=system');
+  await page.waitFor(`document.getElementById('brandForm')?.dataset.loaded === '1'`, { message: 'branding form' });
+  await page.fill('#brandName', 'Kuzey Lisesi Mezunları');
+  await page.fill('#brandTagline', 'Kuzey Lisesi mezunları ve öğrencileri bir arada');
+  await page.fill('#brandAccent', '#f5d0d0');
+  await page.eval(`document.getElementById('brandForm').requestSubmit(), true`);
+  await page.waitFor(`document.querySelector('.alert-banner.visible.error')?.textContent.includes('too light')`, { message: 'pale colour refused' });
+  await page.fill('#brandAccent', '#0f5132');
+  await page.fill('#brandPrimary', '#3a1c57');
+  const png = path.join(os.tmpdir(), `logo-${Date.now()}.png`);
+  fs.writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  const doc = await page.send('DOM.getDocument', {});
+  const { nodeId } = await page.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '#brandLogoFile' });
+  await page.send('DOM.setFileInputFiles', { nodeId, files: [png] });
+  await page.waitFor(`!document.getElementById('brandLogoRemove').hidden`, { message: 'logo preview' });
+  await page.eval(`document.getElementById('brandForm').requestSubmit(), true`);
+  await page.waitFor(`document.getElementById('brandForm').dataset.loaded === '1' && document.getElementById('brandName').value === 'Kuzey Lisesi Mezunları'`, { message: 'saved' });
+  const b = (await api('GET', '/api/branding')).json.branding;
+  assert.equal(b.name, 'Kuzey Lisesi Mezunları');
+  assert.match(b.logo, /^\/api\/branding\/logo\?v=/);
+  const logo = await fetch(API + b.logo);
+  assert.equal(logo.headers.get('content-type'), 'image/png');
+
+  // A visitor sees the school everywhere (the site picks the change up within its cache time).
+  await page.goto('/404-blank');
+  await page.eval(`localStorage.clear(), localStorage.setItem('alumni_lang', 'tr'), true`);
+  const deadline = Date.now() + 10000;
+  for (;;) {
+    await page.goto('/events');
+    if (await page.eval(`document.title.includes('Kuzey Lisesi Mezunları')`)) break;
+    if (Date.now() > deadline) throw new Error('branding never reached the pages');
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  await page.waitFor(`document.querySelector('.brand-title').textContent === 'Kuzey Lisesi Mezunları' && document.querySelector('.site-footer-brand')?.textContent.includes('bir arada')`, { message: 'navbar and footer' });
+  assert.equal(await page.eval(`getComputedStyle(document.documentElement).getPropertyValue('--brand').trim()`), '#0f5132');
+  assert.match(await page.eval(`getComputedStyle(document.querySelector('.brand-logo')).backgroundImage`), /api\/branding\/logo/);
+  assert.match(await page.eval(`document.querySelector('link[rel="icon"]').getAttribute('href')`), /api\/branding\/logo/);
+  assert.ok(!(await page.eval(`document.body.innerText`)).includes('AlumniSphere'), 'no product name left on the page');
+  const i18n = await (await fetch(APP + '/i18n.js')).text();
+  assert.ok(!i18n.includes('AlumniSphere') && i18n.includes('Kuzey Lisesi Mezunları'), 'translations renamed');
+  const manifest = await (await fetch(APP + '/manifest.webmanifest')).json();
+  assert.equal(manifest.name, 'Kuzey Lisesi Mezunları');
+  assert.equal(manifest.theme_color, '#3a1c57');
+  assert.match(manifest.icons[0].src, /api\/branding\/logo/);
+  // The installed app's page and the app install page follow too.
+  await page.goto('/app');
+  await page.waitFor(`document.querySelector('h1').textContent.includes('Kuzey Lisesi Mezunları')`, { message: 'app page' });
+
+  // Back to the defaults.
+  const reset = await api('PUT', '/api/admin/branding', { token: admin.token, body: { name: '', tagline: '', accent: '', primary: '', logo: null } });
+  assert.equal(reset.json.branding.name, 'AlumniSphere');
+  assert.equal(reset.json.branding.logo, '');
+  const until = Date.now() + 10000;
+  for (;;) {
+    await page.goto('/events');
+    if (await page.eval(`document.title.includes('AlumniSphere') && !document.getElementById('school-brand')`)) break;
+    if (Date.now() > until) throw new Error('defaults never came back');
+    await new Promise((r) => setTimeout(r, 400));
+  }
+});

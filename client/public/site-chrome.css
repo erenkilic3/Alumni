@@ -922,7 +922,7 @@ h1, .hero-title { letter-spacing: -0.018em; }
   background: var(--brand);
   color: var(--brand-ink);
 }
-.navbar .brand-title { font-size: 18px; font-weight: 650; letter-spacing: -0.005em; }
+.navbar .brand-title { font-size: 18px; font-weight: 650; letter-spacing: -0.005em; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-link.active::after,
 .navbar .nav-link.active::after { background: var(--brand) !important; height: 2px; }
 

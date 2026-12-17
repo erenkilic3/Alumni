@@ -11,6 +11,7 @@
  * Only well-known push services are contacted (the endpoint comes from the browser, and the
  * server must not be usable to send requests to arbitrary addresses).
  */
+const Branding = require('./branding.service');
 const crypto = require('crypto');
 const db = require('../db');
 const Subscriptions = require('../models/push-subscription.model');
@@ -177,7 +178,7 @@ async function sendMany(subs, build) {
   let ok = 0;
   // A few at a time, so an announcement to everyone does not open hundreds of connections.
   for (let i = 0; i < subs.length; i += 10) {
-    const results = await Promise.all(subs.slice(i, i + 10).map((s) => sendTo(s, build(s))));
+    const results = await Promise.all(subs.slice(i, i + 10).map((s) => { const p = build(s); return sendTo(s, { ...p, title: Branding.apply(p.title) }); }));
     ok += results.filter(Boolean).length;
   }
   return ok;

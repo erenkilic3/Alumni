@@ -8,6 +8,7 @@
  * Uses native Node.js fetch() with zero external dependencies.
  * Keeps an in-memory delivery history log for the Admin Mail Test Page.
  */
+const Branding = require('./branding.service');
 
 const MAX_HISTORY = 50;
 
@@ -129,6 +130,11 @@ class MailtrapService {
     }
 
     const cfg = this.getConfig({ mode, inboxId, apiToken, fromEmail, fromName });
+    // This school's name in place of the product name (see branding.service).
+    cfg.fromName = Branding.apply(cfg.fromName);
+    subject = Branding.apply(subject);
+    text = Branding.apply(text);
+    html = Branding.apply(html);
 
     const payload = {
       from: {

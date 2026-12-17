@@ -64,7 +64,7 @@ export async function startServers() {
       PUBLIC_URL: ''
     }
   });
-  const client = spawn(process.execPath, ['server.js'], { ...quiet, cwd: path.join(ROOT, 'client'), env: { ...process.env, PORT: '3000' } });
+  const client = spawn(process.execPath, ['server.js'], { ...quiet, cwd: path.join(ROOT, 'client'), env: { ...process.env, PORT: '3000', BRANDING_TTL_MS: '300' } });
   api.stdout.on('data', (d) => { logs.api += d; });
   api.stderr.on('data', (d) => { logs.api += d; });
   client.stderr.on('data', (d) => { logs.client += d; });

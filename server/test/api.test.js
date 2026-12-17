@@ -2370,3 +2370,37 @@ test('newsletters: admins compose from text and live sections, preview, test, se
   const bad = await api('POST', '/api/newsletter/unsubscribe', { body: { token: 'nope' } });
   assert.equal(bad.status, 400);
 });
+
+test('branding: admins set the school name, colours and logo; unsafe values are refused; API messages and emails use the name', async () => {
+  const adminTok = await adminToken();
+  const m = await register('brandStudent', 'STUDENT');
+  const put = (body, token = adminTok) => api('PUT', '/api/admin/branding', { token, body });
+  assert.equal((await api('GET', '/api/branding')).json.branding.name, 'AlumniSphere');
+  assert.equal((await put({ name: 'Mine' }, m.token)).status, 403);
+  assert.equal((await put({ name: 'Bad "quote"' })).status, 400, 'quotes could break pages');
+  assert.equal((await put({ name: '<b>x</b>' })).status, 400);
+  assert.equal((await put({ name: 'Kuzey Lisesi', accent: '#ffeeee' })).status, 400, 'too light to read');
+  assert.equal((await put({ name: 'Kuzey Lisesi', accent: 'red' })).status, 400);
+  const svg = 'data:image/png;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>').toString('base64');
+  assert.equal((await put({ name: 'Kuzey Lisesi', logo: svg })).status, 400, 'only real PNG/JPEG/WebP bytes');
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const ok = await put({ name: 'Kuzey Lisesi Mezunları', tagline: 'Bir arada', accent: '#0F5132', primary: '#3a1c57', logo: png });
+  assert.equal(ok.status, 200, ok.text);
+  const b = (await api('GET', '/api/branding')).json.branding;
+  assert.deepEqual([b.name, b.tagline, b.accent, b.primary, b.isDefault], ['Kuzey Lisesi Mezunları', 'Bir arada', '#0f5132', '#3a1c57', false]);
+  const logo = await fetch(BASE + b.logo);
+  assert.equal(logo.status, 200);
+  assert.equal(logo.headers.get('content-type'), 'image/png');
+  assert.equal(logo.headers.get('content-security-policy'), "default-src 'none'");
+  // Keeping the logo: leaving it out of the request changes nothing.
+  assert.ok((await put({ name: 'Kuzey Lisesi Mezunları' })).json.branding.logo);
+  // Server messages that named the product now name the school.
+  const cls = await api('GET', '/api/classes/1951');
+  assert.match(cls.text, /Kuzey Lisesi Mezunları/);
+  assert.ok(!cls.text.includes('AlumniSphere'));
+  // Back to the defaults (other tests expect them).
+  const reset = await put({ name: '', tagline: '', accent: '', primary: '', logo: null });
+  assert.equal(reset.json.branding.name, 'AlumniSphere');
+  assert.equal(reset.json.branding.logo, '');
+  assert.equal((await fetch(BASE + '/api/branding/logo')).status, 404);
+});

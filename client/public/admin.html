@@ -527,6 +527,12 @@
     .privacy-form input { padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; min-width: 0; }
     .privacy-form > div { grid-column: 2; }
     @media (max-width: 560px) { .privacy-form { grid-template-columns: 1fr; } .privacy-form > div { grid-column: 1; } }
+    .privacy-form .brand-label { font-size: 14px; font-weight: 500; }
+    .brand-color { display: flex; gap: 8px; align-items: center; }
+    .brand-color input[type="color"] { width: 44px; height: 38px; padding: 2px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); flex: none; cursor: pointer; }
+    .brand-color input:not([type]) { flex: 1; font-family: var(--font-mono); }
+    .brand-logo-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .brand-logo-preview { width: 44px; height: 44px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-tint) center/cover no-repeat; flex: none; }
     .verif-domains input { flex: 1 1 280px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; }
     .verif-facts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0 0; font-size: 13px; color: var(--ink-soft); }
     .verif-facts b { font-weight: 600; color: var(--ink); }
@@ -1110,6 +1116,29 @@
               <button type="button" class="btn btn-outline btn-sm" id="digestRun">Send to everyone due now</button>
             </div>
           </div>
+          <div class="create-box" id="brandBox">
+            <h3>School branding</h3>
+            <p class="verif-help">This installation's name, colours and logo. The name is used on every page, in emails and in notifications; changes show everywhere within a minute.</p>
+            <form id="brandForm" class="privacy-form">
+              <label for="brandName">Site name</label>
+              <input id="brandName" maxlength="60" autocomplete="organization" placeholder="e.g. Ankara Science High School Alumni">
+              <label for="brandTagline">Tagline</label>
+              <input id="brandTagline" maxlength="120" placeholder="e.g. Graduates and students of ASHS, together">
+              <label for="brandAccent">Accent colour</label>
+              <div class="brand-color"><input type="color" id="brandAccentPick" aria-label="Pick the accent colour" value="#8b2635"><input id="brandAccent" maxlength="7" placeholder="#8b2635 (default)" spellcheck="false"></div>
+              <label for="brandPrimary">Main colour</label>
+              <div class="brand-color"><input type="color" id="brandPrimaryPick" aria-label="Pick the main colour" value="#1c3557"><input id="brandPrimary" maxlength="7" placeholder="#1c3557 (default)" spellcheck="false"></div>
+              <span class="brand-label">Logo</span>
+              <div class="brand-logo-row">
+                <span class="brand-logo-preview" id="brandLogoPreview" aria-hidden="true"></span>
+                <label class="btn btn-outline btn-sm" for="brandLogoFile">Choose an image</label>
+                <input type="file" id="brandLogoFile" accept="image/png,image/jpeg,image/webp" class="visually-hidden">
+                <button type="button" class="btn btn-ghost btn-sm" id="brandLogoRemove" hidden>Remove logo</button>
+              </div>
+              <div class="verif-help" style="margin:0">A square image works best (PNG, JPEG or WebP). It is resized to 512 × 512 and also becomes the browser and app icon.</div>
+              <div class="inv-actions"><button type="submit" class="btn btn-primary btn-sm">Save branding</button><button type="button" class="btn btn-ghost btn-sm" id="brandReset">Use the defaults</button></div>
+            </form>
+          </div>
           <div class="create-box">
             <h3>Privacy notice</h3>
             <p class="verif-help">The data controller and the address for data requests (KVKK), shown on the public privacy notice. Until they are filled in, the notice tells readers to contact the site's admins. <a href="/privacy" target="_blank" rel="noopener">View the notice</a></p>
@@ -1463,8 +1492,87 @@
         } catch (err) { showBanner(err.message, true); }
       });
 
+      // ---- School branding ----
+      let brandLogo; // undefined: unchanged, null: remove, string: new data URL
+      let brandSavedLogo = '';
+      function brandPreview(src) {
+        const box = document.getElementById('brandLogoPreview');
+        box.style.backgroundImage = src ? `url("${src}")` : '';
+        document.getElementById('brandLogoRemove').hidden = !src;
+      }
+      function pairColor(id) {
+        const pick = document.getElementById(id + 'Pick');
+        const text = document.getElementById(id);
+        pick.addEventListener('input', () => { text.value = pick.value; });
+        text.addEventListener('input', () => { if (/^#[0-9a-f]{6}$/i.test(text.value.trim())) pick.value = text.value.trim(); });
+      }
+      pairColor('brandAccent');
+      pairColor('brandPrimary');
+      async function loadBranding() {
+        try {
+          const res = await fetch(API_BASE + '/api/branding');
+          const b = (await res.json()).branding;
+          document.getElementById('brandName').value = b.isDefault ? '' : b.name;
+          document.getElementById('brandTagline').value = b.tagline || '';
+          [['brandAccent', b.accent, '#8b2635'], ['brandPrimary', b.primary, '#1c3557']].forEach(([id, v, d]) => {
+            document.getElementById(id).value = v || '';
+            document.getElementById(id + 'Pick').value = v || d;
+          });
+          brandSavedLogo = b.logo ? API_BASE + b.logo : '';
+          brandLogo = undefined;
+          brandPreview(brandSavedLogo);
+        } catch (err) { /* the form stays as it is */ }
+        document.getElementById('brandForm').dataset.loaded = '1';
+      }
+      document.getElementById('brandLogoFile').addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        e.target.value = '';
+        if (!file) return;
+        try {
+          const img = await createImageBitmap(file);
+          const size = 512;
+          const canvas = document.createElement('canvas');
+          canvas.width = size; canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          // Fit the whole image in the square on white, so nothing is cut off.
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, size, size);
+          const scale = Math.min(size / img.width, size / img.height);
+          const w = img.width * scale, h = img.height * scale;
+          ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+          brandLogo = canvas.toDataURL('image/png');
+          if (brandLogo.length > 390000) brandLogo = canvas.toDataURL('image/jpeg', 0.88);
+          brandPreview(brandLogo);
+        } catch (err) { showBanner('Could not read this image. Choose a PNG, JPEG or WebP file.', true); }
+      });
+      document.getElementById('brandLogoRemove').addEventListener('click', () => { brandLogo = null; brandPreview(''); });
+      async function saveBranding(body) {
+        try {
+          await invCall('PUT', '/api/admin/branding', body);
+          showBanner('Saved. Every page, email and notification uses the new branding within a minute.');
+          loadBranding();
+          loadAudit(false);
+        } catch (err) { showBanner(err.message, true); }
+      }
+      document.getElementById('brandForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const body = {
+          name: document.getElementById('brandName').value,
+          tagline: document.getElementById('brandTagline').value,
+          accent: document.getElementById('brandAccent').value,
+          primary: document.getElementById('brandPrimary').value
+        };
+        if (brandLogo !== undefined) body.logo = brandLogo;
+        saveBranding(body);
+      });
+      document.getElementById('brandReset').addEventListener('click', () => {
+        if (!confirm('Go back to the default name, colours and icon?')) return;
+        saveBranding({ name: '', tagline: '', accent: '', primary: '', logo: null });
+      });
+
       async function loadSystem() {
         loadDigest();
+        loadBranding();
         loadPrivacy();
         loadAdminSecurity();
         const tiles = document.getElementById('sysTiles');

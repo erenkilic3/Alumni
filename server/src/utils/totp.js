@@ -75,7 +75,7 @@ function verify(secret, code, { now = Date.now(), window = 1 } = {}) {
 }
 
 /** The link an authenticator app reads from the QR code. */
-function otpauthUri(secret, account, issuer = 'AlumniSphere') {
+function otpauthUri(secret, account, issuer = require('../services/branding.service').nameSync()) {
   const label = encodeURIComponent(issuer) + ':' + encodeURIComponent(account);
   return `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=${DIGITS}&period=${STEP}`;
 }

@@ -26,6 +26,18 @@ app.use((req, res, next) => {
 
 // JSON responses go out compressed (brotli or gzip).
 app.use(compression());
+
+// This school's name in place of "AlumniSphere" in API messages (see services/branding.service.js).
+const Branding = require('./services/branding.service');
+app.use((req, res, next) => {
+  const json = res.json.bind(res);
+  res.json = (body) => {
+    if (Branding.nameSync() === Branding.DEFAULT_NAME || body == null) return json(body);
+    const text = JSON.stringify(body);
+    return text.includes('AlumniSphere') ? res.type('json').send(Branding.apply(text)) : json(body);
+  };
+  next();
+});
 app.use(loggerMiddleware);
 app.use(securityHeaders);
 app.use(corsMiddleware);
@@ -522,6 +534,7 @@ app.use(require('./routes/api-invitation.routes'));
 app.use(require('./routes/api-digest.routes'));
 app.use(require('./routes/api-reports.routes'));
 app.use(require('./routes/api-privacy.routes'));
+app.use(require('./routes/api-branding.routes'));
 app.use(require('./routes/api-security.routes'));
 app.use(require('./routes/api-account.routes'));
 app.use(require('./routes/api-event.routes'));

@@ -38,11 +38,12 @@ function policy(nonce, req) {
 function sendHtml(req, res, html, status = 200) {
   const nonce = crypto.randomBytes(16).toString('base64');
   res.set('Content-Security-Policy', policy(nonce, req));
-  let out = html.replace(/<script(?=[\s>])/gi, `<script nonce="${nonce}"`);
+  // The school's own name, colours and logo (branding.js) before the scripts get their nonce.
+  let out = require('./branding').page(html, apiOrigin(req)).replace(/<script(?=[\s>])/gi, `<script nonce="${nonce}"`);
   if (process.env.STAGING === 'true') {
     // Test copy of the site: say so on every page and keep it out of search engines.
     res.set('X-Robots-Tag', 'noindex, nofollow');
-    out = out.replace(/<body([^>]*)>/i, '<body$1><div role="note" style="position:sticky;top:0;z-index:9999;background:#7a4b00;color:#fff;text-align:center;font:600 13px/1.4 system-ui,sans-serif;padding:6px 12px">Staging: a test copy of AlumniSphere. Data here is not real and emails are not sent.</div>');
+    out = out.replace(/<body([^>]*)>/i, '<body$1><div role="note" style="position:sticky;top:0;z-index:9999;background:#7a4b00;color:#fff;text-align:center;font:600 13px/1.4 system-ui,sans-serif;padding:6px 12px">Staging: a test copy of this site. Data here is not real and emails are not sent.</div>');
   }
   res.status(status).type('html').send(out);
 }
