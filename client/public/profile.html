@@ -519,7 +519,7 @@
         pushState.textContent = t[0];
         pushHint.textContent = t[1];
         if (st === 'insecure' && /^\d+\.\d+\.\d+\.\d+$/.test(location.hostname)) {
-          const secure = 'https://' + location.hostname.replace(/\./g, '-') + '.sslip.io' + location.pathname;
+          const secure = 'https://alumnisphere.com.tr' + location.pathname;
           pushHint.innerHTML = '<span>Notifications need the secure address of the site:</span> <a href="' + esc(secure) + '">' + esc(secure.replace(/\/profile$/, '')) + '</a>';
         }
         pushToggle.hidden = !(st === 'on' || st === 'off');

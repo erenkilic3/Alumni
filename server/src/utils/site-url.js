@@ -1,7 +1,7 @@
 /**
  * The public address of the site, for links in emails and redirects.
  *
- * PUBLIC_URL (e.g. https://143-198-77-124.sslip.io) wins when set. In production
+ * PUBLIC_URL (e.g. https://alumnisphere.com.tr) wins when set. In production
  * without it, the host of the current request is used; in development, CLIENT_URL.
  */
 function siteUrl(req) {

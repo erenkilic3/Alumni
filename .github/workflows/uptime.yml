@@ -21,7 +21,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  HTTPS_URL: https://143-198-77-124.sslip.io
+  HTTPS_URL: https://alumnisphere.com.tr
+  SSLIP_URL: https://143-198-77-124.sslip.io
   IP_URL: http://143.198.77.124
 
 jobs:
@@ -48,15 +49,18 @@ jobs:
             echo "$body" | grep -q '"postgresConnected":true' || { echo "database not connected: $body"; return 1; }
           }
           page() { code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$1"); [ "$code" = 200 ] || { echo "HTTP $code"; return 1; }; }
-          cert() {
-            end=$(echo | openssl s_client -connect "${HTTPS_URL#https://}:443" -servername "${HTTPS_URL#https://}" 2>/dev/null | openssl x509 -noout -enddate | cut -d= -f2) || { echo "could not read certificate"; return 1; }
+          cert() { # url
+            local h="${1#https://}"
+            end=$(echo | openssl s_client -connect "$h:443" -servername "$h" 2>/dev/null | openssl x509 -noout -enddate | cut -d= -f2) || { echo "could not read certificate"; return 1; }
             left=$(( ($(date -d "$end" +%s) - $(date +%s)) / 86400 ))
             [ "$left" -ge 10 ] || { echo "certificate expires in $left days ($end)"; return 1; }
           }
           check "API health ($HTTPS_URL/api/health)" health
           check "Home page over HTTPS ($HTTPS_URL/)" page "$HTTPS_URL/"
           check "Home page on the IP address ($IP_URL/)" page "$IP_URL/"
-          check "HTTPS certificate" cert
+          check "Home page on the sslip.io address ($SSLIP_URL/)" page "$SSLIP_URL/"
+          check "HTTPS certificate ($HTTPS_URL)" cert "$HTTPS_URL"
+          check "HTTPS certificate ($SSLIP_URL)" cert "$SSLIP_URL"
           if [ ${#problems[@]} -eq 0 ]; then
             echo "status=up" >> "$GITHUB_OUTPUT"
             echo "All checks passed."

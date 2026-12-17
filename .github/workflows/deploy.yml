@@ -32,7 +32,7 @@ permissions:
   contents: read
 
 env:
-  HTTPS_URL: https://143-198-77-124.sslip.io
+  HTTPS_URL: https://alumnisphere.com.tr
 
 jobs:
   ci:
@@ -46,7 +46,7 @@ jobs:
     timeout-minutes: 25
     environment:
       name: production
-      url: https://143-198-77-124.sslip.io
+      url: https://alumnisphere.com.tr
     steps:
       - name: Check required secrets
         env:

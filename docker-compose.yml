@@ -42,7 +42,7 @@ services:
       DB_HOST: db
       DB_PORT: 5432
       CLIENT_URL: ${CLIENT_URL:-http://localhost:3000}
-      # Public address used in email links, e.g. https://143-198-77-124.sslip.io
+      # Public address used in email links, e.g. https://alumnisphere.com.tr
       PUBLIC_URL: ${PUBLIC_URL:-}
       # Commit being deployed (set by the deploy workflow), shown by /api/health
       GIT_COMMIT: ${GIT_COMMIT:-}

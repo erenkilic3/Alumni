@@ -57,7 +57,7 @@ A modern, containerized platform designed for universities and educational insti
   - Employment rate statistics, industry distribution charts, and user verification workflows.
 - **📱 Installable app (PWA)**:
   - Add to home screen / install from the browser (manifest, app icons, shortcuts to Jobs, Messages and Events).
-  - A service worker keeps the last copy of pages you have opened so they still load offline; other pages show an offline screen. API data and uploads are never cached. Requires HTTPS (works on the sslip.io host, not on the plain-IP address).
+  - A service worker keeps the last copy of pages you have opened so they still load offline; other pages show an offline screen. API data and uploads are never cached. Requires HTTPS (works on https://alumnisphere.com.tr and the sslip.io host, not on the plain-IP address).
 - **🌙 Theme Customization**:
   - Built-in Dark Mode and Light Mode support.
 
@@ -641,7 +641,7 @@ docker compose start server
 
 ### 7. HTTPS
 
-[`.github/workflows/https.yml`](./.github/workflows/https.yml) (**Actions → HTTPS → Run workflow**) gets a free Let's Encrypt certificate and serves the site at `https://<ip-with-dashes>.sslip.io` (or a domain you enter, whose DNS already points at the Droplet):
+[`.github/workflows/https.yml`](./.github/workflows/https.yml) (**Actions → HTTPS → Run workflow**) gets a free Let's Encrypt certificate and serves the site at the hostnames in `SITE_HOSTS` (now `alumnisphere.com.tr`, with `www` redirecting to it), or at names you enter (`sslip` = `https://<ip-with-dashes>.sslip.io`). Every name's DNS A record must point only at the Droplet. The live addresses are https://alumnisphere.com.tr (main), https://143-198-77-124.sslip.io and http://143.198.77.124:
 
 - The existing nginx site is not edited; HTTPS is added in its own server block, and `http://<ip>` keeps working.
 - It checks the site before and after, and rolls back if anything fails. Running it again is safe.
@@ -659,7 +659,7 @@ A test copy of the site runs at `https://staging-143-198-77-124.sslip.io`. Pushi
   - The protocol (VAPID and aes128gcm encryption) is implemented with Node's `crypto`, with no extra dependency.
   - The key pair is generated once and kept in the `app_settings` table. You can supply your own pair with `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`.
   - Only the browser vendors' push services are contacted (Google, Mozilla, Apple, Microsoft).
-  - Push needs HTTPS: it works on `https://<ip-with-dashes>.sslip.io`, not on `http://<ip>`. On iPhone and iPad the site must first be added to the Home Screen (iOS 16.4 or later).
+  - Push needs HTTPS: it works on `https://alumnisphere.com.tr` and `https://<ip-with-dashes>.sslip.io`, not on `http://<ip>`. On iPhone and iPad the site must first be added to the Home Screen (iOS 16.4 or later).
 - **Graduate verification.** Members ask from their profile with their graduation year, department and optionally a student number. Admins approve or reject them in **Admin → Verifications**, or verify someone directly from the users table. Verified members get a badge in the directory and on their profile, and the directory has a **Verified only** filter.
   - When an admin lists the school's email domains in that tab, members who confirm an address on one of those domains are verified automatically. `SCHOOL_EMAIL_DOMAINS` adds more domains from the environment.
   - An email-based verification is removed if the member changes to an address outside those domains.
