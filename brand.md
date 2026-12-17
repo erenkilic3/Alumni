@@ -5,7 +5,7 @@ AlumniSphere, mezunların üniversiteleriyle ve birbirleriyle bağını kariyer,
 > **Marka vaadi:** Mezuniyet biter; bağlantılar devam eder.  
 > **Tagline:** Connections that outlast graduation.
 
-Bu kit, VoltAgent/awesome-design-md içindeki Mintlify tasarım analizinden yararlanır; AlumniSphere adı, logosu, metinleri ve ürün deneyimi bağımsızdır. İlgili tasarım belgesi [`DESIGN.md`](./DESIGN.md), uygulama tokenları [`client/public/styles.css`](./client/public/styles.css) içindedir. Kaynak ve lisans bildirimi [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md) dosyasında yer alır.
+AlumniSphere adı, logosu, metinleri ve görsel kimliği bağımsızdır; [`DESIGN.md`](./DESIGN.md) ilk sürümde yararlanılan tasarım analizini arşiv olarak saklar. Kaynak ve lisans bildirimi [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md) dosyasında yer alır.
 
 ## Marka karakteri
 
@@ -25,49 +25,50 @@ Bu kit, VoltAgent/awesome-design-md içindeki Mintlify tasarım analizinden yara
 ## Logo ve ad kullanımı
 
 - Ürün adı her zaman **AlumniSphere** yazılır; `Alumni` ve `Sphere` arasına boşluk konmaz.
-- Wordmark Inter ile yazılır; `Sphere` mint tonuyla ayrıştırılır.
-- Kep çizgisi mevcut ürün ikonudur. İkon kare mint zeminde koyu çizgiyle kullanılır; gölge ve gradyan eklenmez.
-- AlumniSphere markasını Mintlify logosu, adı veya ayırt edici marka varlıklarıyla karıştıracak biçimde kullanma.
+- Wordmark **Source Serif 4** ile yazılır.
+- Kep çizgisi ürün ikonudur: bordo kare zeminde fildişi çizgi, `4px` köşe; gölge ve gradyan eklenmez.
 
 ## Renk sistemi
 
-Renklerin uygulamadaki kaynağı [`client/public/styles.css`](./client/public/styles.css) içindeki CSS değişkenleridir.
+Görsel dil bir yazılım ürünü değil, bir okul yıllığıdır: fildişi kâğıt, lacivert mürekkep, bordo ve altın vurgular.
+Renklerin kaynağı [`client/public/site-chrome.css`](./client/public/site-chrome.css) dosyasının sonundaki "Identity" bölümüdür (bu bölüm `styles.css` ve `theme.css` tokenlarını ezer).
 
 ### Açık tema — varsayılan
 
 | Rol | Token | Değer | Kullanım |
 | --- | --- | --- | --- |
-| Tuval | `--paper` | `#ffffff` | Sayfanın ana zemini |
-| Yükseltilmiş yüzey | `--surface-raised` | `#ffffff` | Formlar ve modal yüzeyleri |
-| Birincil metin | `--ink` | `#0a0a0a` | Başlıklar ve önemli değerler |
-| İkincil metin | `--ink-soft` | `#3a3a3c` | Açıklamalar ve içerik |
-| Yardımcı metin | `--muted` | `#5a5a5c` | Metadata ve etiketler |
-| Mint vurgu | `--green-bright` | `#00d4a4` | Logo ve kısa marka vurguları |
-| Okunabilir mint | `--green` | `#007b62` | Metin bağlantıları ve aktif durumlar |
-| Ayırıcı | `--line` | `#e5e5e5` | Bölüm ve satır sınırları |
-
-Birincil CTA siyah zemin ve beyaz metin kullanır. Mint zeminli öğelerde koyu metin kullan; açık minti beyaz üzerinde küçük metin rengi olarak kullanma.
+| Kâğıt | `--paper` | `#f6f3ec` | Sayfa zemini |
+| Yüzey | `--surface` | `#fffdf8` | Kartlar, formlar |
+| Ton | `--surface-tint` | `#efe9dd` | Seçili/hover zeminleri |
+| Mürekkep | `--ink` | `#1a2233` | Başlık ve önemli metin |
+| Yardımcı metin | `--muted` | `#5a6273` | Metadata (kâğıtta 5.5:1) |
+| Birincil eylem | `--button-primary` | `#1c3557` | Lacivert düğmeler |
+| Bağlantı | `--green` | `#1f4f86` | Metin bağlantıları ve aktif durumlar (token adı tarihsel) |
+| Okul rengi | `--brand` / `--clay` | `#8b2635` | Logo, üst şerit, küçük etiketler |
+| Altın | `--gold` | `#8a6212` | İnce çizgiler, kart üst kenarı |
+| Alt bant | `--band` | `#1c3557` | Alt bilgi zemini |
 
 ### Koyu tema
 
-Koyu tema `data-theme="dark"` ile etkinleşir. Zemin `#0a0a0a`, yüzeyler `#141414` / `#1c1c1e`, metin beyaz ve ikincil metinler gri tonlarıdır. Mint vurgular metin ve aktif durumlarda açık `#7cebcb` olur; siyah birincil CTA beyaz zeminli ters eyleme dönüşür.
+`data-theme="dark"`: zemin `#11151c`, yüzeyler `#181d26` / `#1e2430`, metin sıcak fildişi `#efe9dd`, bağlantılar `#9dbde3`, bordo vurgu `#e49aa3`, altın `#e3bf74`. Birincil düğme fildişi zeminde koyu metin olur.
 
-Başarı, uyarı ve hata durumlarında sırasıyla `--success`, `--warning` ve `--danger` kullanılır. Durumlar yalnızca renkle anlatılmaz; metin etiketi de görünür kalır.
+Başarı, uyarı ve hata durumlarında `--success`, `--warning` ve `--danger` kullanılır; durumlar yalnızca renkle anlatılmaz. Tüm metin/zemin çiftleri en az 4.5:1 kontrast sağlar.
 
 ## Tipografi
 
 | Rol | Yazı tipi | Kullanım |
 | --- | --- | --- |
-| Arayüz ve başlık | **Inter** | Hero, gövde metni, navigasyon, form ve eylemler |
-| Teknik metadata | **Geist Mono** | Sayaçlar, API durumu ve teknik örnekler |
+| Başlık ve wordmark | **Source Serif 4** | h1–h3, hero, sayılar, logo yazısı |
+| Arayüz ve gövde | **Inter** | Gövde metni, navigasyon, form ve eylemler |
 
-Başlıklar `600` ağırlıkla net hiyerarşi kurar. Gövde metni `14–16px` ve yaklaşık `1.5` satır yüksekliğinde olmalıdır. Mono yazı tipini yalnızca kısa teknik içeriklerde kullan.
+İki yazı tipi de sitenin kendi sunucusundan yüklenir (`client/public/fonts/`). Başlıklar `600` ağırlıkta, gövde metni `14–16px` ve yaklaşık `1.5` satır yüksekliğindedir.
 
 ## Yerleşim, şekil ve hareket
 
 - İçerik en fazla `1200–1280px` genişliğinde; mobil yatay boşluk en az `18px` olmalıdır.
 - Hiyerarşiyi tipografi, boşluk ve ayırıcılarla kur; mezun profil ve fırsatlarını tekrar eden kart yığınlarına dönüştürme.
-- Birincil ve ikincil düğmeler pill biçiminde; kartlar `8–12px`, giriş alanları `8px` köşe yarıçapında olabilir.
+- Düğmeler ve giriş alanları `4px`, kartlar `6px` köşe yarıçapındadır; hap (pill) düğme kullanılmaz.
+- Üstte ince bordo şerit, altta altın çizgili lacivert alt bilgi bandı her sayfayı çerçeveler.
 - Gölge yalnızca mockup veya belirgin yükseltilmiş yüzey gerektiğinde kullanılmalıdır.
 - Koyu ve açık tema aynı içerik hiyerarşisini ve kontrast hedefini korur.
 - Hareket kısa ve ölçülüdür; `prefers-reduced-motion` tercihi korunur.

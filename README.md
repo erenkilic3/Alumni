@@ -79,7 +79,7 @@ A modern, containerized platform designed for universities and educational insti
 <a id="brand-and-design"></a>
 ## 🎨 Brand & Design System
 
-AlumniSphere's visual identity and UI tokens follow [`DESIGN.md`](./DESIGN.md) and [`brand.md`](./brand.md) (inspired by the [`VoltAgent/awesome-design-md`](https://github.com/VoltAgent/awesome-design-md) spec): warm paper surfaces (`#f5f3ed`), forest green actions (`#245442`), clay accents (`#b75e45`), `Newsreader` editorial display headings paired with `Inter` & `JetBrains Mono`, and synchronized light/dark themes.
+AlumniSphere's visual identity is described in [`brand.md`](./brand.md): a school-yearbook look with ivory paper (`#f6f3ec`), navy ink and actions (`#1c3557`), burgundy (`#8b2635`) and gold (`#8a6212`) accents, `Source Serif 4` headings with `Inter` body text (both self-hosted), and matching light/dark themes. The tokens live at the end of `client/public/site-chrome.css`.
 
 - **Design System (`DESIGN.md`)**: [DESIGN.md](./DESIGN.md)
   - [Visual Direction](./DESIGN.md#1-visual-direction)

@@ -38,6 +38,7 @@ requests to third-party CDNs or font services.
 | Component | Where | License |
 |---|---|---|
 | Inter typeface (variable, Latin and Latin Extended) by The Inter Project Authors | `client/public/fonts/` | SIL Open Font License 1.1 (`client/public/fonts/LICENSE-Inter.txt`) |
+| Source Serif 4 typeface (variable, Latin and Latin Extended) by Adobe | `client/public/fonts/serif-*.woff2` | SIL Open Font License 1.1 (`client/public/fonts/LICENSE-SourceSerif4.txt`) |
 | Leaflet 1.9.4 by Volodymyr Agafonkin and contributors | `client/public/vendor/leaflet/` | BSD 2-Clause (`client/public/vendor/leaflet/LICENSE.txt`) |
 | Swagger UI (npm package `swagger-ui-dist`) by SmartBear Software | served by the API at `/api/swagger-assets/` | Apache License 2.0 |
 

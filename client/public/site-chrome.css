@@ -831,3 +831,184 @@ a.message-item .message-body { display: -webkit-box; -webkit-line-clamp: 2; -web
 .verified-mark svg { flex: none; }
 [data-theme="dark"] .verified-mark { background: #17321f; color: #8fdcaa; }
 .verified-mark.icon-only { padding: 2px; }
+
+/* ==========================================================================
+   Identity: a school yearbook rather than a software product.
+   Ivory paper, navy ink, burgundy and gold accents, serif headings,
+   squarer corners. Placed last so it wins over styles.css and theme.css.
+   ========================================================================== */
+:root,
+[data-theme="light"] {
+  --paper: #f6f3ec;
+  --surface: #fffdf8;
+  --surface-raised: #fffdf8;
+  --surface-tint: #efe9dd;
+  --ink: #1a2233;
+  --ink-soft: #3a4356;
+  --muted: #5a6273;
+  --line: #e1dacb;
+  --line-strong: #c8bfac;
+  --green: #1f4f86;
+  --green-hover: #173d69;
+  --green-wash: #e4ebf4;
+  --green-bright: #8b2635;
+  --button-primary: #1c3557;
+  --button-primary-text: #fbf8f1;
+  --button-primary-hover: #132741;
+  --clay: #8b2635;
+  --clay-wash: #f5e5e4;
+  --gold: #8a6212;
+  --success: #1e6b4f;
+  --brand: #8b2635;
+  --brand-ink: #fbf8f1;
+  --band: #1c3557;
+  --band-ink: #e9e3d6;
+  --band-muted: #b9c3d3;
+  --radius: 6px;
+  --radius-sm: 4px;
+  --shadow-sm: none;
+  --shadow-md: 0 6px 20px rgb(26 34 51 / 10%);
+  --font-display: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  --font-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+}
+
+[data-theme="dark"] {
+  --paper: #11151c;
+  --surface: #181d26;
+  --surface-raised: #1e2430;
+  --surface-tint: #1b202a;
+  --ink: #efe9dd;
+  --ink-soft: #cfc8ba;
+  --muted: #a39e93;
+  --line: #2a303b;
+  --line-strong: #3b4250;
+  --green: #9dbde3;
+  --green-hover: #bed4ee;
+  --green-wash: rgb(157 189 227 / 12%);
+  --green-bright: #e49aa3;
+  --button-primary: #efe9dd;
+  --button-primary-text: #11151c;
+  --button-primary-hover: #dcd3c2;
+  --clay: #e49aa3;
+  --clay-wash: rgb(228 154 163 / 13%);
+  --gold: #e3bf74;
+  --success: #7fd1ae;
+  --brand: #a33a49;
+  --brand-ink: #fbf8f1;
+  --band: #0b0e13;
+  --band-ink: #e9e3d6;
+  --band-muted: #9aa3b2;
+  --shadow-md: 0 6px 20px rgb(0 0 0 / 40%);
+}
+
+::selection { background: color-mix(in srgb, var(--gold) 30%, transparent); }
+
+/* Serif headings everywhere (theme.css forces the body font with !important). */
+h1, h2, h3,
+.hero-title, .page-title, .section-title,
+.metric-number, .brand-title, .navbar .brand-title {
+  font-family: var(--font-serif) !important;
+  font-optical-sizing: auto;
+}
+h1, h2, h3, .hero-title { font-weight: 600; letter-spacing: -0.012em; }
+h1, .hero-title { letter-spacing: -0.018em; }
+
+/* Header: a thin burgundy band on top, the crest in burgundy. */
+.navbar { border-top: 3px solid var(--brand); }
+.navbar .brand-logo,
+.brand-logo {
+  border-radius: 4px;
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+.navbar .brand-title { font-size: 18px; font-weight: 650; letter-spacing: -0.005em; }
+.nav-link.active::after,
+.navbar .nav-link.active::after { background: var(--brand) !important; height: 2px; }
+
+/* Buttons and fields: squarer, calmer. */
+.btn { border-radius: 4px; font-weight: 600; letter-spacing: 0.005em; }
+input, select, textarea, .form-control, .search-input { border-radius: 4px; }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+
+/* Home hero: paper with a ruled bottom edge, like a page in a yearbook. */
+.hero-section {
+  background: var(--paper);
+  border-bottom: 3px double var(--line-strong);
+}
+.hero-title { font-size: clamp(38px, 4.8vw, 58px); line-height: 1.06; }
+.hero-subtitle { font-size: 18px; color: var(--ink-soft); }
+
+/* Feature cards on the hero: an index card with a gold top edge. */
+.mentor-feature {
+  border-radius: 6px;
+  border-top: 3px solid var(--gold);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+.mentor-feature-label {
+  color: var(--clay) !important;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.hero-invite-steps span {
+  background: transparent !important;
+  border: 1px solid var(--clay);
+  color: var(--clay) !important;
+  font-family: var(--font-serif);
+  font-weight: 700;
+}
+
+/* Network numbers: serif figures separated by rules. */
+.metrics-grid { gap: 0; }
+.metric-card { padding: 0 24px; border-left: 1px solid var(--line); }
+.metric-card:first-child { padding-left: 0; border-left: 0; }
+.metric-number { font-size: 34px; font-weight: 600; color: var(--ink); }
+.metric-label { font-size: 13px; letter-spacing: 0.02em; }
+@media (max-width: 760px) {
+  .metric-card { padding: 12px 0; border-left: 0; border-top: 1px solid var(--line); }
+  .metric-card:first-child { border-top: 0; }
+}
+
+/* Cards and panels across pages. */
+.card, .panel, .alumni-card, .job-card, .event-card, .news-card, .group-card,
+.filter-bar, .filters, .empty-state { border-radius: 6px; }
+
+/* Small section labels in the school's colour. */
+.eyebrow, .section-eyebrow, .page-eyebrow {
+  color: var(--clay);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Footer: a navy band that closes every page. */
+footer.footer {
+  background: var(--band);
+  border-top: 3px solid var(--gold);
+  color: var(--band-muted);
+}
+footer.footer .site-footer { color: var(--band-muted); }
+footer.footer .site-footer-brand strong { color: var(--band-ink); font-family: var(--font-serif); font-size: 16px; }
+footer.footer a,
+footer.footer .site-footer-links a { color: var(--band-muted); }
+footer.footer a:hover,
+footer.footer .site-footer-links a:hover { color: var(--band-ink); }
+body.auth-page footer.footer { background: transparent; border-top-color: transparent; color: var(--muted); }
+body.auth-page footer.footer .site-footer,
+body.auth-page footer.footer a { color: var(--muted); }
+body.auth-page footer.footer .site-footer-brand strong { color: var(--ink); }
+
+h1, h2, .hero-title { text-wrap: balance; }
+.hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 18px;
+  color: var(--clay);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.hero-eyebrow::before { content: ""; width: 28px; height: 2px; background: var(--gold); }
