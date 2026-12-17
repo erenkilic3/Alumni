@@ -72,6 +72,14 @@
     .people { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
     .people a { color: inherit; }
     .people .role { color: var(--muted); font-size: 12px; margin-left: 6px; }
+    #ticketSlot .side-card, #ticketSlot + .side-card { margin-top: 16px; }
+    .ticket { text-align: center; }
+    .ticket .qr { display: inline-block; padding: 6px; background: #fff; border-radius: 6px; line-height: 0; }
+    .ticket .qr svg { width: 220px; height: 220px; max-width: 100%; }
+    .ticket .code { margin: 10px 0 2px; font-size: 22px; font-weight: 700; letter-spacing: .14em; font-variant-numeric: tabular-nums; }
+    .ticket .who { font-weight: 600; }
+    .ticket-in { margin: 12px 0 0; padding: 8px 10px; border-radius: 6px; background: #e3f1e7; color: #1d5e33; font-weight: 600; font-size: 14px; }
+    [data-theme="dark"] .ticket-in { background: #183522; color: #9fdbb2; }
     @media (max-width: 860px) {
       .ev-detail { grid-template-columns: 1fr; gap: 24px; }
       .ev-grid { grid-template-columns: 1fr; }
@@ -99,6 +107,7 @@
   <footer class="footer"></footer>
   <script src="/nav-role.js"></script>
   <script src="/moderation.js"></script>
+  <script src="/qr.js"></script>
   <script>
     (function () {
       const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
@@ -295,7 +304,7 @@
         let body;
         if (e.ended) body = '<p class="side-note" style="margin:0">This event has ended.</p>';
         else if (!token()) body = `<a class="btn btn-primary btn-sm" href="/login?next=${encodeURIComponent(location.pathname)}">Log in to RSVP</a>`;
-        else if (e.going) body = '<p style="margin:0 0 10px;font-weight:600">You\'re going ✓</p><button type="button" class="btn btn-secondary btn-sm" id="rsvpBtn" data-action="leave">Can\'t make it</button>';
+        else if (e.going) body = '<p style="margin:0 0 10px;font-weight:600">You\'re going ✓</p><button type="button" class="btn btn-primary btn-sm" id="ticketBtn">Show my ticket</button><button type="button" class="btn btn-secondary btn-sm" id="rsvpBtn" data-action="leave">Can\'t make it</button>';
         else if (e.full) body = '<button type="button" class="btn btn-primary btn-sm" disabled>Event is full</button>';
         else body = '<button type="button" class="btn btn-primary btn-sm" id="rsvpBtn" data-action="join">I\'m going</button>';
         return `
@@ -305,6 +314,12 @@
             ${capacityNote}
             <p class="form-msg error" id="rsvpMsg" role="status" style="margin:8px 0 0"></p>
           </section>
+          <div id="ticketSlot"></div>
+          ${e.canManage ? `<section class="side-card" id="doorCard">
+            <h2>At the door</h2>
+            <p class="side-note" style="margin:0 0 10px">Everyone going has a QR ticket. Scan it or type its code to check guests in.</p>
+            <a class="btn btn-primary btn-sm" href="/events/${encodeURIComponent(e.id)}/checkin">Check guests in</a>
+          </section>` : ''}
           ${e.ended ? '' : `<section class="side-card">
             <h2>Add to calendar</h2>
             <a class="btn btn-secondary btn-sm" href="${esc(googleCalendarUrl(e))}" target="_blank" rel="noopener">Google Calendar</a>
@@ -385,8 +400,16 @@
               if (res.status === 409) load();
               return;
             }
+            // Just said yes: show the ticket straight away.
+            history.replaceState(null, '', location.pathname + location.search + (leaving ? '' : '#ticket'));
             load();
           });
+
+          const ticketBtn = document.getElementById('ticketBtn');
+          if (ticketBtn) {
+            ticketBtn.addEventListener('click', () => showTicket(e));
+            if (location.hash === '#ticket') showTicket(e);
+          }
 
           const edit = document.getElementById('editBtn');
           if (edit) edit.addEventListener('click', () => {
@@ -405,6 +428,36 @@
             else { del.disabled = false; window.alert(res.data.error || 'Could not cancel the event.'); }
           });
         }
+
+        // The ticket: a QR code with a check-in link for the organiser's camera, and the same code in letters.
+        async function showTicket(e) {
+          const slot = document.getElementById('ticketSlot');
+          const btn = document.getElementById('ticketBtn');
+          if (!slot) return;
+          const res = await call('GET', `/api/events/${encodeURIComponent(e.id)}/ticket`);
+          if (!res.ok) { document.getElementById('rsvpMsg').textContent = AlumniI18n.t(res.data.error || 'Could not load your ticket.'); return; }
+          const tk = res.data.ticket;
+          const link = `${location.origin}/events/${encodeURIComponent(e.id)}/checkin?code=${encodeURIComponent(tk.code)}`;
+          slot.innerHTML = `
+            <section class="side-card ticket" id="ticketCard">
+              <h2>Your ticket</h2>
+              <div class="qr" aria-label="${esc(AlumniI18n.t('QR code of your ticket'))}" role="img">${window.AlumniQR.svg(link, { scale: 5 })}</div>
+              <div class="code" data-no-i18n>${esc(tk.display)}</div>
+              <div class="who user-content">${esc(tk.name)}</div>
+              ${tk.checkedInAt
+                ? `<p class="ticket-in" role="status">✓ <span>Checked in</span> ${esc(timeText(tk.checkedInAt))}</p>`
+                : '<p class="side-note">Show this at the entrance. A screenshot works too.</p>'}
+            </section>`;
+          if (btn) btn.hidden = true;
+          if (location.hash !== '#ticket') history.replaceState(null, '', location.pathname + location.search + '#ticket');
+          slot.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        // Checked in at the door: the open ticket updates at once.
+        window.addEventListener('alumni:live', (ev) => {
+          if (ev.detail && ev.detail.type === 'ticket' && String(ev.detail.eventId) === String(id) && document.getElementById('ticketCard')) {
+            showTicket({ id });
+          }
+        });
 
         load();
       }

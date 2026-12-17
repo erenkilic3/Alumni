@@ -7,6 +7,9 @@ import assert from 'node:assert/strict';
 import { startServers, Browser, api, member, APP, API } from './lib.mjs';
 import { createRequire } from 'node:module';
 import { audit } from './a11y.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 const totp = createRequire(import.meta.url)('../server/src/utils/totp.js');
 
 let servers;
@@ -404,6 +407,204 @@ scenario('events: an alumna creates an event, a student RSVPs, the place fills u
   await page.click('#deleteBtn');
   await page.waitFor(`location.pathname === '/events'`, { message: 'back to the list' });
   assert.equal((await api('GET', `/api/events/${eventId}`)).status, 404);
+});
+
+scenario('tickets: going gives a QR ticket; the organiser checks the guest in from the link, refuses a repeat and downloads attendance', async (page) => {
+  const alumna = verified(await member('ALUMNI', { name: 'Nil Düzenleyen', company: 'Acme', graduationYear: 2012 }));
+  const student = verified(await member('STUDENT', { name: 'Kaan Bilet' }));
+  const created = await api('POST', '/api/events', { token: alumna.token, body: { title: 'Alumni breakfast', startsAt: new Date(Date.now() + 2 * 864e5).toISOString(), location: 'Library terrace' } });
+  assert.equal(created.status, 201, created.text);
+  const eventId = created.json.event.id;
+
+  // No RSVP, no ticket.
+  assert.equal((await api('GET', `/api/events/${eventId}/ticket`, { token: student.token })).status, 404);
+
+  // The student says yes and the ticket opens at once: a QR code that links to check-in, and the code in letters.
+  await page.signIn(student);
+  await page.goto(`/events/${eventId}`);
+  await page.click('#rsvpBtn');
+  await page.waitFor(`document.querySelector('#ticketCard .qr svg') && /^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/.test(document.querySelector('#ticketCard .code').textContent)`, { message: 'ticket with QR and code' });
+  const code = (await page.eval(`document.querySelector('#ticketCard .code').textContent`)).replace('-', '');
+  assert.equal(await page.eval(`location.hash`), '#ticket');
+  assert.equal(await page.eval(`!!document.getElementById('doorCard')`), false, 'guests do not get the door tools');
+
+  // A guest cannot use the check-in API.
+  assert.equal((await api('POST', `/api/events/${eventId}/checkins`, { token: student.token, body: { code } })).status, 403);
+
+  // The organiser's phone camera opens the link from the QR code: the guest is checked in.
+  await page.signIn(alumna);
+  await page.goto(`/events/${eventId}`);
+  await page.waitFor(`document.querySelector('#doorCard a')?.getAttribute('href') === '/events/${eventId}/checkin'`, { message: 'door card for the organiser' });
+  await page.goto(`/events/${eventId}/checkin?code=${code}`);
+  await page.waitFor(`document.getElementById('result')?.classList.contains('ok') && document.getElementById('result').textContent.includes('Kaan Bilet')`, { message: 'checked in from the link' });
+  await page.waitFor(`document.getElementById('progress').textContent.replace(/\\s+/g, ' ').includes('1 / 1 checked in')`, { message: 'count updated' });
+  assert.equal(await page.eval(`location.search`), '', 'the code is taken out of the address');
+
+  // Typing the same code again is refused as a repeat; a wrong code is refused.
+  await page.fill('#codeInput', code.slice(0, 4).toLowerCase() + '-' + code.slice(4));
+  await page.eval(`document.getElementById('codeForm').requestSubmit(), true`);
+  await page.waitFor(`document.getElementById('result').classList.contains('warn') && document.getElementById('result').textContent.includes('Already checked in')`, { message: 'repeat scan warned' });
+  await page.fill('#codeInput', 'ZZZZ-ZZZZ');
+  await page.eval(`document.getElementById('codeForm').requestSubmit(), true`);
+  await page.waitFor(`document.getElementById('result').classList.contains('err')`, { message: 'unknown code refused' });
+
+  // Attendance as CSV; the guest's ticket shows they are in.
+  const csv = await fetch(`${API}/api/events/${eventId}/checkins?format=csv`, { headers: { Authorization: `Bearer ${alumna.token}` } }).then((r) => r.text());
+  assert.match(csv, /Kaan Bilet,STUDENT,[^,]+,\d{4}-/);
+  const ticket = await api('GET', `/api/events/${eventId}/ticket`, { token: student.token });
+  assert.ok(ticket.json.ticket.checkedInAt, 'ticket marked as checked in');
+
+  // Undo from the guest list.
+  await page.click('button[data-act="undo"]');
+  await page.waitFor(`document.querySelector('button[data-act="in"]') && document.getElementById('progress').textContent.includes('0 / 1')`, { message: 'check-in undone' });
+
+  // In Turkish, a guest who opens the check-in page is told it is for the organiser.
+  await page.signIn(student, { lang: 'tr' });
+  await page.goto(`/events/${eventId}/checkin`);
+  await page.waitFor(`document.body.innerText.includes('Bu sayfa düzenleyici içindir')`, { message: 'guest told, in Turkish' });
+  await page.signIn(student, { lang: 'en' });
+});
+
+scenario('stories: a graduate shares a story, an admin approves it, it shows on the list, the home page and the class page', async (page) => {
+  const alumna = verified(await member('ALUMNI', { name: 'Zeynep Hikâye', company: 'Aselsan', graduationYear: 2011 }));
+  const student = verified(await member('STUDENT', { name: 'Ece Okur' }));
+  const body = 'After graduating I joined the robotics team. Last month our rover won first prize at the national competition, and we are hiring interns.';
+
+  // Students can't write stories.
+  assert.equal((await api('POST', '/api/stories', { token: student.token, body: { title: 'Hello there', body } })).status, 403);
+
+  // The graduate writes one through the form; it waits for review and is not public yet.
+  await page.signIn(alumna);
+  await page.goto('/stories');
+  await page.click('#newStoryBtn');
+  await page.fill('#stTitle', 'Our rover won the national robotics prize');
+  await page.fill('#stBody', 'Too short.');
+  await page.eval(`document.getElementById('storyForm').requestSubmit(), true`);
+  await page.waitFor(`document.getElementById('stMsg').classList.contains('error') && document.getElementById('stMsg').textContent.includes('80 characters')`, { message: 'too short' });
+  await page.eval(`document.getElementById('stCategory').value = 'AWARD', true`);
+  await page.fill('#stBody', body);
+  await page.eval(`document.getElementById('storyForm').requestSubmit(), true`);
+  await page.waitFor(`/^\\/stories\\/\\d+$/.test(location.pathname) && document.querySelector('.st-status')?.textContent.includes('Waiting for review')`, { message: 'story page, waiting for review' });
+  const storyId = await page.eval(`location.pathname.split('/').pop()`);
+  assert.equal((await api('GET', `/api/stories/${storyId}`)).status, 404, 'not public before review');
+  assert.equal((await api('GET', '/api/stories')).json.stories.some((s) => s.id === storyId), false);
+
+  // The admin is told, reviews it on the stories page and approves.
+  const bell = await api('GET', '/api/me/notifications', { token: admin.token });
+  assert.ok((bell.json.notifications || []).some((n) => n.type === 'story_submitted' && n.data.storyId === storyId), 'admin notified');
+  await page.signIn(admin);
+  await page.goto('/stories?review=1');
+  await page.waitFor(`document.querySelector('#reviewQueue .st-row[data-id="${storyId}"]')`, { message: 'in the review queue' });
+  await page.click(`#reviewQueue .st-row[data-id="${storyId}"] [data-decide="approve"]`);
+  await page.waitFor(`[...document.querySelectorAll('#stList a.st-card')].some((a) => a.getAttribute('href') === '/stories/${storyId}')`, { message: 'published in the list' });
+
+  // Public now: detail, home page strip, the class page, the sitemap; the author is told.
+  const pub = await api('GET', `/api/stories/${storyId}`);
+  assert.equal(pub.status, 200);
+  assert.equal(pub.json.story.graduationYear, 2011);
+  const authorBell = await api('GET', '/api/me/notifications', { token: alumna.token });
+  assert.ok((authorBell.json.notifications || []).some((n) => n.type === 'story_approved'), 'author notified');
+  await page.signIn(student, { lang: 'tr' });
+  await page.goto('/');
+  await page.waitFor(`!document.getElementById('homeStories').hidden && document.querySelector('#homeStoriesGrid a[href="/stories/${storyId}"]') && document.getElementById('homeStoriesTitle').textContent === 'Mezun hikâyeleri'`, { message: 'story on the home page, in Turkish' });
+  await page.goto(`/stories/${storyId}`);
+  await page.waitFor(`document.querySelector('.st-cat')?.textContent === 'Ödül' && document.querySelector('.st-by a[href="/classes/2011"]')?.textContent === '2011 mezunu'`, { message: 'story page in Turkish with the class link' });
+  assert.equal(await page.eval(`!!document.getElementById('editBtn')`), false, 'readers cannot edit');
+  const cls = await api('GET', '/api/classes/2011');
+  assert.ok(cls.json.class.stories.some((s) => s.id === storyId), 'story listed on its class page');
+  const html = await fetch(`${APP}/stories/${storyId}`).then((r) => r.text());
+  assert.match(html, /<meta property="og:title" content="Our rover won the national robotics prize/);
+
+  // An edit sends it back to review; a rejection carries a note the author sees.
+  const edited = await api('PATCH', `/api/stories/${storyId}`, { token: alumna.token, body: { title: 'Our rover won the national robotics prize!' } });
+  assert.equal(edited.json.story.status, 'PENDING');
+  assert.equal((await api('POST', `/api/admin/stories/${storyId}/decide`, { token: admin.token, body: { decision: 'reject' } })).status, 400, 'a rejection needs a note');
+  const rejected = await api('POST', `/api/admin/stories/${storyId}/decide`, { token: admin.token, body: { decision: 'reject', note: 'Please add the competition name.' } });
+  assert.equal(rejected.json.story.status, 'REJECTED');
+  await page.signIn(alumna, { lang: 'en' });
+  await page.goto('/stories');
+  await page.waitFor(`document.querySelector('#myStories .badge.no') && document.getElementById('myStories').textContent.includes('Please add the competition name.')`, { message: 'author sees the note' });
+});
+
+scenario('classes: the class page lists graduates, the album is for members, a graduate adds a photo and starts the class group', async (page) => {
+  const a1 = verified(await member('ALUMNI', { name: 'Arda Dönem', company: 'Globex', jobTitle: 'Engineer', graduationYear: 2009 }));
+  await member('ALUMNI', { name: 'Beril Dönem', department: 'Industrial Engineering', graduationYear: 2009 });
+  const other = verified(await member('ALUMNI', { name: 'Cem Başka', graduationYear: 2014 }));
+
+  // All classes, and one class, for a visitor.
+  await page.goto('/classes');
+  await page.waitFor(`document.querySelector('a.year-card[href="/classes/2009"]')?.textContent.includes('2 graduates')`, { message: 'year card' });
+  await page.goto('/classes/2009');
+  await page.waitFor(`document.querySelectorAll('#peopleGrid a.person').length === 2`, { message: 'two graduates' });
+  await page.click('.chip[data-dept="Industrial Engineering"]');
+  await page.waitFor(`document.querySelectorAll('#peopleGrid a.person').length === 1 && document.querySelector('#peopleGrid').textContent.includes('Beril')`, { message: 'department filter' });
+  await page.waitFor(`document.querySelector('#photoSlot a[href^="/login"]')`, { message: 'album asks visitors to log in' });
+  assert.equal((await api('GET', '/api/classes/2009/photos')).status, 401);
+  assert.equal((await api('GET', '/api/classes/1850')).status, 404);
+  const meta = await fetch(`${APP}/classes/2009`).then((r) => r.text());
+  assert.match(meta, /<meta name="robots" content="noindex/);
+
+  // A graduate of another year can look but not add photos.
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  assert.equal((await api('POST', '/api/classes/2009/photos', { token: other.token, body: { image: png } })).status, 403);
+
+  // A graduate of 2009 uploads through the page (the browser resizes it first).
+  await page.signIn(a1);
+  await page.goto('/classes/2009');
+  await page.waitFor(`document.getElementById('photoFiles')`, { message: 'upload form for the class' });
+  const file = path.join(os.tmpdir(), `class-photo-${Date.now()}.png`);
+  fs.writeFileSync(file, Buffer.from(png.split(',')[1], 'base64'));
+  const doc = await page.send('DOM.getDocument', {});
+  const { nodeId } = await page.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '#photoFiles' });
+  await page.send('DOM.setFileInputFiles', { nodeId, files: [file] });
+  await page.fill('#photoCaption', 'Graduation day');
+  await page.eval(`document.getElementById('uploadForm').requestSubmit(), true`);
+  await page.waitFor(`document.querySelectorAll('.photo-grid .photo').length === 1 && document.getElementById('uploadMsg').textContent === 'Photo added.'`, { message: 'photo added' });
+  await page.waitFor(`document.querySelector('.photo-grid .photo img')?.src.startsWith('blob:') && document.querySelector('.photo-grid .photo img').naturalWidth > 0`, { message: 'photo loads for members' });
+  await page.click('.photo-grid .photo');
+  await page.waitFor(`document.getElementById('lightbox').open && document.getElementById('lbCaption').textContent === 'Graduation day' && !document.getElementById('lbDelete').hidden`, { message: 'lightbox' });
+  await page.click('#lbClose');
+
+  // Members of another year see it too, and may report it.
+  const photoId = (await api('GET', '/api/classes/2009/photos', { token: other.token })).json.photos[0].id;
+  assert.equal((await api('POST', '/api/reports', { token: other.token, body: { targetType: 'class_photo', targetId: photoId, reason: 'OTHER', details: 'Not from our school' } })).status, 201);
+  assert.equal((await api('DELETE', `/api/class-photos/${photoId}`, { token: other.token })).status, 403);
+
+  // Starting the class group, in Turkish: named in Turkish, linked from the class page.
+  await page.signIn(a1, { lang: 'tr' });
+  await page.goto('/classes/2009');
+  await page.waitFor(`document.querySelector('.cl-hero h1')?.textContent === '2009 Mezunları'`, { message: 'Turkish heading' });
+  await page.click('#createGroupBtn');
+  await page.waitFor(`/^\\/groups\\/\\d+$/.test(location.pathname)`, { message: 'group page' });
+  const groupId = await page.eval(`location.pathname.split('/').pop()`);
+  const c = (await api('GET', '/api/classes/2009', { token: a1.token })).json.class;
+  assert.equal(c.group.id, groupId);
+  assert.equal(c.group.name, '2009 Mezunları');
+  assert.equal(c.canCreateGroup, false);
+  await page.signIn(a1, { lang: 'en' });
+});
+
+scenario('messages: the sender sees "Seen" once the other person opens the conversation', async (page) => {
+  const alumna = verified(await member('ALUMNI', { name: 'Sena Okudu', graduationYear: 2016 }));
+  const student = verified(await member('STUDENT', { name: 'Ozan Yazdı' }));
+  const sent = await api('POST', `/api/alumni/${alumna.alumni.id}/contact`, { token: student.token, body: { message: 'Hello, could you tell me about your first job?' } });
+  assert.equal(sent.status, 201, sent.text);
+  const convo = sent.json.conversationId;
+
+  await page.signIn(student);
+  await page.goto(`/messages?c=${convo}`);
+  await page.waitFor(`document.querySelectorAll('.bubble.mine').length === 1`, { message: 'thread open' });
+  assert.equal(await page.eval(`!!document.getElementById('seenMark')`), false, 'not seen yet');
+
+  // She opens it elsewhere; the sender's page shows "Seen" without reloading.
+  await api('GET', `/api/me/conversations/${convo}`, { token: alumna.token });
+  await page.waitFor(`document.getElementById('seenMark')?.textContent.startsWith('Seen')`, { timeout: 12000, message: 'seen mark appears live' });
+
+  // A new message from the sender is not "seen" until she opens it again.
+  await api('POST', `/api/me/conversations/${convo}/messages`, { token: student.token, body: { message: 'Thanks in advance!' } });
+  const again = await api('GET', `/api/me/conversations/${convo}`, { token: student.token });
+  const last = again.json.messages[again.json.messages.length - 1];
+  assert.ok(new Date(again.json.conversation.seenAt) < new Date(last.createdAt), 'older read time than the new message');
 });
 
 /* ------------------------------------------------------------------ account */
@@ -1007,7 +1208,7 @@ scenario('self-hosted: pages load fonts, scripts and styles from this site only 
 scenario('accessibility: pages have names for every control, alt text, a language and enough contrast, in both themes', async (page) => {
   const student = verified(await member('STUDENT', { name: 'Ada Erişim' }));
   const runs = [
-    [null, ['/', '/news', '/events', '/groups', '/integrations', '/login', '/register', '/reset-password', '/privacy', '/nope']],
+    [null, ['/', '/news', '/events', '/groups', '/classes', '/stories', '/integrations', '/login', '/register', '/reset-password', '/privacy', '/nope']],
     [student, ['/student', '/profile', '/messages', '/mentorship', '/referrals', '/groups']],
     [admin, ['/admin', '/admin/mail', '/alumni-portal']]
   ];

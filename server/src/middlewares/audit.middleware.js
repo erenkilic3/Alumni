@@ -48,6 +48,10 @@ function describe(method, path, body, before) {
       ? { action: 'user.unsuspend', targetType: 'user', targetId: m[1], summary: `Lifted suspension of user ${who}` }
       : { action: 'user.suspend', targetType: 'user', targetId: m[1], summary: `Suspended user ${who}` };
   }
+  if ((m = path.match(/^\/api\/admin\/stories\/([^/]+)\/decide$/))) {
+    const approve = body && body.decision === 'approve';
+    return { action: approve ? 'story.approve' : 'story.reject', targetType: 'story', targetId: m[1], summary: `${approve ? 'Approved' : 'Rejected'} story #${m[1]}` };
+  }
   if ((m = path.match(/^\/api\/admin\/verifications\/([^/]+)\/decide$/))) {
     const approve = body && body.decision === 'approve';
     return { action: approve ? 'verification.approve' : 'verification.reject', targetType: 'verification', targetId: m[1], summary: `${approve ? 'Approved' : 'Rejected'} verification request #${m[1]}` };

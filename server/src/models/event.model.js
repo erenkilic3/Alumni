@@ -2,7 +2,25 @@
  * Events (reunions, career days, talks) and RSVPs.
  * PostgreSQL when connected, in-memory otherwise.
  */
+const crypto = require('crypto');
 const db = require('../db');
+
+// Ticket codes: 8 characters people can read out and type (no 0/O, 1/I/L).
+const TICKET_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+function newTicketCode() {
+  const bytes = crypto.randomBytes(8);
+  let out = '';
+  for (let i = 0; i < 8; i++) out += TICKET_ALPHABET[bytes[i] % TICKET_ALPHABET.length];
+  return out;
+}
+/** 'abcd-efgh' / 'ABCDEFGH' / a check-in link → 'ABCDEFGH', or '' when it can't be a code. */
+function normaliseTicketCode(value) {
+  let v = String(value || '').trim();
+  const m = /[?&]code=([^&#\s]+)/i.exec(v);
+  if (m) v = decodeURIComponent(m[1]);
+  v = v.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return /^[2-9A-HJKMNP-Z]{8}$/.test(v) ? v : '';
+}
 
 const iso = (v) => (v instanceof Date ? v.toISOString() : v || null);
 
@@ -144,13 +162,13 @@ class EventModel {
   async attendees(eventId) {
     if (db.isDbConnected) {
       const res = await db.query(
-        `SELECT r.user_id, r.created_at, u.name, u.role, a.id AS alumni_id
+        `SELECT r.user_id, r.created_at, r.checked_in_at, u.name, u.role, a.id AS alumni_id
            FROM event_rsvps r JOIN users u ON u.id = r.user_id
            LEFT JOIN alumni a ON a.user_id = r.user_id
           WHERE r.event_id = $1 ORDER BY r.created_at, r.user_id`,
         [String(eventId)]
       );
-      return res.rows.map((r) => ({ userId: r.user_id, name: r.name, role: r.role, alumniId: r.alumni_id ? String(r.alumni_id) : null, at: iso(r.created_at) }));
+      return res.rows.map((r) => ({ userId: r.user_id, name: r.name, role: r.role, alumniId: r.alumni_id ? String(r.alumni_id) : null, at: iso(r.created_at), checkedInAt: iso(r.checked_in_at) }));
     }
     const UserModel = require('./user.model');
     const AlumniModel = require('./alumni.model');
@@ -159,7 +177,7 @@ class EventModel {
       const u = await UserModel.findById(r.userId).catch(() => null);
       if (!u) continue;
       const a = await AlumniModel.findByUserId(u.id).catch(() => null);
-      out.push({ userId: String(u.id), name: u.name, role: u.role, alumniId: a ? String(a.id) : null, at: r.createdAt });
+      out.push({ userId: String(u.id), name: u.name, role: u.role, alumniId: a ? String(a.id) : null, at: r.createdAt, checkedInAt: r.checkedInAt || null });
     }
     return out;
   }
@@ -214,6 +232,82 @@ class EventModel {
     return this.rsvps.length < before;
   }
 
+  /**
+   * The member's ticket for an event they are going to, created on first use:
+   * { code, checkedInAt } or null when they are not going.
+   */
+  async ticketFor(eventId, userId) {
+    if (!userId) return null;
+    if (db.isDbConnected) {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        try {
+          const res = await db.query(
+            `UPDATE event_rsvps SET ticket_code = COALESCE(ticket_code, $3)
+              WHERE event_id = $1 AND user_id = $2 RETURNING ticket_code, checked_in_at`,
+            [String(eventId), String(userId), newTicketCode()]
+          );
+          if (!res.rowCount) return null;
+          return { code: res.rows[0].ticket_code, checkedInAt: iso(res.rows[0].checked_in_at) };
+        } catch (err) {
+          if (err.code !== '23505') throw err; // the code was taken in this event: try another
+        }
+      }
+      throw new Error('Could not create a ticket code.');
+    }
+    const r = this.rsvps.find((x) => x.eventId === String(eventId) && x.userId === String(userId));
+    if (!r) return null;
+    while (!r.ticketCode) {
+      const code = newTicketCode();
+      if (!this.rsvps.some((x) => x.eventId === r.eventId && x.ticketCode === code)) r.ticketCode = code;
+    }
+    return { code: r.ticketCode, checkedInAt: r.checkedInAt || null };
+  }
+
+  /**
+   * Check a member in, by ticket code or by user id (the organiser picks them from the list).
+   * @returns {Promise<{ status: 'checked_in'|'already'|'not_found', userId?: string, checkedInAt?: string }>}
+   */
+  async checkIn(eventId, { code = '', userId = '' } = {}, byUserId = null) {
+    const c = normaliseTicketCode(code);
+    if (!c && !userId) return { status: 'not_found' };
+    if (db.isDbConnected) {
+      const where = c ? 'ticket_code = $2' : 'user_id = $2';
+      const found = await db.query(`SELECT user_id, checked_in_at FROM event_rsvps WHERE event_id = $1 AND ${where}`, [String(eventId), c || String(userId)]);
+      if (!found.rowCount) return { status: 'not_found' };
+      const row = found.rows[0];
+      if (row.checked_in_at) return { status: 'already', userId: String(row.user_id), checkedInAt: iso(row.checked_in_at) };
+      const res = await db.query(
+        `UPDATE event_rsvps SET checked_in_at = NOW(), checked_in_by = $3
+          WHERE event_id = $1 AND user_id = $2 AND checked_in_at IS NULL RETURNING checked_in_at`,
+        [String(eventId), String(row.user_id), byUserId ? String(byUserId) : null]
+      );
+      if (!res.rowCount) return this.checkIn(eventId, { userId: row.user_id }, byUserId); // checked in a moment ago
+      return { status: 'checked_in', userId: String(row.user_id), checkedInAt: iso(res.rows[0].checked_in_at) };
+    }
+    const r = this.rsvps.find((x) => x.eventId === String(eventId) && (c ? x.ticketCode === c : x.userId === String(userId)));
+    if (!r) return { status: 'not_found' };
+    if (r.checkedInAt) return { status: 'already', userId: r.userId, checkedInAt: r.checkedInAt };
+    r.checkedInAt = new Date().toISOString();
+    r.checkedInBy = byUserId ? String(byUserId) : null;
+    return { status: 'checked_in', userId: r.userId, checkedInAt: r.checkedInAt };
+  }
+
+  /** Undo a check-in (scanned the wrong person). */
+  async undoCheckIn(eventId, userId) {
+    if (db.isDbConnected) {
+      const res = await db.query(
+        'UPDATE event_rsvps SET checked_in_at = NULL, checked_in_by = NULL WHERE event_id = $1 AND user_id = $2 AND checked_in_at IS NOT NULL',
+        [String(eventId), String(userId)]
+      );
+      return res.rowCount > 0;
+    }
+    const r = this.rsvps.find((x) => x.eventId === String(eventId) && x.userId === String(userId));
+    if (!r || !r.checkedInAt) return false;
+    r.checkedInAt = null;
+    r.checkedInBy = null;
+    return true;
+  }
+
   /** Events the member said they are going to. */
   async rsvpsOf(userId) {
     const ids = await this.goingIds(userId);
@@ -237,3 +331,4 @@ class EventModel {
 
 module.exports = new EventModel();
 module.exports.EventModel = EventModel;
+module.exports.normaliseTicketCode = normaliseTicketCode;

@@ -100,12 +100,15 @@ const PAGE_META = {
   '/news': { title: 'Announcements', description: 'News, events and career opportunities for graduates and students.' },
   '/events': { title: 'Events', description: 'Reunions, career days and talks. See what is coming up and add it to your calendar.' },
   '/integrations': { title: 'Alumni map', description: 'Where our graduates live and work, on a map.' },
-  '/groups': { title: 'Groups', description: 'Communities for your graduating class, department, city and interests.' }
+  '/groups': { title: 'Groups', description: 'Communities for your graduating class, department, city and interests.' },
+  '/stories': { title: 'Alumni stories', description: 'New jobs, awards and companies founded: news from our graduates.' },
+  '/classes': { title: 'Classes', description: 'Every graduating class: its graduates, reunions, stories and photos.' }
 };
 
 function staticMeta(req) {
   const m = PAGE_META[req.path];
   if (m) return m;
+  if (/^\/events\/[^/]+\/checkin\/?$/.test(req.path)) return { title: 'Check-in', noindex: true };
   return { noindex: PRIVATE_PATHS.some((p) => req.path === p || req.path.startsWith(p + '/')) };
 }
 
@@ -152,6 +155,24 @@ async function detailMeta(kind, id) {
     const a = d && d.announcement;
     if (!a) return {};
     return { title: a.title, description: a.content, type: 'article', noindex: String(a.status || 'ACTIVE').toUpperCase() !== 'ACTIVE' };
+  }
+  if (kind === 'story') {
+    const d = await apiGet(`/api/stories/${enc}`);
+    if (d && d.missing) return { status: 404, noindex: true, title: 'Story not found' };
+    const s = d && d.story;
+    if (!s) return {};
+    const by = [s.authorName, s.graduationYear ? `Class of ${s.graduationYear}` : ''].filter(Boolean).join(', ');
+    const photo = typeof s.avatar === 'string' && s.avatar.startsWith('/api/avatars/') ? s.avatar : null;
+    return { title: s.title, description: [by, s.body].filter(Boolean).join(' — '), type: 'article', image: photo, imageAlt: s.authorName };
+  }
+  if (kind === 'class') {
+    if (!/^\d{4}$/.test(String(id))) return { status: 404, noindex: true, title: 'Class not found' };
+    const d = await apiGet(`/api/classes/${enc}`);
+    if (d && d.missing) return { status: 404, noindex: true, title: 'Class not found' };
+    const c = d && d.class;
+    if (!c) return { noindex: true };
+    // Lists members by name: shareable, but not pushed to search engines (like profiles).
+    return { title: `The class of ${c.year}`, description: `${c.count} ${c.count === 1 ? 'graduate' : 'graduates'} of ${c.year} on AlumniSphere: reunions, stories and photos.`, type: 'website', noindex: true };
   }
   if (kind === 'person') {
     const d = await apiGet(`/api/alumni/${enc}`);
@@ -203,7 +224,7 @@ async function sitemap(req, res) {
   if (sitemapCache.body && sitemapCache.origin === origin && Date.now() - sitemapCache.at < 10 * 60 * 1000) {
     return res.type('application/xml').set('Cache-Control', 'public, max-age=600').send(sitemapCache.body);
   }
-  const [jobs, events, news, groups] = await Promise.all([apiGet('/api/jobs?status=ACTIVE'), apiGet('/api/events'), apiGet('/api/announcements?status=ACTIVE'), apiGet('/api/groups')]);
+  const [jobs, events, news, groups, stories] = await Promise.all([apiGet('/api/jobs?status=ACTIVE'), apiGet('/api/events'), apiGet('/api/announcements?status=ACTIVE'), apiGet('/api/groups'), apiGet('/api/stories?limit=50')]);
   const day = (v) => { try { return new Date(v).toISOString().slice(0, 10); } catch (e) { return null; } };
   const urls = [
     { loc: '/', freq: 'daily', priority: '1.0' },
@@ -211,6 +232,9 @@ async function sitemap(req, res) {
     { loc: '/events', freq: 'daily', priority: '0.8' },
     { loc: '/integrations', freq: 'weekly', priority: '0.5' },
     { loc: '/groups', freq: 'daily', priority: '0.6' },
+    { loc: '/stories', freq: 'daily', priority: '0.7' },
+    { loc: '/classes', freq: 'weekly', priority: '0.5' },
+    ...((stories && stories.stories) || []).map((s) => ({ loc: `/stories/${encodeURIComponent(s.id)}`, lastmod: day(s.updatedAt || s.publishedAt), freq: 'monthly', priority: '0.6' })),
     { loc: '/privacy', freq: 'yearly', priority: '0.2' },
     ...((groups && groups.groups) || []).map((g) => ({ loc: `/groups/${encodeURIComponent(g.id)}`, lastmod: day(g.lastActivityAt || g.updatedAt || g.createdAt), freq: 'weekly', priority: '0.5' })),
     ...((jobs && jobs.jobs) || []).filter((j) => String(j.status || 'ACTIVE').toUpperCase() === 'ACTIVE')

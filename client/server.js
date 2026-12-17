@@ -19,7 +19,8 @@ app.use((req, res, next) => {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'SAMEORIGIN',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self)'
+    // Camera: organisers scan ticket QR codes on /events/:id/checkin.
+    'Permissions-Policy': 'camera=(self), microphone=(), geolocation=(self)'
   });
   next();
 });
@@ -112,6 +113,13 @@ app.get('/referrals', seo.page('referrals.html'));
 // Events: /events and /events/<event id>
 app.get('/events', seo.page('events.html'));
 app.get('/events/:id', seo.page('events.html', 'event'));
+app.get('/events/:id/checkin', seo.page('checkin.html'));
+
+// Alumni stories and class pages.
+app.get('/stories', seo.page('stories.html'));
+app.get('/stories/:id', seo.page('stories.html', 'story'));
+app.get('/classes', seo.page('classes.html'));
+app.get('/classes/:id', seo.page('classes.html', 'class'));
 
 // Groups: /groups and /groups/<group id>
 app.get('/groups', seo.page('groups.html'));

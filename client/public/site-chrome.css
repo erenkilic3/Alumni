@@ -1086,3 +1086,20 @@ h1, h2, .hero-title { text-wrap: balance; }
   .navbar.nav-open .nav-theme-item { display: flex !important; order: 99; margin-top: 4px; border-top: 1px solid var(--line); border-radius: 0; }
   .navbar .nav-account .btn { padding-inline: 11px; }
 }
+
+/* ------------------------------------------------------------------ Alumni stories on the home page */
+.home-stories { margin-top: 40px; padding-top: 28px; border-top: 3px double var(--line-strong, var(--line)); }
+.home-stories-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.home-stories-head h2 { margin: 0; font-size: 22px; }
+.home-stories-head a { font-size: 14px; }
+.home-stories-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.home-story { display: grid; gap: 8px; align-content: start; padding: 16px 18px; border: 1px solid var(--line); border-left: 3px solid var(--clay, #8b2635); border-radius: 4px; background: var(--surface); color: inherit; text-decoration: none; }
+.home-story:hover { border-color: var(--ink); border-left-color: var(--clay, #8b2635); }
+.home-story strong { font-family: 'Source Serif 4', Georgia, serif; font-size: 17px; line-height: 1.35; }
+.home-story > span { color: var(--muted); font-size: 13px; }
+@media (max-width: 760px) {
+  .home-stories-grid { grid-template-columns: 1fr; }
+}
+
+/* Count badges on admin tabs: the dark theme's red is light, so the number is dark (contrast 7:1). */
+[data-theme="dark"] .tab-count { color: #1a0f10; }

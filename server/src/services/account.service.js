@@ -21,6 +21,8 @@ const { Reports, Blocks, Suspensions } = require('../models/moderation.model');
 const PushSubscriptions = require('../models/push-subscription.model');
 const Verifications = require('../models/verification.model');
 const Groups = require('../models/group.model');
+const Stories = require('../models/story.model');
+const classPhotos = () => require('../routes/api-class.routes').ClassPhotos;
 
 async function jobsOf(user, alumni) {
   const byUser = await JobPostingModel.findByUserId(user.id).catch(() => []);
@@ -93,6 +95,8 @@ async function exportData(userId) {
   const sessions = (await Sessions.listForUser(user.id).catch(() => [])).map((x) => ({ method: x.method, ip: x.ip, userAgent: x.userAgent, createdAt: x.createdAt, lastSeenAt: x.lastSeenAt }));
   const mfa = await Mfa.get(user.id).catch(() => null);
   const groupData = await Groups.exportFor(user.id).catch(() => ({ groups: [], posts: [] }));
+  const stories = await Stories.listForUser(user.id).catch(() => []);
+  const photos = await classPhotos().listForUser(user.id).catch(() => []);
   const { avatar, ...profile } = alumni || {};
 
   return {
@@ -117,6 +121,8 @@ async function exportData(userId) {
     verificationRequests,
     groups: groupData.groups,
     groupPosts: groupData.posts,
+    stories: stories.map((s) => ({ id: s.id, category: s.category, title: s.title, body: s.body, status: s.status, createdAt: s.createdAt, publishedAt: s.publishedAt })),
+    classPhotos: photos,
     notificationPrefs,
     signIn: { twoStep: Boolean(mfa && mfa.enabledAt), twoStepSince: mfa ? mfa.enabledAt : null, sessions },
     notifications
@@ -162,6 +168,8 @@ async function deleteAccount(userId) {
   await PushSubscriptions.deleteForUser(user.id).catch(() => null);
   await Verifications.deleteForUser(user.id).catch(() => null);
   await Groups.deleteForUser(user.id).catch(() => null);
+  await Stories.deleteForUser(user.id).catch(() => null);
+  await classPhotos().deleteForUser(user.id).catch(() => null);
   await Sessions.deleteForUser(user.id).catch(() => null);
   await Mfa.deleteForUser(user.id).catch(() => null);
   require('./realtime.service').forget(user.id);

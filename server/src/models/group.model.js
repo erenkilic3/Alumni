@@ -15,6 +15,7 @@ function mapGroup(row) {
     name: row.name,
     description: row.description || '',
     kind: row.kind || 'interest',
+    classYear: (row.class_year ?? row.classYear) != null ? Number(row.class_year ?? row.classYear) : null,
     createdBy: row.created_by ?? row.createdBy ?? null,
     memberCount: Number(row.member_count ?? row.memberCount ?? 0),
     postCount: Number(row.post_count ?? row.postCount ?? 0),
@@ -38,7 +39,7 @@ function mapPost(row) {
   };
 }
 
-const GROUP_COLUMNS = `g.id, g.name, g.description, g.kind, g.created_by, g.created_at, g.updated_at,
+const GROUP_COLUMNS = `g.id, g.name, g.description, g.kind, g.class_year, g.created_by, g.created_at, g.updated_at,
   (SELECT COUNT(*)::int FROM group_members m WHERE m.group_id = g.id) AS member_count,
   (SELECT COUNT(*)::int FROM group_posts p WHERE p.group_id = g.id) AS post_count,
   GREATEST(g.created_at, (SELECT MAX(p.created_at) FROM group_posts p WHERE p.group_id = g.id)) AS last_activity_at`;
@@ -103,6 +104,23 @@ class GroupModel {
     return g ? this.memGroup(g) : null;
   }
 
+  /** The group of a graduating class: one linked to the year, else a class group with the year in its name. */
+  async findForClass(year) {
+    const y = Number(year);
+    if (db.isDbConnected) {
+      const res = await db.query(
+        `SELECT ${GROUP_COLUMNS} FROM member_groups g
+          WHERE g.class_year = $1 OR (g.class_year IS NULL AND g.kind = 'class' AND g.name ~ ('(^|[^0-9])' || $1::text || '([^0-9]|$)'))
+          ORDER BY (g.class_year IS NULL), g.id LIMIT 1`,
+        [y]
+      );
+      return mapGroup(res.rows[0]);
+    }
+    const re = new RegExp('(^|[^0-9])' + y + '([^0-9]|$)');
+    const g = this.groups.find((x) => x.classYear === y) || this.groups.find((x) => x.classYear == null && x.kind === 'class' && re.test(x.name));
+    return g ? this.memGroup(g) : null;
+  }
+
   async nameTaken(name, exceptId = null) {
     const n = String(name).trim().toLowerCase();
     if (db.isDbConnected) {
@@ -113,18 +131,18 @@ class GroupModel {
   }
 
   /** Create a group; the creator joins as its owner. */
-  async create({ name, description, kind, createdBy }) {
+  async create({ name, description, kind, createdBy, classYear = null }) {
     if (db.isDbConnected) {
       const res = await db.query(
-        'INSERT INTO member_groups (name, description, kind, created_by) VALUES ($1, $2, $3, $4) RETURNING id',
-        [name, description || '', kind, createdBy ? String(createdBy) : null]
+        'INSERT INTO member_groups (name, description, kind, created_by, class_year) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+        [name, description || '', kind, createdBy ? String(createdBy) : null, classYear]
       );
       const id = res.rows[0].id;
       if (createdBy) await db.query("INSERT INTO group_members (group_id, user_id, role) VALUES ($1, $2, 'owner') ON CONFLICT DO NOTHING", [id, String(createdBy)]);
       return this.findById(id);
     }
     const now = new Date().toISOString();
-    const g = { id: String(++this.seq), name, description: description || '', kind, createdBy: createdBy ? String(createdBy) : null, createdAt: now, updatedAt: now };
+    const g = { id: String(++this.seq), name, description: description || '', kind, classYear, createdBy: createdBy ? String(createdBy) : null, createdAt: now, updatedAt: now };
     this.groups.push(g);
     if (createdBy) this.members.push({ groupId: g.id, userId: String(createdBy), role: 'owner', joinedAt: now });
     return this.memGroup(g);

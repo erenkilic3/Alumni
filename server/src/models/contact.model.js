@@ -7,6 +7,8 @@
 const crypto = require('crypto');
 const db = require('../db');
 
+const toIso = (v) => (v instanceof Date ? v.toISOString() : v || null);
+
 function mapRow(row) {
   return {
     id: String(row.id),
@@ -17,6 +19,8 @@ function mapRow(row) {
     message: row.message,
     isRead: Boolean(row.is_read ?? row.isRead),
     senderUnread: Boolean(row.sender_unread ?? row.senderUnread),
+    ownerReadAt: toIso(row.owner_read_at ?? row.ownerReadAt),
+    senderReadAt: toIso(row.sender_read_at ?? row.senderReadAt),
     createdAt: row.created_at ?? row.createdAt,
     lastMessageAt: row.last_message_at ?? row.lastMessageAt ?? row.created_at ?? row.createdAt
   };
@@ -206,18 +210,33 @@ class ContactModel {
     return reply;
   }
 
-  /** Mark a conversation read for one side. */
+  /**
+   * Mark a conversation read for one side and remember when (for "Seen").
+   * @returns {Promise<boolean>} true when it was unread for that side
+   */
   async markReadFor(contactId, { asOwner }) {
     if (db.isDbConnected) {
-      await db.query(
-        asOwner ? 'UPDATE contact_requests SET is_read = TRUE WHERE id = $1' : 'UPDATE contact_requests SET sender_unread = FALSE WHERE id = $1',
+      const res = await db.query(
+        asOwner
+          ? 'UPDATE contact_requests SET is_read = TRUE, owner_read_at = NOW() WHERE id = $1 AND (is_read = FALSE OR owner_read_at IS NULL)'
+          : 'UPDATE contact_requests SET sender_unread = FALSE, sender_read_at = NOW() WHERE id = $1 AND (sender_unread = TRUE OR sender_read_at IS NULL)',
         [String(contactId)]
       );
-      return;
+      return res.rowCount > 0;
     }
     const item = this.items.find((m) => m.id === String(contactId));
-    if (!item) return;
-    if (asOwner) item.isRead = true; else item.senderUnread = false;
+    if (!item) return false;
+    const now = new Date().toISOString();
+    if (asOwner) {
+      const changed = !item.isRead || !item.ownerReadAt;
+      item.isRead = true;
+      if (changed) item.ownerReadAt = now;
+      return changed;
+    }
+    const changed = item.senderUnread || !item.senderReadAt;
+    item.senderUnread = false;
+    if (changed) item.senderReadAt = now;
+    return changed;
   }
 
   /** Number of conversations with something new for `userId`. */

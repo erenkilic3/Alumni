@@ -111,6 +111,8 @@
     items.push({ label: 'News', href: '/news' });
     items.push({ label: 'Events', href: '/events' });
     items.push({ label: 'Groups', href: '/groups' });
+    items.push({ label: 'Classes', href: '/classes' });
+    items.push({ label: 'Stories', href: '/stories' });
     if (role !== 'GUEST') items.push({ label: 'Messages', href: '/messages', badge: 'unread' });
     if (DASHBOARD_BY_ROLE[role]) items.push(DASHBOARD_BY_ROLE[role]);
     return items;
@@ -496,7 +498,7 @@
       '<div class="container site-footer">' +
         '<div class="site-footer-brand"><strong>AlumniSphere</strong><span>The alumni network for our graduates and students.</span></div>' +
         '<nav class="site-footer-links" aria-label="Footer">' +
-          '<a href="/">Directory</a><a href="/#jobs">Jobs</a><a href="/integrations">Alumni map</a><a href="/news">Announcements</a><a href="/events">Events</a><a href="/groups">Groups</a><a href="/privacy">Privacy</a>' +
+          '<a href="/">Directory</a><a href="/#jobs">Jobs</a><a href="/integrations">Alumni map</a><a href="/news">Announcements</a><a href="/events">Events</a><a href="/groups">Groups</a><a href="/classes">Classes</a><a href="/stories">Alumni stories</a><a href="/privacy">Privacy</a>' +
         '</nav>' +
         '<div class="site-footer-copy">&copy; ' + new Date().getFullYear() + ' AlumniSphere</div>' +
       '</div>';
@@ -619,6 +621,9 @@
     if (n.type === 'verification_request') return (d.name || 'A member') + ' asked to be verified.';
     if (n.type === 'verification_approved') return 'Your account is now verified.';
     if (n.type === 'verification_rejected') return 'Your verification request was not approved.';
+    if (n.type === 'story_submitted') return 'New story to review: ' + (d.title || '');
+    if (n.type === 'story_approved') return 'Your story was published: ' + (d.title || '');
+    if (n.type === 'story_rejected') return 'Your story needs changes: ' + (d.title || '');
     if (n.type === 'system_error') return (d.source === 'client' ? 'Browser error: ' : 'Server error: ') + (d.message || '');
     return 'You have a new notification.';
   }
@@ -639,6 +644,9 @@
     referral_accepted: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
     referral_referred: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
     referral_declined: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+    story_submitted: '<path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>',
+    story_approved: '<path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>',
+    story_rejected: '<path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>',
     system_error: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
     group_post: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     group_event: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',

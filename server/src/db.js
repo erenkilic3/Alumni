@@ -385,6 +385,57 @@ async function initDb() {
     `);
     await pool.query('CREATE INDEX IF NOT EXISTS idx_group_posts_group ON group_posts (group_id, id DESC)');
     await pool.query('ALTER TABLE events ADD COLUMN IF NOT EXISTS group_id BIGINT REFERENCES member_groups(id) ON DELETE SET NULL');
+    // A group can be the community of one graduating class (shown on /classes/:year).
+    await pool.query('ALTER TABLE member_groups ADD COLUMN IF NOT EXISTS class_year INTEGER');
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_groups_class_year ON member_groups (class_year) WHERE class_year IS NOT NULL');
+
+    // Event tickets: each RSVP gets a code shown as a QR code; organisers check people in with it.
+    await pool.query('ALTER TABLE event_rsvps ADD COLUMN IF NOT EXISTS ticket_code VARCHAR(16)');
+    await pool.query('ALTER TABLE event_rsvps ADD COLUMN IF NOT EXISTS checked_in_at TIMESTAMPTZ');
+    await pool.query('ALTER TABLE event_rsvps ADD COLUMN IF NOT EXISTS checked_in_by VARCHAR(255)');
+    await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS uniq_event_ticket ON event_rsvps (event_id, ticket_code) WHERE ticket_code IS NOT NULL');
+
+    // Read receipts: when each side last opened the conversation.
+    await pool.query('ALTER TABLE contact_requests ADD COLUMN IF NOT EXISTS owner_read_at TIMESTAMPTZ');
+    await pool.query('ALTER TABLE contact_requests ADD COLUMN IF NOT EXISTS sender_read_at TIMESTAMPTZ');
+
+    // Alumni stories: graduates share news (a new job, an award); an admin approves them before they are public.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS stories (
+        id BIGSERIAL PRIMARY KEY,
+        user_id VARCHAR(255) REFERENCES users(id) ON DELETE CASCADE,
+        alumni_id VARCHAR(255),
+        author_name VARCHAR(255) NOT NULL,
+        category VARCHAR(20) NOT NULL DEFAULT 'CAREER',
+        title VARCHAR(160) NOT NULL,
+        body TEXT NOT NULL,
+        status VARCHAR(12) NOT NULL DEFAULT 'PENDING',
+        review_note TEXT,
+        reviewed_by VARCHAR(255),
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW(),
+        published_at TIMESTAMPTZ
+      );
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_stories_status ON stories (status, published_at DESC)');
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_stories_user ON stories (user_id)');
+
+    // Class photos: the yearbook of each graduating class, visible to signed-in members.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS class_photos (
+        id BIGSERIAL PRIMARY KEY,
+        class_year INTEGER NOT NULL,
+        user_id VARCHAR(255) REFERENCES users(id) ON DELETE CASCADE,
+        uploader_name VARCHAR(255),
+        caption VARCHAR(200) NOT NULL DEFAULT '',
+        mime VARCHAR(20) NOT NULL,
+        data BYTEA NOT NULL,
+        width INTEGER,
+        height INTEGER,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_class_photos_year ON class_photos (class_year, id DESC)');
 
     // Mentorship requests from members to alumni mentors.
     await pool.query(`

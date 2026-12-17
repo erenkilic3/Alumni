@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#111418">
+  <meta name="robots" content="noindex">
+  <title>Check-in — AlumniSphere</title>
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/fonts/inter.css">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    .checkin-page { flex: 1 0 auto; padding: 32px 0 80px; }
+    .ci-wrap { max-width: 760px; }
+    .back-link { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; text-decoration: none; margin-bottom: 18px; }
+    .back-link:hover { color: var(--ink); }
+    .ci-head h1 { margin: 4px 0 6px; font-size: clamp(24px, 3vw, 32px); line-height: 1.2; }
+    .ci-head p { margin: 0; color: var(--muted); font-size: 15px; }
+    .ci-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--clay, #8b2635); }
+    .ci-progress { margin: 20px 0 0; }
+    .ci-progress .nums { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; margin-bottom: 6px; }
+    .ci-progress .nums strong { font-size: 22px; }
+    .bar { height: 10px; border-radius: 999px; background: var(--surface-tint, #efe9dd); overflow: hidden; }
+    .bar span { display: block; height: 100%; background: var(--clay, #8b2635); border-radius: inherit; transition: width .3s; }
+
+    .ci-card { margin-top: 22px; padding: 18px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface, #fff); }
+    .ci-card h2 { margin: 0 0 10px; font-size: 17px; }
+    .ci-card p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+    .code-row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .code-row input { flex: 1 1 200px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg, #fff); color: var(--ink); font: inherit; font-size: 18px; letter-spacing: .12em; text-transform: uppercase; }
+    .scanner { margin-top: 12px; position: relative; border-radius: 6px; overflow: hidden; background: #000; max-width: 420px; }
+    .scanner video { display: block; width: 100%; }
+    .scanner::after { content: ''; position: absolute; inset: 18%; border: 3px solid rgba(255,255,255,.85); border-radius: 10px; pointer-events: none; }
+
+    .result { margin-top: 16px; padding: 14px 16px; border-radius: 6px; font-size: 16px; display: none; }
+    .result.show { display: block; }
+    .result strong { font-size: 18px; }
+    .result.ok { background: #e3f1e7; color: #1d5e33; }
+    .result.warn { background: #f6ecd6; color: #6b4a0b; }
+    .result.err { background: #f6e1e3; color: #7d1f2c; }
+    [data-theme="dark"] .result.ok { background: #183522; color: #9fdbb2; }
+    [data-theme="dark"] .result.warn { background: #3a2f17; color: #e9cd8c; }
+    [data-theme="dark"] .result.err { background: #3d1f24; color: #f0aab4; }
+
+    .list-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .list-head input { flex: 1 1 220px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg, #fff); color: var(--ink); font: inherit; font-size: 15px; }
+    .att { list-style: none; margin: 0; padding: 0; }
+    .att li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+    .att li:first-child { border-top: 0; }
+    .att .who { flex: 1; min-width: 0; }
+    .att .who small { display: block; color: var(--muted); font-size: 13px; }
+    .att .in { color: #1d5e33; font-weight: 600; }
+    [data-theme="dark"] .att .in { color: #9fdbb2; }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="checkin-page">
+    <div class="container ci-wrap" id="ciRoot" aria-live="polite"></div>
+  </main>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const LOCALE = document.documentElement.lang || 'en';
+      const root = document.getElementById('ciRoot');
+      const id = decodeURIComponent(location.pathname.split('/').filter(Boolean)[1] || '');
+      const startCode = new URLSearchParams(location.search).get('code') || '';
+      if (startCode) history.replaceState(null, '', location.pathname);
+
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const t = (s) => (window.AlumniI18n ? AlumniI18n.t(s) : s);
+      const token = () => localStorage.getItem('alumni_auth_token');
+      const time = (iso) => new Date(iso).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+      const roleText = (r) => ({ ALUMNI: 'Alumni', STUDENT: 'Student', ADMIN: 'Admin' }[String(r).toUpperCase()] || '');
+
+      async function call(method, path, body) {
+        const headers = { Accept: 'application/json' };
+        if (token()) headers.Authorization = 'Bearer ' + token();
+        if (body !== undefined) headers['Content-Type'] = 'application/json';
+        const res = await fetch(API_BASE + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+        let data = {};
+        try { data = await res.json(); } catch (e) { /* empty */ }
+        return { ok: res.ok, status: res.status, data };
+      }
+
+      const back = `<a class="back-link" href="/events/${encodeURIComponent(id)}">&larr; Back to the event</a>`;
+
+      if (!token()) {
+        root.innerHTML = `${back}<div class="empty-state" role="status"><h3>Log in to check people in</h3><p>Only the organiser of the event can check people in.</p><a class="btn btn-primary btn-sm empty-cta" href="/login?next=${encodeURIComponent(location.pathname + (startCode ? '?code=' + encodeURIComponent(startCode) : ''))}">Log in</a></div>`;
+        return;
+      }
+
+      let state = { event: null, attendees: [] };
+      let filter = '';
+
+      async function load() {
+        const res = await call('GET', `/api/events/${encodeURIComponent(id)}/checkins`).catch(() => ({ ok: false, status: 0, data: {} }));
+        if (!res.ok) {
+          if (res.status === 403) {
+            root.innerHTML = `${back}<div class="empty-state" role="status"><h3>This page is for the organiser</h3><p>Going to this event? Show your ticket at the entrance: open the event and tap “Show my ticket”.</p><a class="btn btn-primary btn-sm empty-cta" href="/events/${encodeURIComponent(id)}">Open the event</a></div>`;
+          } else if (res.status === 404) {
+            root.innerHTML = `${back}<div class="empty-state" role="status"><h3>This event isn't available</h3><p>It may have been cancelled, or the link is incomplete.</p></div>`;
+          } else {
+            root.innerHTML = `${back}<div class="empty-state" role="status"><h3>Something went wrong</h3><p>Please refresh the page in a moment.</p></div>`;
+          }
+          return false;
+        }
+        const first = !state.event;
+        state = { event: res.data.event, attendees: res.data.attendees || [] };
+        if (first) renderShell(); else drawCounts();
+        drawList();
+        return true;
+      }
+
+      function renderShell() {
+        const e = state.event;
+        document.title = `${t('Check-in')}: ${e.title} — AlumniSphere`;
+        const canScan = 'BarcodeDetector' in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
+        root.innerHTML = `
+          ${back}
+          <div class="ci-head">
+            <span class="ci-eyebrow">Check-in</span>
+            <h1 class="user-content">${esc(e.title)}</h1>
+            <p>${esc(new Date(e.startsAt).toLocaleString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))}${e.location ? ' · ' : ''}<span class="user-content">${esc(e.location || '')}</span></p>
+          </div>
+          <div class="ci-progress" id="progress"></div>
+
+          <section class="ci-card">
+            <h2>Scan a ticket</h2>
+            ${canScan
+              ? '<p>Point the camera at the QR code on the guest’s phone. Each scan checks one person in.</p><button type="button" class="btn btn-primary btn-sm" id="scanBtn">Start the camera</button><div class="scanner" id="scanner" hidden><video id="video" playsinline muted></video></div>'
+              : '<p>Open your phone’s camera app and point it at the QR code on the ticket: the link opens this page and checks the guest in. Or type the code below.</p>'}
+            <form class="code-row" id="codeForm" style="margin-top:12px">
+              <label class="visually-hidden" for="codeInput">Ticket code</label>
+              <input id="codeInput" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="ABCD-EFGH">
+              <button class="btn btn-secondary btn-sm" type="submit">Check in</button>
+            </form>
+            <div class="result" id="result" role="status" aria-live="assertive"></div>
+          </section>
+
+          <section class="ci-card">
+            <div class="list-head">
+              <h2 style="margin:0">Guest list</h2>
+              <button type="button" class="btn btn-ghost btn-sm" id="csvBtn">Download attendance (CSV)</button>
+            </div>
+            <div class="list-head">
+              <label class="visually-hidden" for="searchInput">Find a guest</label>
+              <input id="searchInput" type="search" placeholder="Find a guest by name">
+            </div>
+            <ul class="att" id="attList"></ul>
+          </section>`;
+        drawCounts();
+
+        document.getElementById('codeForm').addEventListener('submit', (ev) => {
+          ev.preventDefault();
+          const input = document.getElementById('codeInput');
+          const v = input.value.trim();
+          if (!v) return;
+          checkIn({ code: v }).then(() => { input.value = ''; input.focus(); });
+        });
+        document.getElementById('searchInput').addEventListener('input', (ev) => { filter = ev.target.value.trim().toLocaleLowerCase(LOCALE); drawList(); });
+        document.getElementById('attList').addEventListener('click', async (ev) => {
+          const btn = ev.target.closest('button[data-user]');
+          if (!btn) return;
+          btn.disabled = true;
+          if (btn.dataset.act === 'undo') {
+            const r = await call('DELETE', `/api/events/${encodeURIComponent(id)}/checkins/${encodeURIComponent(btn.dataset.user)}`);
+            if (!r.ok) showResult('err', t(r.data.error || 'Something went wrong. Please try again.'));
+            load();
+          } else {
+            await checkIn({ userId: btn.dataset.user });
+          }
+        });
+        document.getElementById('csvBtn').addEventListener('click', async () => {
+          const res = await fetch(`${API_BASE}/api/events/${encodeURIComponent(id)}/checkins?format=csv`, { headers: { Authorization: 'Bearer ' + token() } });
+          if (!res.ok) { showResult('err', t('Could not download the list.')); return; }
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(await res.blob());
+          a.download = `event-${id}-attendance.csv`;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        });
+        const scanBtn = document.getElementById('scanBtn');
+        if (scanBtn) scanBtn.addEventListener('click', () => (scanning ? stopScan() : startScan()));
+      }
+
+      function drawCounts() {
+        const total = state.attendees.length;
+        const inCount = state.attendees.filter((a) => a.checkedInAt).length;
+        const pct = total ? Math.round((inCount / total) * 100) : 0;
+        document.getElementById('progress').innerHTML = `
+          <div class="nums"><span><strong>${inCount}</strong> / ${total} <span>checked in</span></span><span>${pct}%</span></div>
+          <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${inCount}" aria-label="${esc(t('Checked in'))}"><span style="width:${pct}%"></span></div>`;
+      }
+
+      function drawList() {
+        const list = state.attendees.filter((a) => !filter || String(a.name).toLocaleLowerCase(LOCALE).includes(filter));
+        const el = document.getElementById('attList');
+        if (!state.attendees.length) { el.innerHTML = '<li><span class="who" style="color:var(--muted)">Nobody has said they are going yet.</span></li>'; return; }
+        if (!list.length) { el.innerHTML = '<li><span class="who" style="color:var(--muted)">No guest with that name.</span></li>'; return; }
+        el.innerHTML = list.map((a) => `
+          <li>
+            <span class="who"><strong class="user-content">${esc(a.name)}</strong><small>${a.checkedInAt ? `<span class="in">✓ <span>Checked in</span> ${esc(time(a.checkedInAt))}</span>` : `<span>${esc(roleText(a.role))}</span>`}</small></span>
+            ${a.checkedInAt
+              ? `<button type="button" class="btn btn-ghost btn-sm" data-user="${esc(a.userId)}" data-act="undo">Undo</button>`
+              : `<button type="button" class="btn btn-secondary btn-sm" data-user="${esc(a.userId)}" data-act="in">Check in</button>`}
+          </li>`).join('');
+      }
+
+      let resultTimer = null;
+      function showResult(kind, html) {
+        const el = document.getElementById('result');
+        if (!el) return;
+        el.className = 'result show ' + kind;
+        el.innerHTML = html;
+        clearTimeout(resultTimer);
+        resultTimer = setTimeout(() => { el.className = 'result'; }, 8000);
+        if (navigator.vibrate) navigator.vibrate(kind === 'ok' ? 80 : [60, 60, 60]);
+      }
+
+      async function checkIn(body) {
+        const r = await call('POST', `/api/events/${encodeURIComponent(id)}/checkins`, body).catch(() => ({ ok: false, data: {} }));
+        if (!r.ok) {
+          showResult('err', `<strong>${esc(t('Not checked in'))}</strong><br>${esc(t(r.data.error || 'Something went wrong. Please try again.'))}`);
+        } else if (r.data.status === 'already') {
+          showResult('warn', `<strong class="user-content">${esc(r.data.attendee ? r.data.attendee.name : '')}</strong><br>${esc(t('Already checked in at'))} ${esc(time(r.data.checkedInAt))}`);
+        } else {
+          showResult('ok', `<strong>✓ <span class="user-content">${esc(r.data.attendee ? r.data.attendee.name : '')}</span></strong><br>${esc(t('Checked in. Welcome!'))}`);
+        }
+        await load();
+      }
+
+      // Camera scanning where the browser can read QR codes (Chrome and Edge on Android, desktop Chrome).
+      let scanning = false, stream = null, detector = null, lastValue = '', lastAt = 0, busy = false;
+      async function startScan() {
+        const btn = document.getElementById('scanBtn');
+        try {
+          detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+        } catch (err) {
+          showResult('err', esc(t('The camera could not be opened. Allow camera access, or type the code.')));
+          return;
+        }
+        const video = document.getElementById('video');
+        video.srcObject = stream;
+        await video.play().catch(() => {});
+        document.getElementById('scanner').hidden = false;
+        scanning = true;
+        btn.textContent = t('Stop the camera');
+        const tick = async () => {
+          if (!scanning) return;
+          if (!busy && video.readyState >= 2) {
+            try {
+              const codes = await detector.detect(video);
+              const value = codes && codes[0] && codes[0].rawValue;
+              if (value && !(value === lastValue && Date.now() - lastAt < 4000)) {
+                lastValue = value; lastAt = Date.now(); busy = true;
+                await checkIn({ code: value });
+                busy = false;
+              }
+            } catch (e) { busy = false; }
+          }
+          setTimeout(tick, 250);
+        };
+        tick();
+      }
+      function stopScan() {
+        scanning = false;
+        if (stream) stream.getTracks().forEach((tr) => tr.stop());
+        stream = null;
+        const sc = document.getElementById('scanner');
+        if (sc) sc.hidden = true;
+        const btn = document.getElementById('scanBtn');
+        if (btn) btn.textContent = t('Start the camera');
+      }
+      window.addEventListener('pagehide', stopScan);
+
+      // Other people at the door may check guests in too: keep the list fresh.
+      setInterval(() => { if (!document.hidden && state.event) load(); }, 20000);
+
+      load().then((ok) => { if (ok && startCode) checkIn({ code: startCode }); });
+    })();
+  </script>
+</body>
+</html>

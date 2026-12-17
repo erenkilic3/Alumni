@@ -27,7 +27,7 @@ const Notifications = require('../models/notification.model');
 const notify = require('../services/notify.service');
 
 const REASONS = ['SPAM', 'HARASSMENT', 'INAPPROPRIATE', 'FAKE', 'SCAM', 'OTHER'];
-const TYPES = ['profile', 'job', 'event', 'conversation', 'group', 'group_post'];
+const TYPES = ['profile', 'job', 'event', 'conversation', 'group', 'group_post', 'story', 'class_photo'];
 const bad = (res, error, status = 400) => res.status(status).json({ success: false, error });
 
 const reportLimit = rateLimit({
@@ -61,6 +61,15 @@ async function resolveTarget(type, id, me) {
     if (!p) return null;
     const g = await Groups.findById(p.groupId);
     return { userId: p.userId ? String(p.userId) : null, label: `Post by ${p.authorName} in ${g ? g.name : 'a group'}`, link: `/groups/${encodeURIComponent(p.groupId)}#post-${p.id}` };
+  }
+  if (type === 'story') {
+    const s = await require('../models/story.model').findById(id);
+    if (!s || (s.status !== 'APPROVED' && me && String(me) !== String(s.userId))) return null;
+    return { userId: s.userId ? String(s.userId) : null, label: `Story: ${s.title}`, link: `/stories/${encodeURIComponent(s.id)}` };
+  }
+  if (type === 'class_photo') {
+    const p = await require('./api-class.routes').ClassPhotos.find(id);
+    return p ? { userId: p.userId ? String(p.userId) : null, label: `Photo in the class of ${p.classYear}${p.caption ? ': ' + p.caption : ''}`, link: `/classes/${p.classYear}#photo-${p.id}` } : null;
   }
   if (type === 'conversation') {
     const c = await ContactModel.findById(id);
@@ -210,6 +219,8 @@ async function removeTarget(report, adminUser) {
     return true;
   }
   if (report.targetType === 'conversation') return ContactModel.delete(report.targetId);
+  if (report.targetType === 'story') return require('../models/story.model').delete(report.targetId);
+  if (report.targetType === 'class_photo') return require('./api-class.routes').ClassPhotos.delete(report.targetId);
   if (report.targetType === 'group') return require('../models/group.model').delete(report.targetId);
   if (report.targetType === 'group_post') return require('../models/group.model').deletePost(report.targetId);
   return false;

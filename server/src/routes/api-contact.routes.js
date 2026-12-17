@@ -278,7 +278,12 @@ router.get('/api/me/conversations/:id', signedIn, async (req, res, next) => {
       ...replies
     ].map((m) => ({ ...m, fromName: nameOf(m.fromUserId), mine: m.fromUserId === me }));
 
-    await ContactModel.markReadFor(convo.id, { asOwner });
+    const nowRead = await ContactModel.markReadFor(convo.id, { asOwner });
+    const otherUserId = asOwner ? convo.fromUserId : ownerUserId;
+    // The other side sees "Seen" under their last message at once.
+    if (nowRead && otherUserId) realtime.publish(otherUserId, { type: 'seen', conversationId: String(convo.id) });
+    // When the other person last opened the conversation.
+    const seenAt = asOwner ? convo.senderReadAt : convo.ownerReadAt;
 
     return res.json({
       success: true,
@@ -291,7 +296,8 @@ router.get('/api/me/conversations/:id', signedIn, async (req, res, next) => {
         withUserId: asOwner ? convo.fromUserId : ownerUserId,
         ownerUserId,
         blocked: await Blocks.between(me, asOwner ? convo.fromUserId : ownerUserId),
-        iBlocked: await Blocks.has(me, asOwner ? convo.fromUserId : ownerUserId)
+        iBlocked: await Blocks.has(me, asOwner ? convo.fromUserId : ownerUserId),
+        seenAt: seenAt || null
       },
       messages
     });

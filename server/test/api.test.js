@@ -5,7 +5,7 @@
  *   npm test
  *   TEST_DATABASE_URL=postgres://user:pw@localhost:5432/scratch npm test   # against PostgreSQL
  */
-const { test, before, after } = require('node:test');
+const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const net = require('node:net');
@@ -24,10 +24,16 @@ const freePort = () => new Promise((resolve, reject) => {
   });
 });
 
+// Each test calls from its own address (through the trusted local proxy), so the
+// per-address API limit (600 a minute) applies to one test, not to the whole run.
+let testNo = 0;
+beforeEach(() => { testNo += 1; });
+
 async function api(method, url, { body, token, headers = {}, raw } = {}) {
   const res = await fetch(BASE + url, {
     method,
     headers: {
+      'X-Forwarded-For': `10.66.${Math.floor(testNo / 250)}.${(testNo % 250) + 1}`,
       ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...headers
@@ -1886,4 +1892,210 @@ test('privacy notice details: public to read, only admins change them, and chang
   }
   assert.ok(entry, 'the change is in the audit log');
   assert.match(entry.summary, /Example University, Alumni Office, kvkk@example\.edu\.tr/i);
+});
+
+test('event tickets: a code per guest, check-in by code or from the list, repeats and undo, attendance CSV', async () => {
+  const org = await register('ticketorg', 'ALUMNI', { graduationYear: 2013 });
+  const guest = await register('ticketguest', 'STUDENT');
+  const other = await register('ticketother', 'STUDENT');
+  const ev = await api('POST', '/api/events', { token: org.token, body: { title: 'Ticketed talk', startsAt: new Date(Date.now() + 864e5).toISOString(), location: 'Hall B' } });
+  assert.equal(ev.status, 201, ev.text);
+  const id = ev.json.event.id;
+
+  assert.equal((await api('GET', `/api/events/${id}/ticket`, { token: guest.token })).status, 404, 'no ticket before RSVP');
+  await api('POST', `/api/events/${id}/rsvp`, { token: guest.token });
+  await api('POST', `/api/events/${id}/rsvp`, { token: other.token });
+  const t1 = await api('GET', `/api/events/${id}/ticket`, { token: guest.token });
+  assert.equal(t1.status, 200, t1.text);
+  assert.match(t1.json.ticket.code, /^[2-9A-HJKMNP-Z]{8}$/);
+  assert.equal(t1.json.ticket.display, `${t1.json.ticket.code.slice(0, 4)}-${t1.json.ticket.code.slice(4)}`);
+  assert.equal((await api('GET', `/api/events/${id}/ticket`, { token: guest.token })).json.ticket.code, t1.json.ticket.code, 'the code stays the same');
+
+  // Only the organiser checks in; a guest's attendee list doesn't show who has arrived.
+  assert.equal((await api('POST', `/api/events/${id}/checkins`, { token: guest.token, body: { code: t1.json.ticket.code } })).status, 403);
+  assert.equal((await api('GET', `/api/events/${id}/checkins`, { token: guest.token })).status, 403);
+  assert.equal((await api('POST', `/api/events/${id}/checkins`, { token: org.token, body: { code: 'not a code' } })).status, 404);
+
+  // From the QR link, lower case and with the dash: all the same code.
+  const link = `https://example.org/events/${id}/checkin?code=${t1.json.ticket.code.toLowerCase()}`;
+  const c1 = await api('POST', `/api/events/${id}/checkins`, { token: org.token, body: { code: link } });
+  assert.equal(c1.status, 201, c1.text);
+  assert.equal(c1.json.status, 'checked_in');
+  assert.equal(c1.json.attendee.userId, String(guest.user.id));
+  const c2 = await api('POST', `/api/events/${id}/checkins`, { token: org.token, body: { code: t1.json.ticket.display } });
+  assert.equal(c2.status, 200);
+  assert.equal(c2.json.status, 'already');
+
+  // The other guest by name from the list.
+  const c3 = await api('POST', `/api/events/${id}/checkins`, { token: org.token, body: { userId: other.user.id } });
+  assert.equal(c3.json.status, 'checked_in');
+  const list = await api('GET', `/api/events/${id}/checkins`, { token: org.token });
+  assert.equal(list.json.total, 2);
+  assert.equal(list.json.checkedIn, 2);
+  const pub = await api('GET', `/api/events/${id}`, { token: guest.token });
+  assert.ok(pub.json.attendees.every((a) => a.checkedInAt === undefined), 'arrivals hidden from guests');
+
+  // Undo, then the CSV shows one arrival.
+  assert.equal((await api('DELETE', `/api/events/${id}/checkins/${other.user.id}`, { token: org.token })).status, 200);
+  assert.equal((await api('DELETE', `/api/events/${id}/checkins/${other.user.id}`, { token: org.token })).status, 404);
+  const csv = await api('GET', `/api/events/${id}/checkins?format=csv`, { token: org.token });
+  assert.match(csv.headers.get('content-type'), /text\/csv/);
+  const rows = csv.text.trim().split('\r\n');
+  assert.equal(rows.length, 3);
+  assert.equal(rows.filter((r) => /^\d{4}-\d\d-\d\dT/.test(r.split(',').pop())).length, 1);
+
+  // Leaving the event removes the ticket.
+  await api('DELETE', `/api/events/${id}/rsvp`, { token: other.token });
+  assert.equal((await api('GET', `/api/events/${id}/ticket`, { token: other.token })).status, 404);
+});
+
+test('stories: graduates write, admins approve or reject with a note, edits go back to review, readers see approved ones only', async () => {
+  const author = await register('storyauthor', 'ALUMNI', { graduationYear: 1987 });
+  const reader = await register('storyreader', 'STUDENT');
+  const adminTok = await adminToken();
+  const body = 'I started as an intern at a small shipyard and now lead the design team building electric ferries for the Bosphorus.';
+
+  assert.equal((await api('POST', '/api/stories', { token: reader.token, body: { title: 'Students cannot', body } })).status, 403);
+  assert.equal((await api('POST', '/api/stories', { token: author.token, body: { title: 'Hi', body } })).status, 400);
+  assert.equal((await api('POST', '/api/stories', { token: author.token, body: { title: 'Electric ferries', body: 'Too short' } })).status, 400);
+  assert.equal((await api('POST', '/api/stories', { token: author.token, body: { title: 'Electric ferries', body, category: 'NOPE' } })).status, 400);
+
+  const created = await api('POST', '/api/stories', { token: author.token, body: { title: 'Electric ferries for the Bosphorus', body, category: 'career' } });
+  assert.equal(created.status, 201, created.text);
+  const s = created.json.story;
+  assert.equal(s.status, 'PENDING');
+  assert.equal(s.category, 'CAREER');
+  assert.equal(s.graduationYear, 1987);
+  assert.equal(s.userId, undefined, 'author account id is not exposed');
+
+  assert.equal((await api('GET', `/api/stories/${s.id}`)).status, 404, 'hidden before review');
+  assert.equal((await api('GET', `/api/stories/${s.id}`, { token: author.token })).status, 200, 'the author can read it');
+  assert.equal((await api('GET', '/api/admin/stories', { token: reader.token })).status, 403);
+  const queue = await api('GET', '/api/admin/stories?status=PENDING', { token: adminTok });
+  assert.ok(queue.json.stories.some((x) => x.id === s.id));
+
+  assert.equal((await api('POST', `/api/admin/stories/${s.id}/decide`, { token: adminTok, body: { decision: 'reject' } })).status, 400, 'a rejection needs a note');
+  const ok = await api('POST', `/api/admin/stories/${s.id}/decide`, { token: adminTok, body: { decision: 'approve' } });
+  assert.equal(ok.json.story.status, 'APPROVED');
+  assert.ok(ok.json.story.publishedAt);
+  const pub = await api('GET', `/api/stories/${s.id}`);
+  assert.equal(pub.status, 200);
+  assert.equal(pub.json.story.reviewNote, undefined);
+  assert.equal(pub.json.story.canEdit, false);
+  const listed = await api('GET', '/api/stories?classYear=1987');
+  assert.deepEqual(listed.json.stories.map((x) => x.id), [s.id]);
+  assert.equal(listed.json.pagination.total, 1);
+  const notes = await api('GET', '/api/me/notifications', { token: author.token });
+  assert.ok(notes.json.notifications.some((n) => n.type === 'story_approved' && n.data.storyId === s.id));
+
+  // Others can't change it; the author's edit sends it back to review.
+  assert.equal((await api('PATCH', `/api/stories/${s.id}`, { token: reader.token, body: { title: 'Hacked title' } })).status, 403);
+  const edited = await api('PATCH', `/api/stories/${s.id}`, { token: author.token, body: { title: 'Electric ferries, one year on' } });
+  assert.equal(edited.json.story.status, 'PENDING');
+  assert.equal((await api('GET', `/api/stories/${s.id}`)).status, 404);
+  const no = await api('POST', `/api/admin/stories/${s.id}/decide`, { token: adminTok, body: { decision: 'reject', note: 'Add a photo credit.' } });
+  assert.equal(no.json.story.status, 'REJECTED');
+  const mine = await api('GET', '/api/me/stories', { token: author.token });
+  assert.equal(mine.json.stories[0].reviewNote, 'Add a photo credit.');
+
+  // Reports, export, delete.
+  const again = await api('POST', `/api/admin/stories/${s.id}/decide`, { token: adminTok, body: { decision: 'approve' } });
+  assert.equal(again.json.story.status, 'APPROVED');
+  assert.equal((await api('POST', '/api/reports', { token: reader.token, body: { targetType: 'story', targetId: s.id, reason: 'SPAM' } })).status, 201);
+  const exp = await api('GET', '/api/me/export', { token: author.token });
+  if (exp.status === 200) assert.ok(exp.json.stories.some((x) => x.id === s.id), 'in the data export');
+  assert.equal((await api('DELETE', `/api/stories/${s.id}`, { token: reader.token })).status, 403);
+  assert.equal((await api('DELETE', `/api/stories/${s.id}`, { token: author.token })).status, 200);
+  assert.equal((await api('GET', `/api/stories/${s.id}`)).status, 404);
+});
+
+test('classes: years with counts, one class with graduates, group and stories; photos for members, uploads for the class only', async () => {
+  const year = 1950 + Math.floor(Math.random() * 30);
+  const g1 = await register('classgrad1', 'ALUMNI', { graduationYear: year });
+  await register('classgrad2', 'ALUMNI', { graduationYear: year, department: 'Civil Engineering' });
+  const outsider = await register('classout', 'ALUMNI', { graduationYear: year + 1 });
+
+  const all = await api('GET', '/api/classes');
+  const mine = all.json.classes.find((c) => c.year === year);
+  assert.equal(mine.count, 2);
+  assert.equal((await api('GET', '/api/classes/1700')).status, 404);
+  assert.equal((await api('GET', '/api/classes/abcd')).status, 404);
+
+  const c = (await api('GET', `/api/classes/${year}`)).json.class;
+  assert.equal(c.count, 2);
+  assert.equal(c.departments.length, 2);
+  assert.equal(c.group, null);
+  assert.equal(c.canUpload, false, 'visitors cannot upload');
+  assert.equal(c.alumni[0].userId, undefined, 'account ids are not exposed');
+  assert.equal((await api('GET', `/api/classes/${year}`, { token: g1.token })).json.class.canCreateGroup, true);
+
+  // Photos: members only; graduates of the year upload; real images only.
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  assert.equal((await api('GET', `/api/classes/${year}/photos`)).status, 401);
+  assert.equal((await api('POST', `/api/classes/${year}/photos`, { token: outsider.token, body: { image: png } })).status, 403);
+  assert.equal((await api('POST', `/api/classes/${year}/photos`, { token: g1.token, body: { image: 'data:image/png;base64,aGVsbG8=' } })).status, 400);
+  const up = await api('POST', `/api/classes/${year}/photos`, { token: g1.token, body: { image: png, caption: '  Graduation   day ', width: 1, height: 1 } });
+  assert.equal(up.status, 201, up.text);
+  assert.equal(up.json.photo.caption, 'Graduation day');
+  const photos = await api('GET', `/api/classes/${year}/photos`, { token: outsider.token });
+  assert.equal(photos.json.photos.length, 1);
+  assert.equal(photos.json.canUpload, false);
+  assert.equal(photos.json.photos[0].canDelete, false);
+  const img = await fetch(BASE + photos.json.photos[0].url, { headers: { Authorization: `Bearer ${outsider.token}` } });
+  assert.equal(img.headers.get('content-type'), 'image/png');
+  assert.equal(Buffer.from(await img.arrayBuffer()).length, 70);
+  assert.equal((await fetch(BASE + photos.json.photos[0].url)).status, 401);
+  assert.equal((await api('GET', '/api/classes')).json.classes.find((x) => x.year === year).photoCount, 1);
+  assert.equal((await api('POST', '/api/reports', { token: outsider.token, body: { targetType: 'class_photo', targetId: up.json.photo.id, reason: 'INAPPROPRIATE' } })).status, 201);
+  assert.equal((await api('DELETE', `/api/class-photos/${up.json.photo.id}`, { token: outsider.token })).status, 403);
+
+  // The class group: only the class starts it, once; asking again joins it.
+  assert.equal((await api('POST', `/api/classes/${year}/group`, { token: outsider.token })).status, 403);
+  const made = await api('POST', `/api/classes/${year}/group`, { token: g1.token, body: { lang: 'tr' } });
+  assert.equal(made.status, 201, made.text);
+  assert.equal(made.json.group.name, `${year} Mezunları`);
+  assert.equal(made.json.group.classYear, year);
+  const twice = await api('POST', `/api/classes/${year}/group`, { token: g1.token });
+  assert.equal(twice.json.created, false);
+  const withGroup = (await api('GET', `/api/classes/${year}`, { token: g1.token })).json.class;
+  assert.equal(withGroup.group.id, made.json.group.id);
+  assert.equal(withGroup.group.isMember, true);
+  assert.equal(withGroup.canCreateGroup, false);
+
+  // Removing a photo, and account deletion removes the member's photos.
+  const up2 = await api('POST', `/api/classes/${year}/photos`, { token: g1.token, body: { image: png } });
+  assert.equal((await api('DELETE', `/api/class-photos/${up.json.photo.id}`, { token: g1.token })).status, 200);
+  assert.equal((await api('GET', `/api/classes/${year}/photos`, { token: g1.token })).json.photos.length, 1);
+  const del = await api('DELETE', '/api/me', { token: g1.token, body: { password: 'password123', confirm: g1.email } });
+  if (del.status === 200) {
+    assert.equal((await api('GET', `/api/classes/${year}/photos`, { token: outsider.token })).json.photos.some((p) => p.id === up2.json.photo.id), false);
+  }
+});
+
+test('read receipts: each side sees when the other last opened the conversation', async () => {
+  const owner = await register('seenowner', 'ALUMNI', { graduationYear: 2016 });
+  const sender = await register('seensender', 'STUDENT');
+  const sent = await api('POST', `/api/alumni/${owner.alumni.id}/contact`, { token: sender.token, body: { message: 'Hello! Could we talk about internships?' } });
+  assert.equal(sent.status, 201, sent.text);
+  const id = sent.json.conversationId;
+
+  assert.equal((await api('GET', `/api/me/conversations/${id}`, { token: sender.token })).json.conversation.seenAt, null);
+  const opened = await api('GET', `/api/me/conversations/${id}`, { token: owner.token });
+  assert.equal(opened.status, 200);
+  const seen = (await api('GET', `/api/me/conversations/${id}`, { token: sender.token })).json.conversation.seenAt;
+  assert.ok(seen && !Number.isNaN(Date.parse(seen)), 'sender sees when it was read');
+
+  // Opening it again without anything new keeps the time.
+  await api('GET', `/api/me/conversations/${id}`, { token: owner.token });
+  assert.equal((await api('GET', `/api/me/conversations/${id}`, { token: sender.token })).json.conversation.seenAt, seen);
+
+  // The owner replies; the sender has not opened it yet, then does.
+  await api('POST', `/api/me/conversations/${id}/messages`, { token: owner.token, body: { message: 'Sure, what about Thursday?' } });
+  const before = (await api('GET', `/api/me/conversations/${id}`, { token: owner.token })).json.conversation.seenAt;
+  // (The sender's read above was before the reply.)
+  const reply = (await api('GET', `/api/me/conversations/${id}`, { token: owner.token })).json.messages.pop();
+  assert.ok(!before || new Date(before) < new Date(reply.createdAt));
+  await api('GET', `/api/me/conversations/${id}`, { token: sender.token });
+  const after = (await api('GET', `/api/me/conversations/${id}`, { token: owner.token })).json.conversation.seenAt;
+  assert.ok(new Date(after) >= new Date(reply.createdAt), 'owner sees the reply was read');
 });

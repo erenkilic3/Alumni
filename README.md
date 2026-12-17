@@ -28,7 +28,7 @@ A modern, containerized platform designed for universities and educational insti
   - Sign-in security (Profile → Sign-in and security): two-step sign-in with any authenticator app (QR code or key, 6-digit codes, ten single-use recovery codes), asked after the password, Google or LinkedIn. The same panel lists where the member is signed in, with sign-out per device and "sign out everywhere else"; a password reset signs out every device. Admins without two-step sign-in are reminded on the admin page, and Admin → System lets an admin turn it off for another admin who lost their phone (audited).
   - Content-Security-Policy: every page is sent with a fresh nonce, and only scripts with it (or from Google sign-in and the map library) run; injected markup can't run code. API answers carry a policy that allows nothing. Violations are reported to Admin → System, and the browser tests fail on any. Dependencies: CI fails on high or critical `npm audit` findings, Dependabot proposes updates weekly, and CodeQL scans the code on every change.
   - Accessibility: the browser tests check every page as a visitor, a member and an admin, in light and dark theme: every control has a name in Chrome's accessibility tree, images have alt text, pages have a language, ids are unique and text meets WCAG AA contrast (4.5:1, 3:1 for large text). A failure blocks the deploy.
-  - In-app messaging and meeting requests.
+  - In-app messaging and meeting requests, with live updates and "Seen" under your last message once the other person has opened the conversation.
 - **💼 Job & Internship Board**:
   - Alumni-exclusive and alumni-posted career opportunities.
   - Members bookmark jobs ("Saved only" filter) and get an in-app reminder two days before a saved job closes (checked hourly).
@@ -36,6 +36,11 @@ A modern, containerized platform designed for universities and educational insti
 - **📅 Events & Reunions** (`/events`):
   - Alumni and admins publish events (place or online link, optional capacity); members RSVP, see who is going and add the event to Google Calendar or any calendar app (`.ics`).
   - Everyone is notified of new events; people going are notified when the time or place changes or the event is cancelled.
+  - Tickets: everyone going gets a QR ticket on the event page (a code like `K7QM-2XPA` in letters too; a screenshot works). The organiser opens **Check guests in** (`/events/:id/checkin`): scanning with the phone's camera app opens the check-in link, Chrome on Android can scan inside the page, or the code can be typed or the guest picked from the list. Repeats are flagged, check-ins can be undone, and the attendance list downloads as CSV. The guest's ticket shows "Checked in" at once.
+- **📰 Alumni stories** (`/stories`):
+  - Graduates share news (a new job, an award, a company, a degree). An admin approves each story before it is public (a notification goes to admins; the queue is on `/stories` for them); a rejection carries a note for the author, and an edit is reviewed again. The latest three are shown under the directory, and approved stories are in the sitemap with their own share card.
+- **🎓 Class pages** (`/classes`, `/classes/:year`):
+  - One page per graduating year: its graduates (with a department filter), the class group and its upcoming reunions, the class's stories and a photo album. Graduates of that year start the class group with one click and add photos (resized in the browser, max 600 KB each, 40 per member per class). Photos are only served to signed-in members and can be reported or removed; class pages can be shared but are `noindex`.
 - **🛡️ Safety & Moderation**:
   - Members report profiles, jobs, events and conversations (reason + details; reports are confidential) and block other members. Blocking stops messages and mentorship requests in both directions; the blocked list is on `/profile`.
   - Admins get a notification for each new report and work through the **Reports** tab in `/admin` (`/admin?tab=reports`): dismiss, remove the content, or suspend the member. Repeat offenders are flagged by report count.

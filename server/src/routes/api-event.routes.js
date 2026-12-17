@@ -17,6 +17,12 @@ const { siteUrl } = require('../utils/site-url');
  *   DELETE /api/events/:id                         cancel (organiser, admin); attendees are told
  *   POST   /api/events/:id/rsvp                    I'm going (signed in)
  *   DELETE /api/events/:id/rsvp                    I'm not going any more
+ *
+ * Tickets and check-in at the door:
+ *   GET    /api/events/:id/ticket                  my ticket { code, checkedInAt } (going members)
+ *   GET    /api/events/:id/checkins                attendees with check-in times (organiser, admin); ?format=csv
+ *   POST   /api/events/:id/checkins                { code } from the QR code, or { userId }   (organiser, admin)
+ *   DELETE /api/events/:id/checkins/:userId        undo a check-in (organiser, admin)
  */
 
 const createLimit = rateLimit({ name: 'event-create', windowMs: 60 * 60 * 1000, max: 20, key: (req) => String(req.user ? req.user.id : '') });
@@ -102,8 +108,9 @@ router.get('/api/events/:id', async (req, res, next) => {
     const e = await Events.findById(req.params.id);
     if (!e) return bad(res, 'Event not found.', 404);
     const event = await decorate(req, e);
-    // Who is going is only shown to members.
-    const attendees = req.user ? await Events.attendees(e.id) : null;
+    // Who is going is only shown to members; who has arrived only to the organiser.
+    const manage = canManage(req, e);
+    const attendees = req.user ? (await Events.attendees(e.id)).map((a) => (manage ? a : { ...a, checkedInAt: undefined })) : null;
     return res.json({ success: true, event, attendees });
   } catch (err) {
     return next(err);
@@ -228,6 +235,91 @@ router.delete('/api/events/:id/rsvp', signedIn, async (req, res, next) => {
     await Events.removeRsvp(e.id, req.user.id);
     const event = await decorate(req, await Events.findById(e.id));
     return res.json({ success: true, event });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/* ------------------------------------------------------------ tickets */
+
+const realtime = require('../services/realtime.service');
+const displayCode = (c) => (c ? `${c.slice(0, 4)}-${c.slice(4)}` : '');
+const checkinLimit = rateLimit({ name: 'event-checkin', windowMs: 60 * 1000, max: 120, key: (req) => String(req.user ? req.user.id : '') });
+
+router.get('/api/events/:id/ticket', signedIn, async (req, res, next) => {
+  try {
+    const e = await Events.findById(req.params.id);
+    if (!e) return bad(res, 'Event not found.', 404);
+    const t = await Events.ticketFor(e.id, req.user.id);
+    if (!t) return bad(res, "You don't have a ticket for this event. Say you're going first.", 404);
+    return res.json({
+      success: true,
+      ticket: { code: t.code, display: displayCode(t.code), checkedInAt: t.checkedInAt, name: req.user.name, eventId: e.id, title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, location: e.location }
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+async function managedEvent(req, res) {
+  const e = await Events.findById(req.params.id);
+  if (!e) { bad(res, 'Event not found.', 404); return null; }
+  if (!canManage(req, e)) { bad(res, 'Only the organiser can check people in.', 403); return null; }
+  return e;
+}
+
+const csvCell = (v) => {
+  const s = String(v == null ? '' : v);
+  const safe = /^[=+\-@\t\r]/.test(s) ? "'" + s : s; // no formulas when opened in a spreadsheet
+  return /[",\n\r]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe;
+};
+
+router.get('/api/events/:id/checkins', signedIn, async (req, res, next) => {
+  try {
+    const e = await managedEvent(req, res);
+    if (!e) return undefined;
+    const attendees = await Events.attendees(e.id);
+    const checkedIn = attendees.filter((a) => a.checkedInAt).length;
+    if (req.query.format === 'csv') {
+      const rows = [['Name', 'Role', 'RSVP', 'Checked in']]
+        .concat(attendees.map((a) => [a.name, a.role, a.at, a.checkedInAt || '']));
+      res.setHeader('Content-Disposition', `attachment; filename="event-${e.id}-attendance.csv"`);
+      res.type('text/csv; charset=utf-8');
+      return res.send('\ufeff' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n');
+    }
+    return res.json({ success: true, event: await decorate(req, e), attendees, total: attendees.length, checkedIn });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/api/events/:id/checkins', signedIn, checkinLimit, async (req, res, next) => {
+  try {
+    const e = await managedEvent(req, res);
+    if (!e) return undefined;
+    const body = req.body || {};
+    const code = String(body.code || '');
+    const userId = String(body.userId || '');
+    if (!code && !userId) return bad(res, 'Scan a ticket or type its code.');
+    if (code && !Events.normaliseTicketCode(code)) return bad(res, 'That is not a valid ticket code.', 404);
+    const result = await Events.checkIn(e.id, code ? { code } : { userId }, req.user.id);
+    if (result.status === 'not_found') return bad(res, 'No ticket with this code for this event.', 404);
+    const attendee = (await Events.attendees(e.id)).find((a) => String(a.userId) === result.userId) || null;
+    if (result.status === 'checked_in') realtime.publish(result.userId, { type: 'ticket', eventId: String(e.id) });
+    return res.status(result.status === 'checked_in' ? 201 : 200).json({ success: true, status: result.status, checkedInAt: result.checkedInAt, attendee });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.delete('/api/events/:id/checkins/:userId', signedIn, async (req, res, next) => {
+  try {
+    const e = await managedEvent(req, res);
+    if (!e) return undefined;
+    const undone = await Events.undoCheckIn(e.id, req.params.userId);
+    if (!undone) return bad(res, 'This person is not checked in.', 404);
+    realtime.publish(String(req.params.userId), { type: 'ticket', eventId: String(e.id) });
+    return res.json({ success: true });
   } catch (err) {
     return next(err);
   }

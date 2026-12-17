@@ -167,6 +167,7 @@
           <h2>Alumni directory</h2>
           <p>Search by name, company, role or skill, and filter by department or graduation year.</p>
         </div>
+        <a class="btn btn-secondary btn-sm" href="/classes">Browse by class</a>
       </div>
 
       <div class="filter-card">
@@ -298,6 +299,15 @@
         <div class="skel-card" aria-hidden="true"><div class="skel-row"><span class="skel skel-circle"></span><div class="skel-lines"><span class="skel" style="width:60%"></span><span class="skel" style="width:80%"></span></div></div><span class="skel" style="width:70%;margin-top:18px"></span><span class="skel" style="width:40%;margin-top:22px"></span></div>
         <div class="skel-card" aria-hidden="true"><div class="skel-row"><span class="skel skel-circle"></span><div class="skel-lines"><span class="skel" style="width:60%"></span><span class="skel" style="width:80%"></span></div></div><span class="skel" style="width:70%;margin-top:18px"></span><span class="skel" style="width:40%;margin-top:22px"></span></div>
       </div>
+    
+      <!-- Latest alumni stories (filled in when there are any) -->
+      <section class="home-stories" id="homeStories" aria-labelledby="homeStoriesTitle" hidden>
+        <div class="home-stories-head">
+          <h2 id="homeStoriesTitle">Alumni stories</h2>
+          <a href="/stories">All stories &rarr;</a>
+        </div>
+        <div class="home-stories-grid" id="homeStoriesGrid"></div>
+      </section>
     </section>
 
     <section id="tab-jobs" class="tab-content" role="tabpanel" aria-labelledby="nav-jobs" aria-hidden="true">
@@ -811,5 +821,22 @@ npm run client</code></pre>
 
   <script src="/nav-role.js"></script>
   <script src="app.js"></script>
+  <script>
+    // The three latest approved stories under the directory.
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      fetch(API_BASE + '/api/stories?limit=3').then((r) => (r.ok ? r.json() : null)).then((d) => {
+        const items = (d && d.stories) || [];
+        if (!items.length) return;
+        document.getElementById('homeStoriesGrid').innerHTML = items.map((s) => `
+          <a class="home-story" href="/stories/${encodeURIComponent(s.id)}">
+            <strong class="user-content">${esc(s.title)}</strong>
+            <span><span class="user-content">${esc(s.authorName)}</span>${s.graduationYear ? ' · <span>' + esc('Class of ' + s.graduationYear) + '</span>' : ''}</span>
+          </a>`).join('');
+        document.getElementById('homeStories').hidden = false;
+      }).catch(() => {});
+    })();
+  </script>
 </body>
 </html>

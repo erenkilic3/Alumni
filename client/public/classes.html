@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#111418">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <title>Classes — AlumniSphere</title>
+  <meta name="description" content="Every graduating class: its graduates, reunions, stories and photos.">
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/fonts/inter.css">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    .classes-page { flex: 1 0 auto; padding: 40px 0 80px; }
+    .cl-head h1 { margin: 0; font-size: clamp(28px, 3.4vw, 38px); }
+    .cl-head p { margin: 8px 0 0; color: var(--muted); font-size: 16px; max-width: 640px; }
+
+    .year-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; margin-top: 28px; }
+    .year-card { display: grid; gap: 4px; padding: 18px 18px 16px; border: 1px solid var(--line); border-top: 3px solid var(--clay, #8b2635); border-radius: 6px; background: var(--surface, #fff); color: inherit; text-decoration: none; transition: border-color .15s, transform .15s; }
+    .year-card:hover { border-color: var(--ink); border-top-color: var(--clay, #8b2635); transform: translateY(-1px); }
+    .year-card .y { font-family: 'Source Serif 4', Georgia, serif; font-size: 34px; font-weight: 600; line-height: 1.1; }
+    .year-card small { color: var(--muted); font-size: 14px; }
+
+    .back-link { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; text-decoration: none; margin-bottom: 20px; }
+    .back-link:hover { color: var(--ink); }
+    .cl-hero { padding-bottom: 22px; border-bottom: 3px double var(--line-strong, var(--line)); }
+    .cl-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--clay, #8b2635); }
+    .cl-hero h1 { margin: 6px 0 10px; font-size: clamp(32px, 4.4vw, 48px); line-height: 1.1; }
+    .cl-stats { display: flex; flex-wrap: wrap; gap: 8px 22px; color: var(--muted); font-size: 15px; }
+    .cl-stats strong { color: var(--ink); }
+
+    .cl-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 36px; align-items: start; margin-top: 30px; }
+    .cl-section + .cl-section { margin-top: 36px; }
+    .cl-section h2 { margin: 0 0 14px; font-size: 21px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .cl-section h2 small { font-family: inherit; font-size: 14px; font-weight: 400; color: var(--muted); }
+    .side-card { border: 1px solid var(--line); border-radius: 6px; padding: 18px; background: var(--surface, #fff); }
+    .side-card + .side-card { margin-top: 16px; }
+    .side-card h2 { margin: 0 0 8px; font-size: 16px; }
+    .side-card p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+    .side-card .btn { width: 100%; justify-content: center; }
+    .side-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 14px; }
+    .side-list small { display: block; color: var(--muted); font-size: 13px; }
+
+    .chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+    .chip { border: 1px solid var(--line); background: var(--surface, #fff); color: var(--ink); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+    .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper, #fff); border-color: var(--ink); }
+    .people-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+    .person { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface, #fff); color: inherit; text-decoration: none; min-width: 0; }
+    .person:hover { border-color: var(--ink); }
+    .person .av { width: 42px; height: 42px; border-radius: 50%; flex: 0 0 auto; display: grid; place-items: center; font-size: 14px; font-weight: 700; background: var(--surface-tint, #efe9dd); overflow: hidden; }
+    .person .av img { width: 100%; height: 100%; object-fit: cover; }
+    .person .t { min-width: 0; display: grid; line-height: 1.35; }
+    .person strong { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .person small { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+    .photo { position: relative; aspect-ratio: 4 / 3; padding: 0; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: var(--surface-tint, #efe9dd); cursor: zoom-in; }
+    .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .photo span { position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 8px 6px; font-size: 12px; color: #fff; text-align: left; background: linear-gradient(transparent, rgba(0,0,0,.6)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .upload-box { display: grid; gap: 10px; margin-bottom: 16px; padding: 16px; border: 1px dashed var(--line-strong, var(--line)); border-radius: 6px; background: var(--surface, #fff); }
+    .upload-box .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .upload-box input[type="text"] { flex: 1 1 220px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg, #fff); color: var(--ink); font: inherit; font-size: 15px; }
+    .form-msg { font-size: 14px; }
+    .form-msg.error { color: var(--danger, #b42318); }
+
+    .story-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+    .story-list a { font-weight: 600; }
+    .story-list small { display: block; color: var(--muted); font-size: 13px; }
+
+    dialog.lightbox { width: min(960px, 94vw); max-height: 92vh; padding: 0; border: 0; border-radius: 6px; background: var(--surface, #fff); color: var(--ink); }
+    dialog.lightbox::backdrop { background: rgba(10, 14, 22, .78); }
+    .lb-img { display: grid; place-items: center; background: #0d1117; min-height: 240px; }
+    .lb-img img { max-width: 100%; max-height: 72vh; display: block; }
+    .lb-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 12px 16px; }
+    .lb-bar .grow { flex: 1 1 240px; min-width: 0; }
+    .lb-bar small { display: block; color: var(--muted); font-size: 13px; }
+    .lb-bar .btn { white-space: nowrap; }
+    @media (max-width: 900px) { .cl-layout { grid-template-columns: 1fr; gap: 28px; } }
+    @media (max-width: 760px) {
+      .people-grid { grid-template-columns: 1fr; }
+      .photo-grid { grid-template-columns: repeat(2, 1fr); }
+      .year-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="classes-page">
+    <div class="container" id="clRoot" aria-live="polite"></div>
+  </main>
+
+  <dialog class="lightbox" id="lightbox" aria-label="Photo">
+    <div class="lb-img"><img id="lbImg" alt=""></div>
+    <div class="lb-bar">
+      <div class="grow"><strong class="user-content" id="lbCaption"></strong><small id="lbMeta"></small></div>
+      <button type="button" class="btn btn-ghost btn-sm" id="lbPrev" aria-label="Previous photo">&larr;</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="lbNext" aria-label="Next photo">&rarr;</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="lbReport">Report</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="lbDelete">Remove</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="lbClose">Close</button>
+    </div>
+  </dialog>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script src="/moderation.js"></script>
+  <script>
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const LOCALE = document.documentElement.lang || 'en';
+      const root = document.getElementById('clRoot');
+      const year = decodeURIComponent(location.pathname.split('/').filter(Boolean)[1] || '');
+
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const token = () => localStorage.getItem('alumni_auth_token');
+      const t = (s) => (window.AlumniI18n ? AlumniI18n.t(s) : s);
+      const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+      const initials = (n) => String(n || '?').trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+      const dateText = (iso) => (iso ? new Date(iso).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+
+      async function call(method, path, body) {
+        const headers = { Accept: 'application/json' };
+        if (token()) headers.Authorization = 'Bearer ' + token();
+        if (body !== undefined) headers['Content-Type'] = 'application/json';
+        const res = await fetch(API_BASE + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+        let data = {};
+        try { data = await res.json(); } catch (e) { /* empty */ }
+        return { ok: res.ok, status: res.status, data };
+      }
+
+      // ---------------------------------------------------------------- all classes
+      async function renderList() {
+        root.innerHTML = `
+          <div class="cl-head">
+            <h1>Classes</h1>
+            <p>Every graduating year has its own page: who graduated, the class group and its reunions, stories and the class photo album.</p>
+          </div>
+          <div class="year-grid" id="yearGrid">${Array.from({ length: 6 }, () => '<div class="year-card" aria-hidden="true"><div class="skeleton" style="height:34px;width:60%"></div><div class="skeleton" style="height:14px;width:70%"></div></div>').join('')}</div>`;
+        const grid = document.getElementById('yearGrid');
+        const res = await call('GET', '/api/classes').catch(() => ({ ok: false, data: {} }));
+        if (!res.ok) { grid.innerHTML = '<div class="empty-state" role="status" style="grid-column:1/-1"><h3>Something went wrong</h3><p>Please refresh the page in a moment.</p></div>'; return; }
+        const classes = res.data.classes || [];
+        if (!classes.length) { grid.innerHTML = '<div class="empty-state" role="status" style="grid-column:1/-1"><h3>No classes yet</h3><p>Classes appear here as graduates create their profiles.</p></div>'; return; }
+        grid.innerHTML = classes.map((c) => `
+          <a class="year-card" href="/classes/${encodeURIComponent(c.year)}">
+            <span class="y">${esc(c.year)}</span>
+            <small>${esc(plural(c.count, 'graduate', 'graduates'))}</small>
+            ${c.photoCount ? `<small>${esc(plural(c.photoCount, 'photo', 'photos'))}</small>` : ''}
+          </a>`).join('');
+      }
+
+      // ---------------------------------------------------------------- one class
+      async function renderClass() {
+        root.innerHTML = `
+          <a class="back-link" href="/classes">&larr; All classes</a>
+          <div aria-hidden="true"><div class="skeleton" style="height:44px;width:40%"></div><div class="skeleton" style="height:14px;width:30%;margin-top:16px"></div></div>`;
+        const res = await call('GET', `/api/classes/${encodeURIComponent(year)}`).catch(() => ({ ok: false, status: 0, data: {} }));
+        if (!res.ok) {
+          document.title = (res.status === 404 ? 'Class not found' : 'Classes') + ' — AlumniSphere';
+          root.innerHTML = `
+            <a class="back-link" href="/classes">&larr; All classes</a>
+            <div class="empty-state" role="status">
+              ${res.status === 404 ? '<h3>No graduates of this year yet</h3><p>When graduates of this year create their profiles, the class page appears.</p>' : '<h3>Something went wrong</h3><p>Please refresh the page in a moment.</p>'}
+              <a class="btn btn-primary btn-sm empty-cta" href="/classes">See all classes</a>
+            </div>`;
+          return;
+        }
+        const c = res.data.class;
+        document.title = `${t('The class of ' + c.year)} — AlumniSphere`;
+
+        const groupCard = c.group
+          ? `<section class="side-card" id="classGroup">
+              <h2>Class group</h2>
+              <p><a class="user-content" href="/groups/${encodeURIComponent(c.group.id)}">${esc(c.group.name)}</a> · ${esc(plural(c.group.memberCount, 'member', 'members'))}</p>
+              <a class="btn ${c.group.isMember ? 'btn-secondary' : 'btn-primary'} btn-sm" href="/groups/${encodeURIComponent(c.group.id)}">${c.group.isMember ? 'Open the group' : 'Join the group'}</a>
+            </section>`
+          : `<section class="side-card" id="classGroup">
+              <h2>Class group</h2>
+              <p>${c.canCreateGroup ? 'Your class has no group yet. Start one for news, reunions and memories; classmates can join.' : 'This class has no group yet. A graduate of this year can start one.'}</p>
+              ${c.canCreateGroup ? '<button type="button" class="btn btn-primary btn-sm" id="createGroupBtn">Start the class group</button><p class="form-msg error" id="groupMsg" role="status" style="margin:8px 0 0"></p>' : ''}
+            </section>`;
+        const eventsCard = `
+          <section class="side-card">
+            <h2>Reunions and events</h2>
+            ${c.events.length
+              ? `<ul class="side-list">${c.events.map((e) => `<li><a class="user-content" href="/events/${encodeURIComponent(e.id)}">${esc(e.title)}</a><small>${esc(new Date(e.startsAt).toLocaleString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</small></li>`).join('')}</ul>`
+              : `<p style="margin:0">${c.group ? 'No upcoming events. Members of the class group can organise one.' : 'Class events appear here once the class has a group.'}</p>`}
+            ${c.group && c.group.isMember ? `<a class="btn btn-secondary btn-sm" style="margin-top:12px" href="/events?group=${encodeURIComponent(c.group.id)}">Organise a reunion</a>` : ''}
+          </section>`;
+        const storiesCard = `
+          <section class="side-card">
+            <h2>Stories from this class</h2>
+            ${c.stories.length
+              ? `<ul class="story-list">${c.stories.map((s) => `<li><a class="user-content" href="/stories/${encodeURIComponent(s.id)}">${esc(s.title)}</a><small class="user-content">${esc(s.authorName)}</small></li>`).join('')}</ul>`
+              : '<p style="margin:0">No stories yet.</p>'}
+            ${c.canUpload ? '<a class="btn btn-secondary btn-sm" style="margin-top:12px" href="/stories?new=1">Share your story</a>' : ''}
+          </section>`;
+
+        root.innerHTML = `
+          <a class="back-link" href="/classes">&larr; All classes</a>
+          <header class="cl-hero">
+            <span class="cl-eyebrow">Graduating class</span>
+            <h1>${esc(t('The class of ' + c.year))}</h1>
+            <div class="cl-stats">
+              <span><strong>${esc(c.count)}</strong> ${esc(c.count === 1 ? t('graduate') : t('graduates'))}</span>
+              <span><strong>${esc(c.departments.length)}</strong> ${esc(c.departments.length === 1 ? t('department') : t('departments'))}</span>
+              ${c.mentors ? `<span><strong>${esc(c.mentors)}</strong> ${esc(c.mentors === 1 ? t('mentor') : t('mentors'))}</span>` : ''}
+            </div>
+          </header>
+          <div class="cl-layout">
+            <div>
+              <section class="cl-section" id="photos">
+                <h2>Class album <small id="photoCount">${c.photoCount ? esc(plural(c.photoCount, 'photo', 'photos')) : ''}</small></h2>
+                <div id="photoSlot"></div>
+              </section>
+              <section class="cl-section" id="graduates">
+                <h2>Graduates <small>${esc(plural(c.count, 'person', 'people'))}</small></h2>
+                ${c.departments.length > 1 ? `<div class="chip-row" role="group" aria-label="Filter by department">
+                  <button type="button" class="chip" data-dept="" aria-pressed="true">All</button>
+                  ${c.departments.map((d) => `<button type="button" class="chip" data-dept="${esc(d.name)}" aria-pressed="false"><span>${esc(d.name)}</span> (${esc(d.count)})</button>`).join('')}
+                </div>` : ''}
+                <div class="people-grid" id="peopleGrid"></div>
+              </section>
+            </div>
+            <aside>${groupCard}${eventsCard}${storiesCard}</aside>
+          </div>`;
+
+        const grid = document.getElementById('peopleGrid');
+        const drawPeople = (dept) => {
+          const list = c.alumni.filter((a) => !dept || a.department === dept);
+          grid.innerHTML = list.length ? list.map((a) => `
+            <a class="person" href="/people/${encodeURIComponent(a.id)}">
+              <span class="av" aria-hidden="true">${a.avatar ? `<img src="${esc(API_BASE + a.avatar)}" alt="" loading="lazy">` : esc(initials(a.name))}</span>
+              <span class="t"><strong class="user-content">${esc(a.name)}</strong><small class="user-content">${esc([a.role, a.company].filter(Boolean).join(' · ') || a.department)}</small></span>
+            </a>`).join('') : '<p style="color:var(--muted)">Nobody from this department yet.</p>';
+        };
+        drawPeople('');
+        root.querySelectorAll('.chip[data-dept]').forEach((chip) => chip.addEventListener('click', () => {
+          root.querySelectorAll('.chip[data-dept]').forEach((x) => x.setAttribute('aria-pressed', String(x === chip)));
+          drawPeople(chip.dataset.dept);
+        }));
+
+        const createBtn = document.getElementById('createGroupBtn');
+        if (createBtn) createBtn.addEventListener('click', async () => {
+          createBtn.disabled = true;
+          const r = await call('POST', `/api/classes/${encodeURIComponent(c.year)}/group`, { lang: window.AlumniI18n ? AlumniI18n.lang : 'en' });
+          if (r.ok && r.data.group) { location.href = `/groups/${encodeURIComponent(r.data.group.id)}`; return; }
+          createBtn.disabled = false;
+          document.getElementById('groupMsg').textContent = t(r.data.error || 'Something went wrong. Please try again.');
+        });
+
+        photos(c);
+      }
+
+      // ---------------------------------------------------------------- album
+      // Photos are only served to signed-in members, so they are fetched with the session and shown as blobs.
+      const blobUrls = new Map();
+      async function imageUrl(p) {
+        if (blobUrls.has(p.id)) return blobUrls.get(p.id);
+        const res = await fetch(API_BASE + p.url, { headers: token() ? { Authorization: 'Bearer ' + token() } : {} });
+        if (!res.ok) throw new Error('photo ' + res.status);
+        const url = URL.createObjectURL(await res.blob());
+        blobUrls.set(p.id, url);
+        return url;
+      }
+
+      async function photos(c) {
+        const slot = document.getElementById('photoSlot');
+        if (!token()) {
+          slot.innerHTML = `<div class="side-card"><p style="margin:0 0 12px">Class photos are only visible to members of the network.</p><a class="btn btn-primary btn-sm" style="width:auto" href="/login?next=${encodeURIComponent(location.pathname)}">Log in to see the album</a></div>`;
+          return;
+        }
+        slot.innerHTML = '<div class="photo-grid">' + Array.from({ length: 4 }, () => '<div class="photo skeleton" aria-hidden="true"></div>').join('') + '</div>';
+        const res = await call('GET', `/api/classes/${encodeURIComponent(c.year)}/photos`).catch(() => ({ ok: false, data: {} }));
+        if (!res.ok) { slot.innerHTML = '<p style="color:var(--muted)">The album could not be loaded. Please refresh the page.</p>'; return; }
+        let list = res.data.photos || [];
+        const canUpload = Boolean(res.data.canUpload);
+
+        const upload = canUpload ? `
+          <form class="upload-box" id="uploadForm">
+            <strong>Add photos from your school years</strong>
+            <div class="row">
+              <label class="visually-hidden" for="photoFiles">Photos</label>
+              <input type="file" id="photoFiles" accept="image/jpeg,image/png,image/webp" multiple>
+              <label class="visually-hidden" for="photoCaption">Caption</label>
+              <input type="text" id="photoCaption" maxlength="200" placeholder="Caption (optional), e.g. Graduation day, 2019">
+              <button class="btn btn-primary btn-sm" type="submit" id="uploadBtn">Upload</button>
+            </div>
+            <span class="form-msg" id="uploadMsg" role="status"></span>
+            <small style="color:var(--muted)">Only add photos you took or have permission to share. Everyone in a photo should be fine with it being seen by members.</small>
+          </form>` : '';
+
+        function draw() {
+          document.getElementById('photoCount').textContent = list.length ? t(plural(list.length, 'photo', 'photos')) : '';
+          slot.innerHTML = upload + (list.length
+            ? `<div class="photo-grid">${list.map((p, i) => `<button type="button" class="photo" id="photo-${esc(p.id)}" data-i="${i}" aria-label="${esc(p.caption || t('Photo') + ' ' + (i + 1))}"><img alt="" data-id="${esc(p.id)}">${p.caption ? `<span class="user-content">${esc(p.caption)}</span>` : ''}</button>`).join('')}</div>`
+            : `<p style="color:var(--muted)">${canUpload ? 'No photos yet. Add the first one.' : 'No photos yet. Graduates of this year can add photos.'}</p>`);
+          bindUpload();
+          lazyLoad();
+          slot.querySelectorAll('.photo').forEach((b) => b.addEventListener('click', () => openLightbox(Number(b.dataset.i))));
+        }
+
+        function lazyLoad() {
+          const imgs = Array.from(slot.querySelectorAll('img[data-id]'));
+          const load = (img) => {
+            const p = list.find((x) => x.id === img.dataset.id);
+            if (p) imageUrl(p).then((u) => { img.src = u; }).catch(() => {});
+          };
+          if (!('IntersectionObserver' in window)) { imgs.forEach(load); return; }
+          const io = new IntersectionObserver((entries) => entries.forEach((en) => { if (en.isIntersecting) { io.unobserve(en.target); load(en.target); } }), { rootMargin: '200px' });
+          imgs.forEach((img) => io.observe(img));
+        }
+
+        // Resize in the browser: at most 1600 px on the long side, JPEG, under 600 KB.
+        function resize(file) {
+          return new Promise((resolve, reject) => {
+            const img = new Image();
+            const src = URL.createObjectURL(file);
+            img.onload = () => {
+              URL.revokeObjectURL(src);
+              let max = 1600, quality = 0.84, out = null, w = 0, h = 0;
+              for (let attempt = 0; attempt < 5; attempt++) {
+                const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+                w = Math.round(img.naturalWidth * scale); h = Math.round(img.naturalHeight * scale);
+                const canvas = document.createElement('canvas');
+                canvas.width = w; canvas.height = h;
+                canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                out = canvas.toDataURL('image/jpeg', quality);
+                if (out.length * 0.75 < 590 * 1024) break;
+                max = Math.round(max * 0.8); quality = Math.max(quality - 0.08, 0.6);
+              }
+              resolve({ image: out, width: w, height: h });
+            };
+            img.onerror = () => { URL.revokeObjectURL(src); reject(new Error('This file could not be read as an image.')); };
+            img.src = src;
+          });
+        }
+
+        function bindUpload() {
+          const form = document.getElementById('uploadForm');
+          if (!form) return;
+          form.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const files = Array.from(document.getElementById('photoFiles').files || []);
+            const msg = document.getElementById('uploadMsg');
+            const btn = document.getElementById('uploadBtn');
+            if (!files.length) { msg.className = 'form-msg error'; msg.textContent = t('Choose one or more photos first.'); return; }
+            const caption = document.getElementById('photoCaption').value.trim();
+            btn.disabled = true;
+            let added = 0;
+            for (let i = 0; i < files.length; i++) {
+              msg.className = 'form-msg';
+              msg.textContent = `${t('Uploading')} ${i + 1} / ${files.length}…`;
+              try {
+                const payload = await resize(files[i]);
+                const r = await call('POST', `/api/classes/${encodeURIComponent(c.year)}/photos`, { ...payload, caption });
+                if (!r.ok) throw new Error(r.data.error || 'Could not upload the photo.');
+                list.unshift(r.data.photo);
+                added++;
+              } catch (err) {
+                btn.disabled = false;
+                if (added) draw();
+                const m = document.getElementById('uploadMsg');
+                m.className = 'form-msg error';
+                m.textContent = `${files[i].name}: ${t(err.message)}`;
+                return;
+              }
+            }
+            draw();
+            const m = document.getElementById('uploadMsg');
+            m.className = 'form-msg';
+            m.textContent = added === 1 ? t('Photo added.') : `${added} ${t('photos added.')}`;
+          });
+        }
+
+        // Lightbox
+        const box = document.getElementById('lightbox');
+        let current = 0;
+        async function show(i) {
+          current = (i + list.length) % list.length;
+          const p = list[current];
+          const img = document.getElementById('lbImg');
+          img.removeAttribute('src');
+          img.alt = p.caption || '';
+          document.getElementById('lbCaption').textContent = p.caption || '';
+          document.getElementById('lbMeta').textContent = `${t('Added by')} ${p.uploaderName} · ${dateText(p.createdAt)}`;
+          document.getElementById('lbDelete').hidden = !p.canDelete;
+          document.getElementById('lbReport').hidden = Boolean(p.mine);
+          document.getElementById('lbPrev').hidden = document.getElementById('lbNext').hidden = list.length < 2;
+          history.replaceState(null, '', `#photo-${p.id}`);
+          try { img.src = await imageUrl(p); } catch (e) { /* shown empty */ }
+        }
+        function openLightbox(i) {
+          if (!list.length) return;
+          if (typeof box.showModal === 'function') box.showModal(); else box.setAttribute('open', '');
+          show(i);
+        }
+        function closeLightbox() {
+          if (typeof box.close === 'function') box.close(); else box.removeAttribute('open');
+        }
+        box.addEventListener('close', () => history.replaceState(null, '', location.pathname));
+        document.getElementById('lbClose').onclick = closeLightbox;
+        document.getElementById('lbPrev').onclick = () => show(current - 1);
+        document.getElementById('lbNext').onclick = () => show(current + 1);
+        box.onkeydown = (e) => { if (e.key === 'ArrowLeft') show(current - 1); if (e.key === 'ArrowRight') show(current + 1); };
+        box.onclick = (e) => { if (e.target === box) closeLightbox(); };
+        document.getElementById('lbReport').onclick = () => {
+          const p = list[current];
+          closeLightbox();
+          AlumniModeration.injectStyles();
+          AlumniModeration.report({ targetType: 'class_photo', targetId: p.id, label: p.caption || t('Class photo') });
+        };
+        document.getElementById('lbDelete').onclick = async () => {
+          const p = list[current];
+          if (!window.confirm(t('Remove this photo from the class album?'))) return;
+          const r = await call('DELETE', `/api/class-photos/${encodeURIComponent(p.id)}`);
+          if (!r.ok) { window.alert(t(r.data.error || 'Could not remove the photo.')); return; }
+          list = list.filter((x) => x.id !== p.id);
+          closeLightbox();
+          draw();
+        };
+
+        draw();
+        // A shared link to one photo (#photo-12) opens it.
+        const m = /^#photo-(\d+)$/.exec(location.hash);
+        if (m) { const i = list.findIndex((p) => p.id === m[1]); if (i >= 0) openLightbox(i); }
+      }
+
+      if (year) renderClass(); else renderList();
+    })();
+  </script>
+</body>
+</html>
