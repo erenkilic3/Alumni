@@ -45,6 +45,16 @@ function originOf(req) {
   return `${proto}://${host}`;
 }
 
+/**
+ * The address search engines should list. With PUBLIC_URL set (production:
+ * https://alumnisphere.com.tr) every host (the bare IP, sslip.io) points there, so the
+ * copies are not indexed as separate sites. Without it, the request's own origin.
+ */
+function canonicalOrigin(req) {
+  const fixed = String(process.env.PUBLIC_URL || '').trim().replace(/\/+$/, '');
+  return /^https?:\/\/[^/\s]+$/i.test(fixed) ? fixed : originOf(req);
+}
+
 async function apiGet(p) {
   try {
     const res = await fetch(API + p, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(1500) });
@@ -58,7 +68,7 @@ async function apiGet(p) {
 
 /** Put title, description and preview tags into a page. */
 function render(html, req, meta) {
-  const origin = originOf(req);
+  const origin = canonicalOrigin(req);
   const title = meta.title ? `${meta.title} — ${SITE}` : null;
   const description = clip(meta.description || DEFAULT_DESCRIPTION, 200);
   const url = origin + (meta.path || req.path);
@@ -173,7 +183,7 @@ function page(file, kind) {
 }
 
 function robots(req, res) {
-  const origin = originOf(req);
+  const origin = canonicalOrigin(req);
   if (process.env.STAGING === 'true') {
     return res.type('text/plain').send('User-agent: *\nDisallow: /\n');
   }
@@ -189,7 +199,7 @@ function robots(req, res) {
 
 let sitemapCache = { at: 0, body: null, origin: null };
 async function sitemap(req, res) {
-  const origin = originOf(req);
+  const origin = canonicalOrigin(req);
   if (sitemapCache.body && sitemapCache.origin === origin && Date.now() - sitemapCache.at < 10 * 60 * 1000) {
     return res.type('application/xml').set('Cache-Control', 'public, max-age=600').send(sitemapCache.body);
   }
@@ -216,4 +226,4 @@ async function sitemap(req, res) {
   res.type('application/xml').set('Cache-Control', 'public, max-age=600').send(body);
 }
 
-module.exports = { template, page, robots, sitemap, render, originOf };
+module.exports = { template, page, robots, sitemap, render, originOf, canonicalOrigin };

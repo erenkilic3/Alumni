@@ -120,6 +120,8 @@ services:
       API_URL: ${API_URL:-/api}
       # Used server-side for link previews and the sitemap.
       INTERNAL_API_URL: http://server:5001
+      # Main public address: canonical links and the sitemap point here from every host.
+      PUBLIC_URL: ${PUBLIC_URL:-}
     ports:
       - "127.0.0.1:${CLIENT_PORT:-3000}:3000"
     depends_on:
