@@ -112,9 +112,9 @@ class StoryModel {
     if (db.isDbConnected) {
       await db.query(
         `UPDATE stories SET category = $2, title = $3, body = $4, status = $5, review_note = NULL, updated_at = NOW(),
-                published_at = CASE WHEN $5 = 'APPROVED' THEN COALESCE(published_at, NOW()) ELSE NULL END
+                published_at = CASE WHEN $6::boolean THEN COALESCE(published_at, NOW()) ELSE NULL END
           WHERE id = $1`,
-        [String(id), category, title, body, status]
+        [String(id), category, title, body, status, status === 'APPROVED']
       );
       return this.findById(id);
     }
@@ -130,9 +130,9 @@ class StoryModel {
     if (db.isDbConnected) {
       await db.query(
         `UPDATE stories SET status = $2, review_note = $3, reviewed_by = $4, updated_at = NOW(),
-                published_at = CASE WHEN $2 = 'APPROVED' THEN COALESCE(published_at, NOW()) ELSE NULL END
+                published_at = CASE WHEN $5::boolean THEN COALESCE(published_at, NOW()) ELSE NULL END
           WHERE id = $1`,
-        [String(id), status, note, by ? String(by) : null]
+        [String(id), status, note, by ? String(by) : null, status === 'APPROVED']
       );
       return this.findById(id);
     }

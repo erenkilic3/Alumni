@@ -110,9 +110,9 @@ class GroupModel {
     if (db.isDbConnected) {
       const res = await db.query(
         `SELECT ${GROUP_COLUMNS} FROM member_groups g
-          WHERE g.class_year = $1 OR (g.class_year IS NULL AND g.kind = 'class' AND g.name ~ ('(^|[^0-9])' || $1::text || '([^0-9]|$)'))
+          WHERE g.class_year = $1 OR (g.class_year IS NULL AND g.kind = 'class' AND g.name ~ ('(^|[^0-9])' || $2 || '([^0-9]|$)'))
           ORDER BY (g.class_year IS NULL), g.id LIMIT 1`,
-        [y]
+        [y, String(y)]
       );
       return mapGroup(res.rows[0]);
     }
