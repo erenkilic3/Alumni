@@ -120,6 +120,10 @@ app.get('/stories', seo.page('stories.html'));
 app.get('/stories/:id', seo.page('stories.html', 'story'));
 app.get('/classes', seo.page('classes.html'));
 app.get('/classes/:id', seo.page('classes.html', 'class'));
+// Volunteer pool and surveys.
+app.get('/volunteers', seo.page('volunteers.html'));
+app.get('/surveys', seo.page('surveys.html'));
+app.get('/surveys/:id', seo.page('surveys.html'));
 
 // Groups: /groups and /groups/<group id>
 app.get('/groups', seo.page('groups.html'));

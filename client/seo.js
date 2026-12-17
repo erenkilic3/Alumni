@@ -102,13 +102,16 @@ const PAGE_META = {
   '/integrations': { title: 'Alumni map', description: 'Where our graduates live and work, on a map.' },
   '/groups': { title: 'Groups', description: 'Communities for your graduating class, department, city and interests.' },
   '/stories': { title: 'Alumni stories', description: 'New jobs, awards and companies founded: news from our graduates.' },
-  '/classes': { title: 'Classes', description: 'Every graduating class: its graduates, reunions, stories and photos.' }
+  '/classes': { title: 'Classes', description: 'Every graduating class: its graduates, reunions, stories and photos.' },
+  '/volunteers': { title: 'Volunteer pool', description: 'Graduates who give talks, host interns, sit on project juries and run workshops for students.' },
+  '/surveys': { title: 'Surveys', description: 'Short surveys from the school for graduates and students.', noindex: true }
 };
 
 function staticMeta(req) {
   const m = PAGE_META[req.path];
   if (m) return m;
   if (/^\/events\/[^/]+\/checkin\/?$/.test(req.path)) return { title: 'Check-in', noindex: true };
+  if (/^\/surveys\/[^/]+\/?$/.test(req.path)) return { title: 'Survey', noindex: true };
   return { noindex: PRIVATE_PATHS.some((p) => req.path === p || req.path.startsWith(p + '/')) };
 }
 
@@ -234,6 +237,7 @@ async function sitemap(req, res) {
     { loc: '/groups', freq: 'daily', priority: '0.6' },
     { loc: '/stories', freq: 'daily', priority: '0.7' },
     { loc: '/classes', freq: 'weekly', priority: '0.5' },
+    { loc: '/volunteers', freq: 'weekly', priority: '0.5' },
     ...((stories && stories.stories) || []).map((s) => ({ loc: `/stories/${encodeURIComponent(s.id)}`, lastmod: day(s.updatedAt || s.publishedAt), freq: 'monthly', priority: '0.6' })),
     { loc: '/privacy', freq: 'yearly', priority: '0.2' },
     ...((groups && groups.groups) || []).map((g) => ({ loc: `/groups/${encodeURIComponent(g.id)}`, lastmod: day(g.lastActivityAt || g.updatedAt || g.createdAt), freq: 'weekly', priority: '0.5' })),

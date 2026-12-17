@@ -1205,12 +1205,155 @@ scenario('self-hosted: pages load fonts, scripts and styles from this site only 
   assert.deepEqual(outside, [], outside.join('\n'));
 });
 
+scenario('advanced search: more filters by city, industry, skill and volunteering, Turkish-insensitive search, shareable URL', async (page) => {
+  const tag = Date.now().toString(36);
+  const a = await member('ALUMNI', { name: `Deniz Filtre ${tag}`, company: 'Trendyol', graduationYear: 2014 });
+  const b = await member('ALUMNI', { name: `Mert Filtre ${tag}`, company: 'Garanti BBVA', graduationYear: 2003 });
+  await api('PATCH', `/api/alumni/${a.alumni.id}`, { token: a.token, body: { location: 'İzmir', industry: 'Software & Internet', skills: 'Kotlin, Go, Kafka' } });
+  await api('PATCH', `/api/alumni/${b.alumni.id}`, { token: b.token, body: { location: 'Ankara', industry: 'Finance & Banking', skills: 'Risk, Python' } });
+  await api('PUT', '/api/me/volunteer', { token: b.token, body: { kinds: ['JURY'], topics: 'Credit risk models' } });
+
+  await page.goto(`/?q=${encodeURIComponent('filtre ' + tag)}`);
+  await page.waitFor(`document.querySelectorAll('#alumniGrid .alumni-card').length === 2`, { message: 'both found by name' });
+  // "izmir" finds "İzmir": case and Turkish letters don't matter.
+  await page.fill('#searchInput', `izmir ${tag}`);
+  await page.waitFor(`document.querySelectorAll('#alumniGrid .alumni-card').length === 1 && document.querySelector('#alumniGrid .alumni-card').textContent.includes('Deniz')`, { message: 'dotted İ ignored' });
+  await page.fill('#searchInput', tag);
+  await page.click('#moreFiltersBtn');
+  await page.waitFor(`!document.getElementById('moreFilters').hidden && [...document.getElementById('cityFilter').options].some((o) => o.value === 'Ankara')`, { message: 'city list filled from profiles' });
+  await page.eval(`(() => { const s = document.getElementById('cityFilter'); s.value = 'Ankara'; s.dispatchEvent(new Event('change')); return true; })()`);
+  await page.waitFor(`document.querySelectorAll('#alumniGrid .alumni-card').length === 1 && document.querySelector('#alumniGrid .alumni-card').textContent.includes('Mert') && document.getElementById('moreFiltersCount').textContent === '1'`, { message: 'city filter' });
+  assert.match(await page.eval('location.search'), /city=Ankara/);
+  assert.ok(await page.eval(`document.querySelector('#alumniGrid .alumni-card .volunteer-tag') !== null`), 'volunteer tag on the card');
+  await page.eval(`(() => { const s = document.getElementById('cityFilter'); s.value = 'All'; s.dispatchEvent(new Event('change')); return true; })()`);
+  await page.fill('#skillFilter', 'kafka');
+  await page.waitFor(`document.querySelectorAll('#alumniGrid .alumni-card').length === 1 && document.querySelector('#alumniGrid .alumni-card').textContent.includes('Deniz')`, { message: 'skill filter' });
+  await page.fill('#skillFilter', '');
+  await page.eval(`(() => { const s = document.getElementById('volunteerFilter'); s.value = 'JURY'; s.dispatchEvent(new Event('change')); return true; })()`);
+  await page.waitFor(`document.querySelectorAll('#alumniGrid .alumni-card').length === 1 && document.querySelector('#alumniGrid .alumni-card').textContent.includes('Mert')`, { message: 'volunteer filter' });
+  await page.eval(`(() => { const s = document.getElementById('volunteerFilter'); s.value = 'All'; s.dispatchEvent(new Event('change')); const o = document.getElementById('sortFilter'); o.value = 'yearAsc'; o.dispatchEvent(new Event('change')); return true; })()`);
+  await page.waitFor(`document.querySelector('#alumniGrid .alumni-card')?.textContent.includes('Mert')`, { message: 'oldest class first' });
+
+  // A shared link opens with the same filters, and the panel open.
+  await page.goto(`/?q=${tag}&ind=${encodeURIComponent('Software & Internet')}`);
+  await page.waitFor(`document.querySelectorAll('#alumniGrid .alumni-card').length === 1 && !document.getElementById('moreFilters').hidden && document.getElementById('industryFilter').value === 'Software & Internet'`, { message: 'filters restored from the URL' });
+  await page.click('#clearFiltersBtn');
+  await page.waitFor(`document.getElementById('searchInput').value === '' && document.getElementById('moreFiltersCount').hidden`, { message: 'cleared' });
+});
+
+scenario('volunteer pool: a graduate joins from the page, a student finds and invites them, the profile shows it', async (page) => {
+  const grad = verified(await member('ALUMNI', { name: 'Selin Gönüllü', company: 'Baykar', graduationYear: 2012 }));
+  const student = verified(await member('STUDENT', { name: 'Kaan Davet' }));
+
+  await page.signIn(grad);
+  await page.goto('/volunteers#offer');
+  await page.waitFor(`document.getElementById('offerForm')`, { message: 'offer form' });
+  await page.eval(`document.getElementById('offerForm').requestSubmit(), true`);
+  await page.waitFor(`document.getElementById('offerMsg').textContent.includes('at least one')`, { message: 'needs a kind' });
+  await page.eval(`document.querySelector('#offerForm input[value="SPEAKER"]').click(), document.querySelector('#offerForm input[value="INTERNSHIP"]').click(), true`);
+  await page.fill('#offerTopics', 'Drone software, avionics careers');
+  await page.eval(`document.getElementById('offerForm').requestSubmit(), true`);
+  await page.waitFor(`document.getElementById('offerMsg')?.textContent.includes('You are in the pool') && document.getElementById('leavePool')`, { message: 'joined' });
+  await page.waitFor(`[...document.querySelectorAll('.vol-card')].some((c) => c.textContent.includes('Selin Gönüllü') && c.textContent.includes('Edit your offer'))`, { message: 'own card' });
+
+  // A student filters the pool in Turkish and sends an invitation, which becomes a conversation.
+  await page.signIn(student, { lang: 'tr' });
+  await page.goto('/volunteers?kind=INTERNSHIP');
+  await page.waitFor(`document.querySelector('h1').textContent === 'Gönüllü havuzu' && [...document.querySelectorAll('.vol-card')].some((c) => c.textContent.includes('Selin Gönüllü') && c.textContent.includes('Staj imkânı'))`, { message: 'pool in Turkish' });
+  await page.click(`.vol-card [data-invite="${grad.alumni.id}"]`);
+  await page.waitFor(`document.getElementById('inviteDialog').open && document.getElementById('inviteMsg').value.includes('Merhaba Selin')`, { message: 'invite drafted in Turkish' });
+  await page.fill('#inviteDate', '12 Mart, 14:00');
+  await page.eval(`document.getElementById('inviteForm').requestSubmit(), true`);
+  await page.waitFor(`document.querySelector('#inviteMsgState a[href^="/messages?c="]')`, { message: 'invitation sent' });
+  const convs = await api('GET', '/api/me/conversations', { token: grad.token });
+  assert.ok(JSON.stringify(convs.json).includes('12 Mart, 14:00'), 'the graduate received the invitation as a message');
+
+  await page.goto(`/people/${grad.alumni.id}`);
+  await page.waitFor(`document.body.textContent.includes('Konuk konuşmacı') && document.body.textContent.includes('Drone software')`, { message: 'profile lists the offer' });
+});
+
+scenario('surveys: an admin writes and opens one, a graduate is notified, answers and sees results; students are not asked', async (page) => {
+  const grad = verified(await member('ALUMNI', { name: 'Burcu Anket', graduationYear: 2016 }));
+  const student = verified(await member('STUDENT', { name: 'Okan Anket' }));
+  const title = `Reunion survey ${Date.now().toString(36)}`;
+
+  await page.signIn(admin);
+  await page.goto('/surveys?new=1');
+  await page.waitFor(`document.getElementById('editForm')`, { message: 'editor' });
+  await page.fill('#eTitle', title);
+  await page.eval(`(() => { const s = document.getElementById('eAud'); s.value = 'ALUMNI'; return true; })()`);
+  await page.fill('.sv-eq[data-i="0"] [data-f="text"]', 'Which city should host it?');
+  await page.fill('.sv-eq[data-i="0"] [data-f="options"]', 'Istanbul\nAnkara\nIzmir');
+  await page.click('#addQ');
+  await page.eval(`(() => { const s = document.querySelector('.sv-eq[data-i="1"] [data-f="type"]'); s.value = 'scale'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await page.waitFor(`document.querySelector('.sv-eq[data-i="1"] [data-f="low"]') && document.querySelector('.sv-eq[data-i="0"] [data-f="options"]').value.includes('Ankara')`, { message: 'scale question, first kept' });
+  await page.fill('.sv-eq[data-i="1"] [data-f="text"]', 'How much would you enjoy it?');
+  await page.eval(`document.getElementById('editForm').requestSubmit(), true`);
+  await page.waitFor(`/^\\/surveys\\/\\d+$/.test(location.pathname) && document.querySelector('.sv-admin [data-act="open"]')`, { message: 'saved as draft' });
+  const surveyId = await page.eval(`location.pathname.split('/').pop()`);
+  assert.equal((await api('GET', `/api/surveys/${surveyId}`, { token: grad.token })).status, 404, 'drafts are hidden');
+  await page.click('.sv-admin [data-act="open"]');
+  await page.waitFor(`document.querySelector('.sv-admin [data-act="close"]')`, { message: 'opened' });
+
+  const bell = await api('GET', '/api/me/notifications', { token: grad.token });
+  assert.ok(bell.json.notifications.some((n) => n.type === 'survey' && n.data.surveyId === surveyId), 'graduate notified');
+  const sBell = await api('GET', '/api/me/notifications', { token: student.token });
+  assert.ok(!sBell.json.notifications.some((n) => n.type === 'survey' && n.data.surveyId === surveyId), 'students not asked');
+
+  await page.signIn(grad, { lang: 'tr' });
+  await page.goto('/surveys');
+  await page.waitFor(`document.querySelector('h1').textContent === 'Anketler' && [...document.querySelectorAll('.sv-item')].some((i) => i.textContent.includes('${title}') && i.textContent.includes('Yanıtla'))`, { message: 'listed in Turkish' });
+  await page.goto(`/surveys/${surveyId}`);
+  await page.waitFor(`document.getElementById('answerForm')`, { message: 'answer form' });
+  await page.eval(`document.getElementById('answerForm').requestSubmit(), true`);
+  await page.waitFor(`document.getElementById('answerMsg').textContent.includes('Lütfen 1. soruyu yanıtla') && document.querySelector('.sv-q.invalid')`, { message: 'required question flagged in Turkish' });
+  await page.eval(`document.querySelector('input[name="q1"][value="1"]').click(), document.querySelector('input[name="q2"][value="5"]').click(), true`);
+  await page.eval(`document.getElementById('answerForm').requestSubmit(), true`);
+  await page.waitFor(`document.querySelector('.sv-note')?.textContent.includes('Teşekkürler') && document.querySelector('.sv-bar.mine') && document.body.textContent.includes('Ortalama: 5 üzerinden 5')`, { message: 'results after answering' });
+
+  await page.goto('/404-blank');
+  await page.eval(`localStorage.setItem('alumni_lang', 'en'), true`);
+  const csv = await fetch(`${API}/api/admin/surveys/${surveyId}/export.csv`, { headers: { Authorization: `Bearer ${admin.token}` } }).then((r) => r.text());
+  assert.match(csv, /Which city should host it\?/);
+  assert.match(csv, /Ankara/);
+});
+
+scenario('profile score: the dashboard shows what to add with links, saving raises the score, the home page nudges until 80%', async (page) => {
+  const grad = verified(await member('ALUMNI', { name: 'Pelin Puan', graduationYear: 2018 }));
+  await page.signIn(grad, { lang: 'tr' });
+  await page.goto('/');
+  await page.waitFor(`!document.getElementById('profileNudge').hidden && /Profilin %\\d+ tamamlandı/.test(document.getElementById('profileNudgeTitle').textContent)`, { message: 'home page nudge in Turkish' });
+  const before = (await api('GET', '/api/me/profile-score', { token: grad.token })).json.score;
+
+  await page.signIn(grad, { lang: 'en' });
+  await page.goto('/alumni-portal');
+  await page.waitFor(`[...document.querySelectorAll('#apMissing a')].some((a) => a.textContent === 'Choose your industry')`, { message: 'missing items listed' });
+  await page.fill('#apCompany', 'Getir');
+  await page.fill('#apRole', 'Product Manager');
+  await page.eval(`(() => { const s = document.getElementById('apIndustry'); s.value = 'Retail & E-commerce'; s.dispatchEvent(new Event('change')); return true; })()`);
+  await page.waitFor(`![...document.querySelectorAll('#apMissing a')].some((a) => a.textContent === 'Choose your industry')`, { message: 'updates while typing' });
+  await page.eval(`document.getElementById('alumniProfileForm').requestSubmit(), true`);
+  await page.waitFor(`document.getElementById('alumniAlert').textContent.includes('Profile saved')`, { message: 'saved' });
+  const after = (await api('GET', '/api/me/profile-score', { token: grad.token })).json;
+  assert.ok(after.score >= before + 22, `score ${before} → ${after.score}`);
+  assert.equal(after.items.find((i) => i.key === 'industry').done, true);
+  await page.waitFor(`document.getElementById('apStrength').textContent === '${after.score}%'`, { message: 'dashboard shows the saved score' });
+
+  // Closing the reminder hides it for a while.
+  await page.goto('/');
+  await page.waitFor(`!document.getElementById('profileNudge').hidden`, { message: 'still below 80%' });
+  await page.click('#profileNudgeClose');
+  await page.goto('/');
+  await new Promise((r) => setTimeout(r, 800));
+  assert.equal(await page.eval(`document.getElementById('profileNudge').hidden`), true);
+});
+
 scenario('accessibility: pages have names for every control, alt text, a language and enough contrast, in both themes', async (page) => {
   const student = verified(await member('STUDENT', { name: 'Ada Erişim' }));
   const runs = [
-    [null, ['/', '/news', '/events', '/groups', '/classes', '/stories', '/integrations', '/login', '/register', '/reset-password', '/privacy', '/nope']],
-    [student, ['/student', '/profile', '/messages', '/mentorship', '/referrals', '/groups']],
-    [admin, ['/admin', '/admin/mail', '/alumni-portal']]
+    [null, ['/', '/news', '/events', '/groups', '/classes', '/stories', '/volunteers', '/integrations', '/login', '/register', '/reset-password', '/privacy', '/nope']],
+    [student, ['/student', '/profile', '/messages', '/mentorship', '/referrals', '/groups', '/surveys', '/volunteers']],
+    [admin, ['/admin', '/admin/mail', '/alumni-portal', '/surveys?new=1']]
   ];
   const failures = [];
   for (const theme of ['light', 'dark']) {

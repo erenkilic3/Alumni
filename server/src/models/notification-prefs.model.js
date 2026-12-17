@@ -21,6 +21,7 @@ const CATEGORIES = {
   events: { types: ['event', 'event_changed', 'event_cancelled'] },
   groups: { types: ['group_post', 'group_event'] },
   announcements: { types: ['announcement'] },
+  surveys: { types: ['survey'] },
   admin: { types: ['report_filed', 'verification_request', 'story_submitted', 'system_error'], adminOnly: true }
 };
 // Account notices (verification outcome) are always delivered.

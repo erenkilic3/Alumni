@@ -119,6 +119,8 @@
     .strength-bar span { display: block; height: 100%; width: 0; background: var(--green); transition: width var(--ease); }
     .strength-todo { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
     .strength-todo li { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--surface-tint); color: var(--ink-soft); }
+    .strength-todo li a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+    .strength-todo li .muted { font-size: 11px; }
     .strength.complete .strength-todo { display: none; }
     .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   </style>
@@ -181,7 +183,7 @@
 
           <div class="strength" id="apStrengthBox">
             <div class="strength-head"><strong>Profile strength</strong><span id="apStrength">0%</span></div>
-            <div class="strength-bar"><span id="apStrengthBar"></span></div>
+            <div class="strength-bar" role="progressbar" aria-label="Profile strength" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="apStrengthBar"></span></div>
             <ul class="strength-todo" id="apMissing"></ul>
           </div>
 
@@ -206,6 +208,35 @@
                 <label for="apLocation">Location</label>
                 <input id="apLocation" placeholder="e.g. Remote / Istanbul">
               </div>
+            </div>
+            <div class="form-group">
+              <label for="apIndustry">Industry</label>
+              <select id="apIndustry">
+                <option value="">Choose your industry</option>
+                <option value="Software &amp; Internet">Software &amp; Internet</option>
+                <option value="Telecommunications">Telecommunications</option>
+                <option value="Finance &amp; Banking">Finance &amp; Banking</option>
+                <option value="Consulting">Consulting</option>
+                <option value="Manufacturing">Manufacturing</option>
+                <option value="Automotive">Automotive</option>
+                <option value="Defense &amp; Aerospace">Defense &amp; Aerospace</option>
+                <option value="Energy">Energy</option>
+                <option value="Construction &amp; Real Estate">Construction &amp; Real Estate</option>
+                <option value="Healthcare">Healthcare</option>
+                <option value="Pharmaceuticals">Pharmaceuticals</option>
+                <option value="Education">Education</option>
+                <option value="Research">Research</option>
+                <option value="Government &amp; Public Sector">Government &amp; Public Sector</option>
+                <option value="Law">Law</option>
+                <option value="Media &amp; Advertising">Media &amp; Advertising</option>
+                <option value="Retail &amp; E-commerce">Retail &amp; E-commerce</option>
+                <option value="Logistics &amp; Transportation">Logistics &amp; Transportation</option>
+                <option value="Tourism &amp; Hospitality">Tourism &amp; Hospitality</option>
+                <option value="Food &amp; Agriculture">Food &amp; Agriculture</option>
+                <option value="Non-profit">Non-profit</option>
+                <option value="Arts &amp; Design">Arts &amp; Design</option>
+                <option value="Other">Other</option>
+              </select>
             </div>
             <div class="form-group">
               <label for="apSkills">Skills</label>
@@ -233,6 +264,7 @@
               <input type="checkbox" id="apIsMentor" checked>
               <span>Open to mentoring students</span>
             </label>
+            <p class="muted" style="margin:-6px 0 16px;font-size:13px;">Want to give a talk, host an intern or sit on a project jury? <a href="/volunteers#offer">Join the volunteer pool</a></p>
             <button type="submit" class="btn btn-primary">Save profile</button>
           </form>
         </section>
@@ -325,26 +357,62 @@
         if (linkedAlumniId) link.href = '/people/' + encodeURIComponent(linkedAlumniId);
       }
 
+      // Profile completeness: the same items and weights as GET /api/me/profile-score.
+      // Fields on this form update as you type; the rest (email, verification, volunteer pool) come from the server.
+      let serverScore = null;
+      async function refreshScore() {
+        try {
+          const r = await fetch(API_BASE + '/api/me/profile-score', { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+          if (r.ok) serverScore = await r.json();
+        } catch (e) { /* keep the local view */ }
+        updateStrength();
+      }
       function updateStrength() {
         const val = (id) => document.getElementById(id).value.trim();
-        const checks = [
-          [hasPhoto(), 'Add a photo'],
-          [Boolean(val('apCompany')), 'Add your company'],
-          [Boolean(val('apRole')), 'Add your job title'],
-          [Boolean(val('apLocation')), 'Add your city'],
-          [val('apSkills').split(',').filter(s => s.trim()).length >= 3, 'List 3+ skills'],
-          [val('apBio').length >= 60, 'Write a short bio'],
-          [document.querySelectorAll('#apExperience .exp-item').length > 0, 'Add your experience'],
-          [Boolean(val('apLinkedin')), 'Add your LinkedIn'],
-          [document.getElementById('apIsMentor').checked, 'Offer mentoring']
-        ];
-        const done = checks.filter(c => c[0]).length;
-        const pct = Math.round((done / checks.length) * 100);
+        const server = {};
+        ((serverScore && serverScore.items) || []).forEach(i => { server[i.key] = i; });
+        const local = {
+          photo: hasPhoto(),
+          headline: Boolean(val('apCompany') && val('apRole')),
+          bio: val('apBio').length >= 60,
+          location: Boolean(val('apLocation')),
+          industry: Boolean(val('apIndustry')),
+          skills: val('apSkills').split(',').filter(s => s.trim()).length >= 3,
+          experience: document.querySelectorAll('#apExperience .exp-item').length > 0,
+          links: Boolean(val('apLinkedin') || val('apWebsite')),
+          giveBack: document.getElementById('apIsMentor').checked || Boolean(server.giveBack && server.giveBack.done)
+        };
+        const items = serverScore && serverScore.items && serverScore.hasProfile
+          ? serverScore.items.map(i => ({ ...i, done: i.key in local ? local[i.key] : i.done }))
+          : [
+              ['photo', 'Add a photo', 15], ['headline', 'Add your job title and company', 15], ['bio', 'Write a short bio', 15],
+              ['location', 'Add your city', 8], ['industry', 'Choose your industry', 7], ['skills', 'List 3 or more skills', 10],
+              ['experience', 'Add your work experience', 10], ['links', 'Add your LinkedIn or website', 5],
+              ['email', 'Confirm your email address', 5], ['verified', 'Get verified as a graduate', 5], ['giveBack', 'Offer mentoring or join the volunteer pool', 5]
+            ].map(([key, label, weight]) => ({ key, label, weight, done: Boolean(local[key]), href: '' }));
+        const pct = Math.min(100, items.reduce((sum, i) => sum + (i.done ? i.weight : 0), 0));
         document.getElementById('apStrength').textContent = pct === 100 ? 'Complete' : pct + '%';
         document.getElementById('apStrengthBar').style.width = pct + '%';
-        document.getElementById('apMissing').innerHTML = checks.filter(c => !c[0]).map(c => `<li>${esc(c[1])}</li>`).join('');
+        document.getElementById('apStrengthBar').parentElement.setAttribute('aria-valuenow', String(pct));
+        document.getElementById('apMissing').innerHTML = items.filter(i => !i.done).map(i => {
+          const href = i.href || '';
+          // Links into this page scroll to the field; others open the right page.
+          return href && !href.startsWith('/alumni-portal')
+            ? `<li><a href="${esc(href)}">${esc(i.label)}</a> <span class="muted">+${i.weight}</span></li>`
+            : `<li><a href="${esc(href.replace('/alumni-portal', '') || '#')}" data-focus="${esc(href.split('#')[1] || '')}">${esc(i.label)}</a> <span class="muted">+${i.weight}</span></li>`;
+        }).join('');
         document.getElementById('apStrengthBox').classList.toggle('complete', pct === 100);
       }
+      document.getElementById('apMissing').addEventListener('click', (e) => {
+        const a = e.target.closest('a[data-focus]');
+        if (!a) return;
+        const el = a.dataset.focus && document.getElementById(a.dataset.focus);
+        if (!el) return;
+        e.preventDefault();
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        const field = el.matches('input,select,textarea') ? el : el.querySelector('input,select,textarea,button,label');
+        if (field) field.focus({ preventScroll: true });
+      });
 
       // Square-crop and shrink in the browser so uploads stay small.
       async function resizeImage(file) {
@@ -399,7 +467,7 @@
         if (res.ok) { currentAvatar = ''; renderPhoto(); updateStrength(); }
       });
 
-      ['apCompany', 'apRole', 'apLocation', 'apSkills', 'apBio', 'apIsMentor', 'apLinkedin'].forEach(id => {
+      ['apCompany', 'apRole', 'apLocation', 'apIndustry', 'apSkills', 'apBio', 'apIsMentor', 'apLinkedin', 'apWebsite'].forEach(id => {
         document.getElementById(id).addEventListener('input', updateStrength);
         document.getElementById(id).addEventListener('change', updateStrength);
       });
@@ -524,6 +592,9 @@
           document.getElementById('apCompany').value = a.company || '';
           document.getElementById('apRole').value = a.role || '';
           document.getElementById('apLocation').value = a.location || '';
+          const indSel = document.getElementById('apIndustry');
+          if (a.industry && ![...indSel.options].some(o => o.value === a.industry)) indSel.add(new Option(a.industry, a.industry));
+          indSel.value = a.industry || '';
           document.getElementById('apSkills').value = Array.isArray(a.skills) ? a.skills.join(', ') : (a.skills || '');
           document.getElementById('apBio').value = (a.bio && a.bio !== 'New alumni profile.') ? a.bio : '';
           document.getElementById('apIsMentor').checked = Boolean(a.isMentor);
@@ -531,7 +602,7 @@
         }
         loadExtras();
         renderPhoto();
-        updateStrength();
+        refreshScore();
 
         const jobs = jobsRes.jobs || [];
         document.getElementById('myJobsList').innerHTML = jobs.length
@@ -564,6 +635,7 @@
           company: document.getElementById('apCompany').value.trim(),
           role: document.getElementById('apRole').value.trim(),
           location: document.getElementById('apLocation').value.trim(),
+          industry: document.getElementById('apIndustry').value,
           skills: document.getElementById('apSkills').value.trim(),
           bio: document.getElementById('apBio').value.trim(),
           isMentor: document.getElementById('apIsMentor').checked
@@ -585,6 +657,7 @@
           alertEl.className = 'alert visible';
           alertEl.textContent = 'Profile saved.';
           renderPhoto();
+          refreshScore();
         } catch (err) {
           alertEl.className = 'alert visible error';
           alertEl.textContent = err.message;

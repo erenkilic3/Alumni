@@ -115,7 +115,76 @@ async function loadAlumni() {
   }
   alumniLoaded = true;
   addMissingDepartments();
+  populateDirectoryFilters();
   renderAlumni();
+}
+
+/** Search that ignores case, accents and Turkish dotted/dotless i: "istanbul" finds "İstanbul". */
+function foldText(value) {
+  return String(value || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
+}
+
+// The address the page opened with: other lists (jobs) may rewrite the URL before the directory loads.
+const INITIAL_URL_PARAMS = new URLSearchParams(window.location.search);
+
+/** Years, cities, industries, companies and skills come from the profiles themselves. */
+function populateDirectoryFilters() {
+  const params = INITIAL_URL_PARAMS;
+  const fill = (id, values, keepFirst = true) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const current = el.value;
+    const first = keepFirst && el.tagName === 'SELECT' ? el.options[0] : null;
+    el.innerHTML = '';
+    if (first) el.appendChild(first);
+    values.forEach((v) => el.appendChild(new Option(v, v)));
+    if ([...(el.options || [])].some((o) => o.value === current)) el.value = current;
+  };
+  const uniq = (list) => {
+    const seen = new Map();
+    list.map((v) => String(v || '').trim()).filter(Boolean).forEach((v) => { const k = foldText(v); if (!seen.has(k)) seen.set(k, v); });
+    return [...seen.values()].sort((a, b) => a.localeCompare(b, 'tr'));
+  };
+  const years = [...new Set(alumniData.map((a) => Number(a.graduationYear)).filter(Boolean))].sort((a, b) => b - a).map(String);
+  fill('yearFilter', years);
+  fill('cityFilter', uniq(alumniData.map((a) => a.location)));
+  fill('industryFilter', uniq(alumniData.map((a) => a.industry)));
+  const list = (id, values) => {
+    const dl = document.getElementById(id);
+    if (dl) dl.innerHTML = values.slice(0, 300).map((v) => `<option value="${escapeAttr(v)}"></option>`).join('');
+  };
+  list('companyList', uniq(alumniData.map((a) => a.company)));
+  list('skillList', uniq(alumniData.flatMap((a) => a.skills || [])));
+  // Values in the URL may only exist now that the options do.
+  [['year', 'yearFilter'], ['city', 'cityFilter'], ['ind', 'industryFilter']].forEach(([key, id]) => {
+    const el = document.getElementById(id);
+    const wanted = params.get(key);
+    if (el && wanted && [...el.options].some((o) => o.value === wanted)) el.value = wanted;
+  });
+  updateMoreFiltersCount();
+}
+
+const MORE_FILTERS = [['cityFilter', 'All'], ['industryFilter', 'All'], ['companyFilter', ''], ['skillFilter', ''], ['volunteerFilter', 'All'], ['sortFilter', 'new']];
+
+function updateMoreFiltersCount() {
+  const n = MORE_FILTERS.filter(([id, empty]) => { const el = document.getElementById(id); return el && String(el.value || '').trim() !== empty; }).length;
+  const badge = document.getElementById('moreFiltersCount');
+  if (!badge) return;
+  badge.hidden = n === 0;
+  badge.textContent = String(n);
+  // Open the panel when a shared link already uses one of its filters.
+  const panel = document.getElementById('moreFilters');
+  if (n && panel && panel.hidden && !updateMoreFiltersCount.opened) {
+    updateMoreFiltersCount.opened = true;
+    panel.hidden = false;
+    document.getElementById('moreFiltersBtn').setAttribute('aria-expanded', 'true');
+  }
+}
+
+/** Rough completeness from what the directory shows, for sorting. */
+function cardCompleteness(a) {
+  return [realAvatar(a.avatar), a.role && a.company, a.bio && a.bio !== 'New alumni profile.' && a.bio.length >= 60, a.location, a.industry, (a.skills || []).length >= 3, a.verified, a.isMentor || (a.volunteer || []).length]
+    .filter(Boolean).length;
 }
 
 /** Departments typed in by members that the fixed list doesn't cover still need to be filterable. */
@@ -134,7 +203,7 @@ function addMissingDepartments() {
   }
   extra.forEach(d => group.appendChild(new Option(d, d)));
   // A department in the URL may only exist now.
-  const wanted = new URLSearchParams(window.location.search).get('dept');
+  const wanted = INITIAL_URL_PARAMS.get('dept');
   if (wanted && select.value !== wanted && [...select.options].some(o => o.value === wanted)) select.value = wanted;
 }
 
@@ -738,6 +807,12 @@ const URL_FILTERS = [
   ['year', 'yearFilter', 'value'],
   ['mentor', 'mentorFilter', 'checked'],
   ['verified', 'verifiedFilter', 'checked'],
+  ['city', 'cityFilter', 'value'],
+  ['ind', 'industryFilter', 'value'],
+  ['co', 'companyFilter', 'value'],
+  ['skill', 'skillFilter', 'value'],
+  ['vol', 'volunteerFilter', 'value'],
+  ['sort', 'sortFilter', 'value'],
   ['jq', 'jobSearchInput', 'value'],
   ['type', 'jobTypeFilter', 'value'],
   ['saved', 'savedFilter', 'checked']
@@ -770,7 +845,7 @@ function syncFiltersToUrl() {
     if (!el) return;
     if (prop === 'checked') { if (el.checked) params.set(key, '1'); return; }
     const value = String(el.value || '').trim();
-    if (value && value !== 'All') params.set(key, value);
+    if (value && value !== 'All' && !(key === 'sort' && value === 'new')) params.set(key, value);
   });
   const query = params.toString();
   const next = window.location.pathname + (query ? '?' + query : '') + window.location.hash;
@@ -783,24 +858,45 @@ function syncFiltersToUrl() {
 // Filtering & Rendering
 // ==========================================================================
 function getFilteredAlumni() {
-  const search = document.getElementById('searchInput').value.trim().toLowerCase();
-  const dept = document.getElementById('deptFilter').value;
-  const year = document.getElementById('yearFilter').value;
+  const val = (id) => { const el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
+  const words = foldText(val('searchInput')).split(/\s+/).filter(Boolean);
+  const dept = val('deptFilter') || 'All';
+  const year = val('yearFilter') || 'All';
   const mentorOnly = document.getElementById('mentorFilter').checked;
   const verifiedOnly = Boolean(document.getElementById('verifiedFilter') && document.getElementById('verifiedFilter').checked);
+  const city = val('cityFilter') || 'All';
+  const industry = val('industryFilter') || 'All';
+  const company = foldText(val('companyFilter'));
+  const skill = foldText(val('skillFilter'));
+  const volunteer = val('volunteerFilter') || 'All';
+  const sort = val('sortFilter') || 'new';
 
-  return alumniData.filter(item => {
-    const matchesSearch = !search ||
-      [item.name, item.company, item.role, item.department, item.location]
-        .some(v => String(v || '').toLowerCase().includes(search)) ||
-      (item.skills && item.skills.some(s => s.toLowerCase().includes(search)));
-
-    const matchesDept = dept === 'All' || item.department === dept;
-    const matchesYear = year === 'All' || item.graduationYear.toString() === year;
-    const matchesMentor = !mentorOnly || item.isMentor;
-
-    return matchesSearch && matchesDept && matchesYear && matchesMentor && (!verifiedOnly || item.verified);
+  const list = alumniData.filter(item => {
+    // Every word must appear somewhere: "data istanbul" finds data scientists in Istanbul.
+    if (words.length) {
+      const hay = foldText([item.name, item.company, item.role, item.department, item.location, item.industry, item.bio, (item.skills || []).join(' '), item.graduationYear].join(' '));
+      if (!words.every(w => hay.includes(w))) return false;
+    }
+    if (dept !== 'All' && item.department !== dept) return false;
+    if (year !== 'All' && String(item.graduationYear) !== year) return false;
+    if (mentorOnly && !item.isMentor) return false;
+    if (verifiedOnly && !item.verified) return false;
+    if (city !== 'All' && foldText(item.location) !== foldText(city)) return false;
+    if (industry !== 'All' && foldText(item.industry) !== foldText(industry)) return false;
+    if (company && !foldText(item.company).includes(company)) return false;
+    if (skill && !(item.skills || []).some(s => foldText(s).includes(skill))) return false;
+    const kinds = item.volunteer || [];
+    if (volunteer === 'ANY' && !kinds.length) return false;
+    if (volunteer !== 'All' && volunteer !== 'ANY' && !kinds.includes(volunteer)) return false;
+    return true;
   });
+
+  const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'tr');
+  if (sort === 'name') list.sort(byName);
+  else if (sort === 'yearDesc') list.sort((a, b) => (b.graduationYear - a.graduationYear) || byName(a, b));
+  else if (sort === 'yearAsc') list.sort((a, b) => (a.graduationYear - b.graduationYear) || byName(a, b));
+  else if (sort === 'complete') list.sort((a, b) => (cardCompleteness(b) - cardCompleteness(a)) || byName(a, b));
+  return list;
 }
 
 // Shown next to the names of members the school has verified.
@@ -854,6 +950,7 @@ function renderAlumni() {
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
           ${h(item.location)}
         </span>` : ''}
+        ${(item.volunteer || []).length ? `<span class="volunteer-tag"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.3l7.8-7.8 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>Volunteer</span>` : ''}
       </div>
 
       ${item.bio && item.bio !== 'New alumni profile.' ? `<p class="alumni-bio">${h(item.bio)}</p>` : ''}
@@ -1098,6 +1195,32 @@ function setupEventListeners() {
   document.getElementById('mentorFilter').addEventListener('change', renderAlumni);
   const verifiedFilter = document.getElementById('verifiedFilter');
   if (verifiedFilter) verifiedFilter.addEventListener('change', renderAlumni);
+
+  // More filters: city, industry, company, skill, volunteering, sort order
+  const moreBtn = document.getElementById('moreFiltersBtn');
+  const morePanel = document.getElementById('moreFilters');
+  if (moreBtn && morePanel) {
+    moreBtn.addEventListener('click', () => {
+      morePanel.hidden = !morePanel.hidden;
+      moreBtn.setAttribute('aria-expanded', String(!morePanel.hidden));
+      updateMoreFiltersCount.opened = true;
+      if (!morePanel.hidden) document.getElementById('cityFilter')?.focus();
+    });
+    MORE_FILTERS.forEach(([id]) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => { updateMoreFiltersCount(); renderAlumni(); });
+    });
+    document.getElementById('clearFiltersBtn')?.addEventListener('click', () => {
+      MORE_FILTERS.forEach(([id, empty]) => { const el = document.getElementById(id); if (el) el.value = empty; });
+      ['deptFilter', 'yearFilter'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = 'All'; });
+      ['mentorFilter', 'verifiedFilter'].forEach((id) => { const el = document.getElementById(id); if (el) el.checked = false; });
+      searchInput.value = '';
+      clearSearchBtn.style.display = 'none';
+      updateMoreFiltersCount();
+      renderAlumni();
+    });
+  }
 
   // Job Filter Listeners
   const jobSearchInput = document.getElementById('jobSearchInput');

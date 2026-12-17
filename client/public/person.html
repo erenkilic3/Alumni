@@ -345,6 +345,8 @@
         });
       }
 
+      const VOLUNTEER_KIND = { SPEAKER: 'Guest speaker', CAREER_TALK: 'Career chat', INTERNSHIP: 'Internships', JOB_SHADOW: 'Job shadowing', JURY: 'Project jury', WORKSHOP: 'Workshop' };
+
       function render(p, jobs, similar) {
         const user = currentUser();
         const first = p.name.split(' ')[0];
@@ -396,6 +398,13 @@
                     ${x.description ? `<p class="t-desc user-content">${esc(x.description)}</p>` : ''}
                   </li>`).join('')}
                 </ol>
+              </section>` : ''}
+              ${p.volunteer && p.volunteer.kinds && p.volunteer.kinds.length ? `
+              <section class="person-section">
+                <h2>Volunteers for</h2>
+                <div class="skill-list">${p.volunteer.kinds.map((k) => `<span class="skill-tag">${esc(VOLUNTEER_KIND[k] || k)}</span>`).join('')}</div>
+                ${p.volunteer.topics ? `<p class="person-bio user-content" style="margin-top:10px">${esc(p.volunteer.topics)}</p>` : ''}
+                <p class="muted-note"><a href="/volunteers?q=${encodeURIComponent(p.name)}">Invite from the volunteer pool</a></p>
               </section>` : ''}
               <section class="person-section">
                 <h2>Skills</h2>

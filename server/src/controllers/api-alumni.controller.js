@@ -29,7 +29,9 @@ class ApiAlumniController {
       const alumni = await this.model.findAll({ department, year, mentorOnly, search });
       // Verified graduates get a badge on their card (and can be listed on their own).
       const verifiedIds = await require('../models/user.model').verifiedIds().catch(() => new Set());
-      const marked = alumni.map((a) => ({ ...a, verified: Boolean(a.userId && verifiedIds.has(String(a.userId))) }));
+      // Volunteer-pool offers show on the card and can be filtered on.
+      const volunteerKinds = await require('../models/volunteer.model').kindsByAlumni().catch(() => new Map());
+      const marked = alumni.map((a) => ({ ...a, verified: Boolean(a.userId && verifiedIds.has(String(a.userId))), volunteer: volunteerKinds.get(String(a.id)) || [] }));
       const wanted = ['1', 'true'].includes(String(req.query.verified || '')) ? marked.filter((a) => a.verified) : marked;
       const { items, pagination } = paginate(wanted, req.query);
       return res.status(200).json({
@@ -73,10 +75,12 @@ class ApiAlumniController {
       // Links and work experience live in their own table.
       const { ProfileExtras } = require('../models/profile.model');
       const extras = await ProfileExtras.get(alumni.id).catch(() => ProfileExtras.empty());
+      const offer = await require('../models/volunteer.model').get(alumni.id).catch(() => null);
+      const volunteer = offer ? { kinds: offer.kinds, topics: offer.topics, availability: offer.availability } : null;
 
       return res.status(200).json({
         success: true,
-        alumni: { ...alumni, ...extras, verified, emailConfirmed }
+        alumni: { ...alumni, ...extras, verified, emailConfirmed, volunteer }
       });
     } catch (err) {
       return res.status(500).json({

@@ -1103,3 +1103,30 @@ h1, h2, .hero-title { text-wrap: balance; }
 
 /* Count badges on admin tabs: the dark theme's red is light, so the number is dark (contrast 7:1). */
 [data-theme="dark"] .tab-count { color: #1a0f10; }
+
+/* Directory: advanced filters */
+.directory-header-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.more-filters-btn { height: 40px; display: inline-flex; align-items: center; gap: 6px; }
+.more-filters-btn .filter-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--ink); color: var(--surface); font-size: 12px; font-weight: 700; }
+.more-filters { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
+.more-filters[hidden] { display: none; }
+.more-filters .select-group select, .more-filters .select-group input { width: 100%; }
+.more-filters .select-group input { height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 14px; outline: 0; }
+.more-filters .select-group input:focus { border-color: var(--green); box-shadow: 0 0 0 3px var(--green-wash); }
+.more-filters-foot { display: flex; align-items: flex-end; }
+.alumni-card .volunteer-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-soft); }
+@media (max-width: 760px) {
+  .more-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .more-filters .select-group input { font-size: 16px; }
+}
+@media (max-width: 380px) { .more-filters { grid-template-columns: 1fr; } }
+
+/* Directory: profile completeness reminder */
+.profile-nudge { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 14px; padding: 14px 44px 14px 16px; position: relative; border: 1px solid var(--line); border-left: 4px solid var(--clay, #8b2635); border-radius: var(--radius, 8px); background: var(--surface); }
+.profile-nudge[hidden] { display: none; }
+.profile-nudge-text { display: grid; gap: 2px; flex: 1 1 260px; min-width: 0; font-size: 14px; }
+.profile-nudge-text span { color: var(--ink-soft); }
+.profile-nudge-bar { flex: 0 1 160px; height: 8px; border-radius: 4px; background: var(--surface-tint); overflow: hidden; }
+.profile-nudge-bar span { display: block; height: 100%; width: 0; background: var(--clay, #8b2635); border-radius: 4px; }
+.profile-nudge-close { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 22px; cursor: pointer; }
+.profile-nudge-close:hover { background: var(--surface-tint); color: var(--ink); }

@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#111418">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <title>Volunteer pool — AlumniSphere</title>
+  <meta name="description" content="Graduates who give talks, host interns, sit on project juries and run workshops for students.">
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/fonts/inter.css">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    .vol-page { flex: 1 0 auto; padding: 40px 0 80px; }
+    .vol-head { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; }
+    .vol-head h1 { margin: 0; font-size: clamp(28px, 3.4vw, 38px); }
+    .vol-head p { margin: 8px 0 0; color: var(--muted); font-size: 16px; max-width: 640px; }
+
+    .vol-filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-top: 26px; }
+    .vol-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .vol-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 13px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface, #fff); color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; }
+    .vol-chip[aria-pressed="true"] { background: var(--ink); color: var(--surface, #fff); border-color: var(--ink); }
+    .vol-chip .n { font-size: 12px; opacity: .75; }
+    .vol-tools { display: flex; flex-wrap: wrap; gap: 10px; flex: 1 1 100%; }
+    .vol-tools input, .vol-tools select { min-height: 40px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface, #fff); color: var(--ink); font: inherit; font-size: 15px; }
+    .vol-tools input { flex: 0 1 340px; min-width: 0; }
+
+    .vol-count { margin: 18px 0 0; color: var(--muted); font-size: 14px; }
+    .vol-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; margin-top: 14px; }
+    .vol-card { display: flex; flex-direction: column; gap: 12px; padding: 20px 22px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface, #fff); }
+    .vol-top { display: flex; gap: 12px; align-items: center; }
+    .vol-avatar { width: 46px; height: 46px; border-radius: 50%; flex: 0 0 auto; display: grid; place-items: center; font-size: 15px; font-weight: 700; background: var(--surface-tint, #efe9dd); color: var(--ink); overflow: hidden; }
+    .vol-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .vol-who { min-width: 0; }
+    .vol-who a { font-weight: 700; color: var(--ink); text-decoration: none; }
+    .vol-who a:hover { text-decoration: underline; }
+    .vol-who small { display: block; color: var(--muted); font-size: 13px; line-height: 1.4; }
+    .vol-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+    .vol-kind { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--surface-tint, #efe9dd); color: var(--ink); }
+    .vol-topics { margin: 0; font-size: 15px; line-height: 1.55; }
+    .vol-note { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; white-space: pre-wrap; }
+    .vol-foot { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 4px; font-size: 13px; color: var(--muted); }
+
+    .vol-offer { margin-top: 40px; padding: 22px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface, #fff); max-width: 820px; scroll-margin-top: 90px; }
+    .vol-offer h2 { margin: 0 0 6px; font-size: 20px; }
+    .vol-offer > p { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+    .vol-offer fieldset { border: 0; margin: 0; padding: 0; }
+    .vol-offer legend, .vol-offer .lbl { display: block; font-size: 14px; font-weight: 600; margin: 14px 0 8px; }
+    .vol-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+    .vol-check { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+    .vol-check input { margin-top: 3px; }
+    .vol-check span { display: grid; font-size: 14px; }
+    .vol-check small { color: var(--muted); font-size: 13px; }
+    .vol-offer input[type="text"], .vol-offer select, .vol-offer textarea, dialog.vol-dialog input, dialog.vol-dialog select, dialog.vol-dialog textarea { width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg, #fff); color: var(--ink); font: inherit; font-size: 16px; }
+    .vol-offer textarea, dialog.vol-dialog textarea { min-height: 110px; resize: vertical; line-height: 1.55; }
+    .vol-actions { display: flex; gap: 10px; align-items: center; margin-top: 18px; flex-wrap: wrap; }
+    .form-msg { font-size: 14px; }
+    .form-msg.error { color: var(--danger, #b42318); }
+
+    dialog.vol-dialog { width: min(560px, 94vw); padding: 22px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface, #fff); color: var(--ink); }
+    dialog.vol-dialog::backdrop { background: rgba(10, 14, 22, .6); }
+    dialog.vol-dialog h2 { margin: 0 0 4px; font-size: 19px; }
+    dialog.vol-dialog p { margin: 0 0 6px; color: var(--muted); font-size: 14px; }
+    dialog.vol-dialog label { display: block; font-size: 14px; font-weight: 600; margin: 14px 0 6px; }
+    @media (max-width: 760px) {
+      .vol-grid { grid-template-columns: 1fr; }
+      .vol-tools input, .vol-tools select { flex: 1 1 160px; width: auto; }
+    }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="vol-page">
+    <div class="container">
+      <div class="vol-head">
+        <div>
+          <h1>Volunteer pool</h1>
+          <p>Graduates who give their time to students: talks, career chats, internships, job shadowing, project juries and workshops.</p>
+        </div>
+        <a class="btn btn-primary" href="#offer" id="joinBtn">Offer your time</a>
+      </div>
+
+      <div class="vol-filters">
+        <div class="vol-chips" id="kindChips" role="group" aria-label="Way to help"></div>
+        <div class="vol-tools">
+          <input type="search" id="volSearch" placeholder="Search name, topic, company or city" aria-label="Search the volunteer pool">
+          <select id="volAvail" aria-label="Where">
+            <option value="">Online or in person</option>
+            <option value="ONLINE">Online</option>
+            <option value="IN_PERSON">In person</option>
+          </select>
+        </div>
+      </div>
+
+      <p class="vol-count" id="volCount" aria-live="polite">Loading…</p>
+      <div class="vol-grid" id="volGrid"></div>
+
+      <section class="vol-offer" id="offer" aria-labelledby="offerTitle">
+        <h2 id="offerTitle">Offer your time</h2>
+        <p>Choose how you would like to help. Teachers and students will find you here and can send you a message; you decide each time.</p>
+        <div id="offerBody"></div>
+      </section>
+    </div>
+  </main>
+
+  <dialog class="vol-dialog" id="inviteDialog" aria-labelledby="inviteTitle">
+    <form method="dialog" id="inviteForm">
+      <h2 id="inviteTitle">Invite</h2>
+      <p id="inviteWho" class="user-content"></p>
+      <label for="inviteKind">What for</label>
+      <select id="inviteKind"></select>
+      <label for="inviteDate">When (optional)</label>
+      <input type="text" id="inviteDate" maxlength="80" placeholder="e.g. a Thursday in March, 14:00">
+      <label for="inviteMsg">Message</label>
+      <textarea id="inviteMsg" maxlength="1800" required></textarea>
+      <div class="vol-actions">
+        <button type="submit" class="btn btn-primary" id="inviteSend" value="send">Send invitation</button>
+        <button type="button" class="btn btn-secondary" id="inviteCancel">Cancel</button>
+        <span class="form-msg" id="inviteMsgState" role="status"></span>
+      </div>
+    </form>
+  </dialog>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const t = (s) => (window.AlumniI18n && window.AlumniI18n.t ? window.AlumniI18n.t(s) : s);
+      const token = () => localStorage.getItem('alumni_auth_token');
+      const user = () => { try { return JSON.parse(localStorage.getItem('alumni_auth_user') || 'null'); } catch (e) { return null; } };
+      // Search ignores case and Turkish letters (ı/i, ş/s, ğ/g…), so "istanbul" finds "İstanbul".
+      const fold = (s) => String(s || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i');
+
+      async function call(method, path, body) {
+        const headers = { Accept: 'application/json' };
+        if (token()) headers.Authorization = 'Bearer ' + token();
+        if (body !== undefined) headers['Content-Type'] = 'application/json';
+        const res = await fetch(API_BASE + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined }).catch(() => null);
+        if (!res) return { ok: false, status: 0, data: { error: 'Could not reach the server. Check your connection.' } };
+        let data = {};
+        try { data = await res.json(); } catch (e) { /* empty */ }
+        return { ok: res.ok, status: res.status, data };
+      }
+
+      const KINDS = [
+        ['SPEAKER', 'Guest speaker', 'Give a talk at school or online'],
+        ['CAREER_TALK', 'Career chat', 'Tell students what your job is really like'],
+        ['INTERNSHIP', 'Internships', 'Host interns at your company'],
+        ['JOB_SHADOW', 'Job shadowing', 'Let a student spend a day with you'],
+        ['JURY', 'Project jury', 'Review student projects and theses'],
+        ['WORKSHOP', 'Workshop', 'Run a hands-on workshop']
+      ];
+      const kindLabel = (k) => (KINDS.find((x) => x[0] === k) || [k, k])[1];
+      const AVAIL = { ONLINE: 'Online', IN_PERSON: 'In person', BOTH: 'Online or in person' };
+      const initials = (n) => String(n || '?').trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+      const photo = (src) => (src && (/^https?:\/\//.test(src) || src.startsWith('/api/avatars/') || src.startsWith('data:image/'))) ? (src.startsWith('/api/') ? API_BASE + src : src) : '';
+
+      const params = new URLSearchParams(location.search);
+      let kind = KINDS.some((k) => k[0] === params.get('kind')) ? params.get('kind') : '';
+      let all = [];
+      let counts = {};
+      let myAlumniId = null;
+
+      const grid = document.getElementById('volGrid');
+      const countEl = document.getElementById('volCount');
+      const search = document.getElementById('volSearch');
+      const avail = document.getElementById('volAvail');
+      search.value = params.get('q') || '';
+      if (['ONLINE', 'IN_PERSON'].includes(params.get('where'))) avail.value = params.get('where');
+
+      function renderChips() {
+        const total = all.length;
+        document.getElementById('kindChips').innerHTML =
+          `<button type="button" class="vol-chip" data-kind="" aria-pressed="${!kind}">${esc(t('Everyone'))} <span class="n">${total}</span></button>` +
+          KINDS.map(([k, label]) => `<button type="button" class="vol-chip" data-kind="${k}" aria-pressed="${kind === k}">${esc(t(label))} <span class="n">${counts[k] || 0}</span></button>`).join('');
+      }
+
+      function syncUrl() {
+        const p = new URLSearchParams();
+        if (kind) p.set('kind', kind);
+        if (search.value.trim()) p.set('q', search.value.trim());
+        if (avail.value) p.set('where', avail.value);
+        const q = p.toString();
+        history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash);
+      }
+
+      function render() {
+        const words = fold(search.value).split(/\s+/).filter(Boolean);
+        const list = all.filter((v) => {
+          if (kind && !v.kinds.includes(kind)) return false;
+          if (avail.value && v.availability !== avail.value && v.availability !== 'BOTH') return false;
+          const hay = fold([v.name, v.topics, v.company, v.role, v.location, v.department, v.industry, v.note].join(' '));
+          return words.every((w) => hay.includes(w));
+        });
+        syncUrl();
+        renderChips();
+        const me = user();
+        countEl.textContent = all.length
+          ? (list.length === 1 ? t('1 volunteer') : t('{n} volunteers').replace('{n}', list.length))
+          : '';
+        if (!all.length) {
+          grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><h3>${esc(t('No volunteers yet'))}</h3><p>${esc(t('Be the first graduate to offer a talk, an internship or an hour of your time.'))}</p></div>`;
+          return;
+        }
+        if (!list.length) {
+          grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><h3>${esc(t('No one matches your filters'))}</h3><p>${esc(t('Try a different search or clear the filters.'))}</p></div>`;
+          return;
+        }
+        grid.innerHTML = list.map((v) => {
+          const img = photo(v.avatar);
+          const own = myAlumniId && String(myAlumniId) === String(v.alumniId);
+          const action = own
+            ? `<a class="btn btn-secondary btn-sm" href="#offer">${esc(t('Edit your offer'))}</a>`
+            : (token()
+              ? `<button type="button" class="btn btn-primary btn-sm" data-invite="${esc(v.alumniId)}">${esc(t('Invite'))}</button>`
+              : `<a class="btn btn-secondary btn-sm" href="/login?next=${encodeURIComponent('/volunteers')}">${esc(t('Log in to invite'))}</a>`);
+          return `
+            <article class="vol-card">
+              <div class="vol-top">
+                <span class="vol-avatar" aria-hidden="true">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : esc(initials(v.name))}</span>
+                <div class="vol-who">
+                  <a href="/people/${encodeURIComponent(v.alumniId)}" class="user-content">${esc(v.name)}</a>
+                  <small class="user-content">${esc([v.role, v.company].filter(Boolean).join(' · '))}</small>
+                  <small>${esc(t('Class of {y}').replace('{y}', v.graduationYear))}${v.department ? ' · <span>' + esc(v.department) + '</span>' : ''}</small>
+                </div>
+              </div>
+              <div class="vol-kinds">${v.kinds.map((k) => `<span class="vol-kind">${esc(t(kindLabel(k)))}</span>`).join('')}</div>
+              <p class="vol-topics user-content">${esc(v.topics)}</p>
+              ${v.note ? `<p class="vol-note user-content">${esc(v.note)}</p>` : ''}
+              <div class="vol-foot">
+                <span>${esc(t(AVAIL[v.availability] || ''))}${v.location ? ' · <span class="user-content">' + esc(v.location) + '</span>' : ''}</span>
+                ${action}
+              </div>
+            </article>`;
+        }).join('');
+        grid.querySelectorAll('.vol-avatar img').forEach((i) => i.addEventListener('error', () => i.remove(), { once: true }));
+      }
+
+      async function load() {
+        const r = await call('GET', '/api/volunteers');
+        if (!r.ok) {
+          countEl.textContent = '';
+          grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><h3>${esc(t("Couldn't load the volunteer pool"))}</h3><p>${esc(t('Please refresh the page in a moment.'))}</p></div>`;
+          return;
+        }
+        all = r.data.volunteers || [];
+        counts = r.data.counts || {};
+        render();
+      }
+
+      document.getElementById('kindChips').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-kind]');
+        if (!b) return;
+        kind = b.dataset.kind;
+        render();
+      });
+      search.addEventListener('input', render);
+      avail.addEventListener('change', render);
+
+      // ---- Invitations go through messages, so the conversation continues there ----
+      const dlg = document.getElementById('inviteDialog');
+      const inviteState = document.getElementById('inviteMsgState');
+      let inviting = null;
+      function draft() {
+        const v = inviting;
+        const me = user() || {};
+        const what = t(kindLabel(document.getElementById('inviteKind').value)).toLocaleLowerCase(document.documentElement.lang || 'en');
+        const when = document.getElementById('inviteDate').value.trim();
+        const tr = (document.documentElement.lang || 'en') === 'tr';
+        return tr
+          ? `Merhaba ${v.name.split(' ')[0]},\n\nGönüllü havuzunda profilinizi gördüm. Sizi şu konuda davet etmek isterim: ${what}${v.topics ? ' (' + v.topics + ')' : ''}.${when ? '\nZaman: ' + when : ''}\n\nUygunsanız ayrıntıları konuşalım.\n\n${me.name || ''}`
+          : `Hello ${v.name.split(' ')[0]},\n\nI saw your profile in the volunteer pool and would like to invite you for: ${what}${v.topics ? ' (' + v.topics + ')' : ''}.${when ? '\nWhen: ' + when : ''}\n\nIf you are available, let's talk about the details.\n\n${me.name || ''}`;
+      }
+      let edited = false;
+      grid.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-invite]');
+        if (!b) return;
+        inviting = all.find((v) => String(v.alumniId) === b.dataset.invite);
+        if (!inviting) return;
+        document.getElementById('inviteWho').textContent = inviting.name + (inviting.company ? ' · ' + inviting.company : '');
+        const sel = document.getElementById('inviteKind');
+        sel.innerHTML = inviting.kinds.map((k) => `<option value="${k}">${esc(t(kindLabel(k)))}</option>`).join('');
+        if (kind && inviting.kinds.includes(kind)) sel.value = kind;
+        document.getElementById('inviteDate').value = '';
+        edited = false;
+        document.getElementById('inviteMsg').value = draft();
+        inviteState.textContent = '';
+        inviteState.className = 'form-msg';
+        document.getElementById('inviteSend').disabled = false;
+        dlg.showModal();
+      });
+      document.getElementById('inviteMsg').addEventListener('input', () => { edited = true; });
+      ['inviteKind', 'inviteDate'].forEach((id) => document.getElementById(id).addEventListener('input', () => { if (!edited) document.getElementById('inviteMsg').value = draft(); }));
+      document.getElementById('inviteKind').addEventListener('change', () => { if (!edited) document.getElementById('inviteMsg').value = draft(); });
+      document.getElementById('inviteCancel').addEventListener('click', () => dlg.close());
+      document.getElementById('inviteForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('inviteSend');
+        btn.disabled = true;
+        inviteState.className = 'form-msg';
+        inviteState.textContent = t('Sending…');
+        const r = await call('POST', `/api/alumni/${encodeURIComponent(inviting.alumniId)}/contact`, { message: document.getElementById('inviteMsg').value });
+        if (!r.ok) {
+          btn.disabled = false;
+          inviteState.className = 'form-msg error';
+          inviteState.textContent = t(r.data.error || 'Could not send the invitation.');
+          return;
+        }
+        inviteState.innerHTML = `${esc(t('Invitation sent.'))} <a href="/messages?c=${encodeURIComponent(r.data.conversationId || '')}">${esc(t('Open the conversation'))}</a>`;
+      });
+
+      // ---- My offer ----
+      const offerBody = document.getElementById('offerBody');
+      async function loadOffer() {
+        const me = user();
+        if (!token() || !me) {
+          offerBody.innerHTML = `<p>${esc(t('Graduates can join the pool from here.'))} <a href="/login?next=${encodeURIComponent('/volunteers#offer')}">${esc(t('Log in'))}</a></p>`;
+          return;
+        }
+        const r = await call('GET', '/api/me/volunteer');
+        if (!r.ok) { offerBody.innerHTML = `<p class="form-msg error">${esc(t(r.data.error || 'Could not load your offer.'))}</p>`; return; }
+        myAlumniId = r.data.alumniId;
+        if (myAlumniId) render();
+        if (!r.data.hasProfile) {
+          offerBody.innerHTML = me.role === 'STUDENT'
+            ? `<p>${esc(t('The volunteer pool is for graduates. You can invite anyone listed above.'))}</p>`
+            : `<p>${esc(t('Create your directory profile first, so people know who you are.'))} <a href="/alumni-portal">${esc(t('Go to your dashboard'))}</a></p>`;
+          return;
+        }
+        const o = r.data.offer || { kinds: [], topics: '', availability: 'BOTH', note: '' };
+        offerBody.innerHTML = `
+          <form id="offerForm">
+            <fieldset>
+              <legend>${esc(t('How can you help?'))}</legend>
+              <div class="vol-checks">
+                ${KINDS.map(([k, label, hint]) => `<label class="vol-check"><input type="checkbox" name="kind" value="${k}" ${o.kinds.includes(k) ? 'checked' : ''}><span>${esc(t(label))}<small>${esc(t(hint))}</small></span></label>`).join('')}
+              </div>
+            </fieldset>
+            <label class="lbl" for="offerTopics">${esc(t('Topics'))}</label>
+            <input type="text" id="offerTopics" maxlength="300" value="${esc(o.topics)}" placeholder="${esc(t('e.g. product design, starting a company, working abroad'))}">
+            <label class="lbl" for="offerAvail">${esc(t('Where'))}</label>
+            <select id="offerAvail">
+              ${Object.entries(AVAIL).map(([k, l]) => `<option value="${k}" ${o.availability === k ? 'selected' : ''}>${esc(t(l))}</option>`).join('')}
+            </select>
+            <label class="lbl" for="offerNote">${esc(t('Note (optional)'))}</label>
+            <textarea id="offerNote" maxlength="600" placeholder="${esc(t('e.g. weekdays after 17:00, two interns each summer'))}">${esc(o.note)}</textarea>
+            <div class="vol-actions">
+              <button type="submit" class="btn btn-primary">${esc(t(o.kinds.length ? 'Save changes' : 'Join the pool'))}</button>
+              ${o.kinds.length ? `<button type="button" class="btn btn-secondary" id="leavePool">${esc(t('Leave the pool'))}</button>` : ''}
+              <span class="form-msg" id="offerMsg" role="status"></span>
+            </div>
+          </form>`;
+        const msg = document.getElementById('offerMsg');
+        const save = async (kinds) => {
+          msg.className = 'form-msg';
+          msg.textContent = t('Saving…');
+          const res = await call('PUT', '/api/me/volunteer', {
+            kinds,
+            topics: document.getElementById('offerTopics').value,
+            availability: document.getElementById('offerAvail').value,
+            note: document.getElementById('offerNote').value
+          });
+          if (!res.ok) { msg.className = 'form-msg error'; msg.textContent = t(res.data.error || 'Could not save.'); return; }
+          await Promise.all([load(), loadOffer()]);
+          const m2 = document.getElementById('offerMsg');
+          if (m2) m2.textContent = t(kinds.length ? 'Saved. You are in the pool.' : 'You left the pool.');
+        };
+        document.getElementById('offerForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const kinds = [...document.querySelectorAll('#offerForm input[name="kind"]:checked')].map((i) => i.value);
+          if (!kinds.length) { msg.className = 'form-msg error'; msg.textContent = t('Choose at least one way to help.'); return; }
+          save(kinds);
+        });
+        const leave = document.getElementById('leavePool');
+        if (leave) leave.addEventListener('click', () => save([]));
+      }
+
+      const me = user();
+      if (me && me.role === 'STUDENT') document.getElementById('joinBtn').hidden = true;
+      load();
+      loadOffer();
+    })();
+  </script>
+</body>
+</html>

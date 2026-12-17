@@ -13,7 +13,7 @@ const PERSONAL = [
   /^\/api\/alumni\/[^/]+\/(contact|mentorship|referral)$/, /^\/api\/(mentorships|referrals)\//, /^\/api\/events\/[^/]+\/rsvp$/,
   /^\/api\/jobs\/[^/]+\/save$/, /^\/api\/reports$/, /^\/api\/users\/[^/]+\/block$/, /^\/api\/notifications/,
   /^\/api\/verify/, /^\/api\/me$/, /^\/api\/groups\/[^/]+\/join$/, /^\/api\/groups\/[^/]+\/posts$/,
-  /^\/api\/admin\/invitations\/check$/, /^\/api\/invitations\//, /^\/api\/digest\//
+  /^\/api\/admin\/invitations\/check$/, /^\/api\/invitations\//, /^\/api\/digest\//, /^\/api\/surveys\/[^/]+\/response$/
 ];
 
 const SINGULAR = { user: 'users', job: 'jobs', announcement: 'announcements', application: 'applications' };
@@ -51,6 +51,16 @@ function describe(method, path, body, before) {
   if ((m = path.match(/^\/api\/admin\/stories\/([^/]+)\/decide$/))) {
     const approve = body && body.decision === 'approve';
     return { action: approve ? 'story.approve' : 'story.reject', targetType: 'story', targetId: m[1], summary: `${approve ? 'Approved' : 'Rejected'} story #${m[1]}` };
+  }
+  if (path === '/api/admin/surveys' && method === 'POST') {
+    return { action: 'survey.create', targetType: 'survey', summary: `Created survey ${name(body)}`.trim() };
+  }
+  if ((m = path.match(/^\/api\/admin\/surveys\/([^/]+)(?:\/(open|close))?$/))) {
+    const what = name(before) || `#${m[1]}`;
+    if (m[2]) return { action: `survey.${m[2]}`, targetType: 'survey', targetId: m[1], summary: `${m[2] === 'open' ? 'Opened' : 'Closed'} survey ${what}` };
+    return method === 'DELETE'
+      ? { action: 'survey.delete', targetType: 'survey', targetId: m[1], summary: `Deleted survey ${what}` }
+      : { action: 'survey.update', targetType: 'survey', targetId: m[1], summary: `Updated survey ${what}` };
   }
   if ((m = path.match(/^\/api\/admin\/verifications\/([^/]+)\/decide$/))) {
     const approve = body && body.decision === 'approve';
@@ -108,7 +118,7 @@ function describe(method, path, body, before) {
 
 /** Look the target up before the change, so deletions still have a name. */
 async function lookup(path) {
-  const m = path.match(/^\/api\/(users|alumni|announcements|jobs|events|groups|admin\/users)\/([^/]+)/);
+  const m = path.match(/^\/api\/(users|alumni|announcements|jobs|events|groups|admin\/users|admin\/surveys)\/([^/]+)/);
   if (!m) return null;
   try {
     if (m[1] === 'users' || m[1] === 'admin/users') return await require('../models/user.model').findById(m[2]);
@@ -117,6 +127,7 @@ async function lookup(path) {
     if (m[1] === 'jobs') return await require('../models/job-posting.model').findById(m[2]);
     if (m[1] === 'events') return await require('../models/event.model').findById(m[2]);
     if (m[1] === 'groups') return await require('../models/group.model').findById(m[2]);
+    if (m[1] === 'admin/surveys') return await require('../models/survey.model').findById(m[2]);
   } catch (e) { /* best effort */ }
   return null;
 }

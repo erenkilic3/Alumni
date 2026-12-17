@@ -437,6 +437,50 @@ async function initDb() {
     `);
     await pool.query('CREATE INDEX IF NOT EXISTS idx_class_photos_year ON class_photos (class_year, id DESC)');
 
+    // Volunteer pool: graduates who offer to speak, host interns, sit on a jury…
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS volunteer_offers (
+        alumni_id VARCHAR(255) PRIMARY KEY REFERENCES alumni(id) ON DELETE CASCADE,
+        user_id VARCHAR(255) REFERENCES users(id) ON DELETE CASCADE,
+        kinds TEXT[] NOT NULL DEFAULT '{}',
+        topics TEXT NOT NULL DEFAULT '',
+        availability VARCHAR(12) NOT NULL DEFAULT 'BOTH',
+        note TEXT NOT NULL DEFAULT '',
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+
+    // Surveys: admins ask, members answer once (and may change their answer while it is open).
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS surveys (
+        id BIGSERIAL PRIMARY KEY,
+        title VARCHAR(200) NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        questions JSONB NOT NULL DEFAULT '[]'::jsonb,
+        audience VARCHAR(12) NOT NULL DEFAULT 'ALL',
+        anonymous BOOLEAN NOT NULL DEFAULT TRUE,
+        results_public BOOLEAN NOT NULL DEFAULT TRUE,
+        status VARCHAR(10) NOT NULL DEFAULT 'DRAFT',
+        closes_at TIMESTAMPTZ,
+        created_by VARCHAR(255),
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW(),
+        opened_at TIMESTAMPTZ,
+        closed_at TIMESTAMPTZ
+      );
+    `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS survey_responses (
+        survey_id BIGINT NOT NULL REFERENCES surveys(id) ON DELETE CASCADE,
+        user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        answers JSONB NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (survey_id, user_id)
+      );
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_survey_responses_user ON survey_responses (user_id)');
+
     // Mentorship requests from members to alumni mentors.
     await pool.query(`
       CREATE TABLE IF NOT EXISTS mentorships (

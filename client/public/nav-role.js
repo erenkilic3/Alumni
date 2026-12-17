@@ -113,6 +113,9 @@
     items.push({ label: 'Groups', href: '/groups' });
     items.push({ label: 'Classes', href: '/classes' });
     items.push({ label: 'Stories', href: '/stories' });
+    // Guests' bar is full; they reach these from the footer and the directory.
+    if (role !== 'GUEST') items.push({ label: 'Volunteers', href: '/volunteers' });
+    if (role !== 'GUEST') items.push({ label: 'Surveys', href: '/surveys' });
     if (role !== 'GUEST') items.push({ label: 'Messages', href: '/messages', badge: 'unread' });
     if (DASHBOARD_BY_ROLE[role]) items.push(DASHBOARD_BY_ROLE[role]);
     return items;
@@ -498,7 +501,7 @@
       '<div class="container site-footer">' +
         '<div class="site-footer-brand"><strong>AlumniSphere</strong><span>The alumni network for our graduates and students.</span></div>' +
         '<nav class="site-footer-links" aria-label="Footer">' +
-          '<a href="/">Directory</a><a href="/#jobs">Jobs</a><a href="/integrations">Alumni map</a><a href="/news">Announcements</a><a href="/events">Events</a><a href="/groups">Groups</a><a href="/classes">Classes</a><a href="/stories">Alumni stories</a><a href="/privacy">Privacy</a>' +
+          '<a href="/">Directory</a><a href="/#jobs">Jobs</a><a href="/integrations">Alumni map</a><a href="/news">Announcements</a><a href="/events">Events</a><a href="/groups">Groups</a><a href="/classes">Classes</a><a href="/stories">Alumni stories</a><a href="/volunteers">Volunteer pool</a><a href="/surveys">Surveys</a><a href="/privacy">Privacy</a>' +
         '</nav>' +
         '<div class="site-footer-copy">&copy; ' + new Date().getFullYear() + ' AlumniSphere</div>' +
       '</div>';
@@ -621,6 +624,7 @@
     if (n.type === 'verification_request') return (d.name || 'A member') + ' asked to be verified.';
     if (n.type === 'verification_approved') return 'Your account is now verified.';
     if (n.type === 'verification_rejected') return 'Your verification request was not approved.';
+    if (n.type === 'survey') return 'New survey: ' + (d.title || '');
     if (n.type === 'story_submitted') return 'New story to review: ' + (d.title || '');
     if (n.type === 'story_approved') return 'Your story was published: ' + (d.title || '');
     if (n.type === 'story_rejected') return 'Your story needs changes: ' + (d.title || '');
@@ -644,6 +648,7 @@
     referral_accepted: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
     referral_referred: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
     referral_declined: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+    survey: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
     story_submitted: '<path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>',
     story_approved: '<path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>',
     story_rejected: '<path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>',

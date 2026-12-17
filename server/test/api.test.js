@@ -2099,3 +2099,144 @@ test('read receipts: each side sees when the other last opened the conversation'
   const after = (await api('GET', `/api/me/conversations/${id}`, { token: owner.token })).json.conversation.seenAt;
   assert.ok(new Date(after) >= new Date(reply.createdAt), 'owner sees the reply was read');
 });
+
+test('volunteer pool: graduates offer talks or internships, others filter the pool, offers show on the directory card', async () => {
+  const vol = await register('volunteer', 'ALUMNI', { graduationYear: 1999 });
+  const student = await register('volstudent', 'STUDENT');
+
+  assert.equal((await api('PUT', '/api/me/volunteer', { body: { kinds: ['SPEAKER'] } })).status, 401);
+  assert.equal((await api('PUT', '/api/me/volunteer', { token: student.token, body: { kinds: ['SPEAKER'], topics: 'x' } })).status, 409, 'needs an alumni profile');
+  assert.equal((await api('PUT', '/api/me/volunteer', { token: vol.token, body: { kinds: ['NOPE'], topics: 'x' } })).status, 400);
+  assert.equal((await api('PUT', '/api/me/volunteer', { token: vol.token, body: { kinds: ['SPEAKER'] } })).status, 400, 'topics are required');
+
+  const saved = await api('PUT', '/api/me/volunteer', { token: vol.token, body: { kinds: ['speaker', 'INTERNSHIP'], topics: 'Ship design, electric ferries', availability: 'IN_PERSON', note: 'Weekdays after 5' } });
+  assert.equal(saved.status, 200, saved.text);
+  assert.deepEqual(saved.json.offer.kinds, ['SPEAKER', 'INTERNSHIP']);
+
+  const pool = await api('GET', '/api/volunteers?kind=INTERNSHIP');
+  const me = pool.json.volunteers.find((v) => v.alumniId === vol.alumni.id);
+  assert.ok(me, 'listed under internships');
+  assert.equal(me.topics, 'Ship design, electric ferries');
+  assert.equal(me.userId, undefined);
+  assert.ok(pool.json.counts.SPEAKER >= 1);
+  assert.ok(!(await api('GET', '/api/volunteers?kind=JURY')).json.volunteers.some((v) => v.alumniId === vol.alumni.id));
+  assert.ok((await api('GET', '/api/volunteers?availability=IN_PERSON')).json.volunteers.some((v) => v.alumniId === vol.alumni.id));
+  assert.ok(!(await api('GET', '/api/volunteers?availability=ONLINE')).json.volunteers.some((v) => v.alumniId === vol.alumni.id));
+
+  const dir = await api('GET', '/api/alumni');
+  assert.deepEqual(dir.json.alumni.find((a) => a.id === vol.alumni.id).volunteer, ['SPEAKER', 'INTERNSHIP']);
+  const person = await api('GET', `/api/alumni/${vol.alumni.id}`);
+  assert.deepEqual(person.json.alumni.volunteer.kinds, ['SPEAKER', 'INTERNSHIP']);
+
+  const exp = await api('GET', '/api/me/export', { token: vol.token });
+  if (exp.status === 200) assert.deepEqual(exp.json.volunteerOffer.kinds, ['SPEAKER', 'INTERNSHIP']);
+
+  // Clearing every kind leaves the pool.
+  assert.equal((await api('PUT', '/api/me/volunteer', { token: vol.token, body: { kinds: [] } })).json.offer, null);
+  assert.ok(!(await api('GET', '/api/volunteers')).json.volunteers.some((v) => v.alumniId === vol.alumni.id));
+  assert.equal((await api('GET', '/api/me/volunteer', { token: vol.token })).json.offer, null);
+});
+
+test('profile score: items add up to 100, filling the profile raises it, and the missing items link to where to fix them', async () => {
+  const grad = await register('scoregrad', 'ALUMNI', { graduationYear: 2010 });
+  const student = await register('scorestudent', 'STUDENT');
+  assert.equal((await api('GET', '/api/me/profile-score')).status, 401);
+  const none = await api('GET', '/api/me/profile-score', { token: student.token });
+  assert.equal(none.json.hasProfile, false);
+
+  const before = await api('GET', '/api/me/profile-score', { token: grad.token });
+  assert.equal(before.json.hasProfile, true);
+  assert.equal(before.json.items.reduce((s, i) => s + i.weight, 0), 100);
+  assert.ok(before.json.items.every((i) => i.href && i.label));
+  assert.ok(before.json.score < 50);
+
+  const patched = await api('PATCH', `/api/alumni/${grad.alumni.id}`, { token: grad.token, body: {
+    role: 'Naval Architect', company: 'Bosphorus Yards', location: 'Istanbul', industry: 'Manufacturing',
+    skills: 'CAD, Hydrodynamics, Leadership', bio: 'I design electric ferries and enjoy helping students find their first internship.'
+  } });
+  assert.equal(patched.status, 200, patched.text);
+  await api('PUT', '/api/me/volunteer', { token: grad.token, body: { kinds: ['CAREER_TALK'], topics: 'Ship design' } });
+  const after = await api('GET', '/api/me/profile-score', { token: grad.token });
+  const done = Object.fromEntries(after.json.items.map((i) => [i.key, i.done]));
+  assert.equal(done.headline, true);
+  assert.equal(done.bio, true);
+  assert.equal(done.skills, true);
+  assert.equal(done.industry, true);
+  assert.equal(done.giveBack, true);
+  assert.equal(done.photo, false);
+  assert.ok(after.json.score >= before.json.score + 50, `score went from ${before.json.score} to ${after.json.score}`);
+});
+
+test('surveys: admins write and open them, the audience answers once and may change it, results without names, CSV for admins', async () => {
+  const adminTok = await adminToken();
+  const grad = await register('surveygrad', 'ALUMNI');
+  const grad2 = await register('surveygrad2', 'ALUMNI');
+  const student = await register('surveystudent', 'STUDENT');
+  const questions = [
+    { type: 'single', text: 'Would you come to a spring reunion?', options: ['Yes', 'No', 'Maybe'] },
+    { type: 'multi', text: 'Which days suit you?', options: ['Friday', 'Saturday', 'Sunday'] },
+    { type: 'scale', text: 'How useful is the site?', low: 'Not at all', high: 'Very' },
+    { type: 'text', text: 'Anything else?', required: false }
+  ];
+
+  assert.equal((await api('POST', '/api/admin/surveys', { token: grad.token, body: { title: 'Reunion survey', questions } })).status, 403);
+  assert.equal((await api('POST', '/api/admin/surveys', { token: adminTok, body: { title: 'Reunion survey', questions: [] } })).status, 400);
+  assert.equal((await api('POST', '/api/admin/surveys', { token: adminTok, body: { title: 'Reunion survey', questions: [{ type: 'single', text: 'Pick', options: ['Only one'] }] } })).status, 400);
+  const created = await api('POST', '/api/admin/surveys', { token: adminTok, body: { title: 'Spring reunion survey', description: 'Two minutes.', audience: 'ALUMNI', questions } });
+  assert.equal(created.status, 201, created.text);
+  const s = created.json.survey;
+  assert.equal(s.status, 'DRAFT');
+  assert.deepEqual(s.questions.map((q) => q.id), ['q1', 'q2', 'q3', 'q4']);
+
+  // Drafts are hidden; students are outside the audience.
+  assert.equal((await api('GET', `/api/surveys/${s.id}`, { token: grad.token })).status, 404);
+  assert.ok(!(await api('GET', '/api/surveys', { token: grad.token })).json.surveys.some((x) => x.id === s.id));
+  const opened = await api('POST', `/api/admin/surveys/${s.id}/open`, { token: adminTok });
+  assert.equal(opened.json.survey.status, 'OPEN');
+  assert.equal(opened.json.notified, true);
+  assert.equal((await api('GET', `/api/surveys/${s.id}`, { token: student.token })).status, 404);
+  const notes = await api('GET', '/api/me/notifications', { token: grad.token });
+  assert.ok(notes.json.notifications.some((n) => n.type === 'survey' && n.data.surveyId === s.id));
+  assert.ok(!(await api('GET', '/api/me/notifications', { token: student.token })).json.notifications.some((n) => n.type === 'survey' && n.data.surveyId === s.id));
+
+  const view = await api('GET', `/api/surveys/${s.id}`, { token: grad.token });
+  assert.equal(view.json.survey.canAnswer, true);
+  assert.equal(view.json.results, null, 'results only after answering');
+
+  assert.equal((await api('PUT', `/api/surveys/${s.id}/response`, { token: grad.token, body: { answers: { q1: 0 } } })).status, 400, 'required questions');
+  assert.equal((await api('PUT', `/api/surveys/${s.id}/response`, { token: grad.token, body: { answers: { q1: 7, q2: [1], q3: 4 } } })).status, 400);
+  assert.equal((await api('PUT', `/api/surveys/${s.id}/response`, { token: grad.token, body: { answers: { q1: 0, q2: [1], q3: 9 } } })).status, 400);
+  const first = await api('PUT', `/api/surveys/${s.id}/response`, { token: grad.token, body: { answers: { q1: 0, q2: [1, 2, 2], q3: 4, q4: 'Bring the old yearbooks' } } });
+  assert.equal(first.status, 201, first.text);
+  assert.deepEqual(first.json.myAnswers.q2, [1, 2]);
+  assert.ok(first.json.results, 'results after answering');
+  const changed = await api('PUT', `/api/surveys/${s.id}/response`, { token: grad.token, body: { answers: { q1: 2, q2: [1], q3: 5 } } });
+  assert.equal(changed.status, 200);
+  assert.equal(changed.json.first, false);
+  await api('PUT', `/api/surveys/${s.id}/response`, { token: grad2.token, body: { answers: { q1: 0, q2: [0, 1], q3: 3, q4: 'See you there' } } });
+
+  const res = (await api('GET', `/api/surveys/${s.id}`, { token: grad.token })).json;
+  assert.equal(res.survey.responseCount, 2);
+  assert.deepEqual(res.results[0].counts, [1, 0, 1]);
+  assert.deepEqual(res.results[1].counts, [1, 2, 0]);
+  assert.equal(res.results[2].average, 4);
+  assert.deepEqual(res.results[3].texts, ['See you there'], 'the changed answer replaced the old text');
+  assert.ok(!JSON.stringify(res).includes(grad2.email), 'no names or emails in results');
+
+  // Questions are fixed once answered; the title can still change.
+  assert.equal((await api('PATCH', `/api/admin/surveys/${s.id}`, { token: adminTok, body: { questions: questions.slice(0, 2) } })).status, 409);
+  assert.equal((await api('PATCH', `/api/admin/surveys/${s.id}`, { token: adminTok, body: { title: 'Spring reunion 2027' } })).json.survey.title, 'Spring reunion 2027');
+
+  const csv = await api('GET', `/api/admin/surveys/${s.id}/export.csv`, { token: adminTok });
+  assert.equal(csv.status, 200);
+  assert.match(csv.text, /Would you come to a spring reunion\?/);
+  assert.ok(!csv.text.includes(grad.email), 'anonymous survey: no emails in the export');
+  assert.equal((await api('GET', `/api/admin/surveys/${s.id}/export.csv`, { token: grad.token })).status, 403);
+
+  await api('POST', `/api/admin/surveys/${s.id}/close`, { token: adminTok });
+  assert.equal((await api('PUT', `/api/surveys/${s.id}/response`, { token: grad.token, body: { answers: { q1: 0, q2: [1], q3: 4 } } })).status, 409);
+  const exp = await api('GET', '/api/me/export', { token: grad.token });
+  if (exp.status === 200) assert.ok(exp.json.surveyAnswers.some((x) => x.surveyId === s.id));
+  assert.equal((await api('DELETE', `/api/admin/surveys/${s.id}`, { token: adminTok })).status, 200);
+  assert.equal((await api('GET', `/api/surveys/${s.id}`, { token: grad.token })).status, 404);
+});

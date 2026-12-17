@@ -165,9 +165,23 @@
       <div class="section-header-row directory-header">
         <div class="section-intro">
           <h2>Alumni directory</h2>
-          <p>Search by name, company, role or skill, and filter by department or graduation year.</p>
+          <p>Search by name, company, role or skill, and filter by department, year, city, industry and more.</p>
         </div>
-        <a class="btn btn-secondary btn-sm" href="/classes">Browse by class</a>
+        <div class="directory-header-links">
+          <a class="btn btn-secondary btn-sm" href="/classes">Browse by class</a>
+          <a class="btn btn-secondary btn-sm" href="/volunteers">Volunteer pool</a>
+        </div>
+      </div>
+
+      <!-- Graduates whose profile is less than 80% complete see what to add next. -->
+      <div class="profile-nudge" id="profileNudge" hidden>
+        <div class="profile-nudge-text">
+          <strong id="profileNudgeTitle"></strong>
+          <span id="profileNudgeNext"></span>
+        </div>
+        <div class="profile-nudge-bar" role="progressbar" aria-label="Profile strength" aria-valuemin="0" aria-valuemax="100"><span id="profileNudgeFill"></span></div>
+        <a class="btn btn-primary btn-sm" href="/alumni-portal">Complete your profile</a>
+        <button type="button" class="profile-nudge-close" id="profileNudgeClose" aria-label="Hide for now">&times;</button>
       </div>
 
       <div class="filter-card">
@@ -261,13 +275,6 @@
             <label for="yearFilter">Graduation year</label>
             <select id="yearFilter">
               <option value="All">All years</option>
-              <option value="2024">2024</option>
-              <option value="2023">2023</option>
-              <option value="2022">2022</option>
-              <option value="2021">2021</option>
-              <option value="2020">2020</option>
-              <option value="2019">2019</option>
-              <option value="2018">2018</option>
             </select>
           </div>
 
@@ -282,6 +289,58 @@
             <span class="custom-toggle"></span>
             <span class="toggle-text">Verified only</span>
           </label>
+
+          <button type="button" class="btn btn-secondary btn-sm more-filters-btn" id="moreFiltersBtn" aria-expanded="false" aria-controls="moreFilters">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+            <span>More filters</span> <span class="filter-count" id="moreFiltersCount" hidden></span>
+          </button>
+        </div>
+
+        <div class="more-filters" id="moreFilters" hidden>
+          <div class="select-group">
+            <label for="cityFilter">City</label>
+            <select id="cityFilter"><option value="All">All cities</option></select>
+          </div>
+          <div class="select-group">
+            <label for="industryFilter">Industry</label>
+            <select id="industryFilter"><option value="All">All industries</option></select>
+          </div>
+          <div class="select-group">
+            <label for="companyFilter">Company</label>
+            <input id="companyFilter" list="companyList" placeholder="Any company" autocomplete="off">
+            <datalist id="companyList"></datalist>
+          </div>
+          <div class="select-group">
+            <label for="skillFilter">Skill</label>
+            <input id="skillFilter" list="skillList" placeholder="Any skill" autocomplete="off">
+            <datalist id="skillList"></datalist>
+          </div>
+          <div class="select-group">
+            <label for="volunteerFilter">Volunteers for</label>
+            <select id="volunteerFilter">
+              <option value="All">Anything or nothing</option>
+              <option value="ANY">Any volunteering</option>
+              <option value="SPEAKER">Guest speaker</option>
+              <option value="CAREER_TALK">Career chat</option>
+              <option value="INTERNSHIP">Internships</option>
+              <option value="JOB_SHADOW">Job shadowing</option>
+              <option value="JURY">Project jury</option>
+              <option value="WORKSHOP">Workshop</option>
+            </select>
+          </div>
+          <div class="select-group">
+            <label for="sortFilter">Sort by</label>
+            <select id="sortFilter">
+              <option value="new">Newest members</option>
+              <option value="name">Name (A–Z)</option>
+              <option value="yearDesc">Graduation year (newest)</option>
+              <option value="yearAsc">Graduation year (oldest)</option>
+              <option value="complete">Most complete profiles</option>
+            </select>
+          </div>
+          <div class="more-filters-foot">
+            <button type="button" class="btn btn-ghost btn-sm" id="clearFiltersBtn">Clear all filters</button>
+          </div>
         </div>
       </div>
 
@@ -836,6 +895,34 @@ npm run client</code></pre>
           </a>`).join('');
         document.getElementById('homeStories').hidden = false;
       }).catch(() => {});
+    })();
+
+    // Profile completeness reminder for graduates (hidden for a week when closed).
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const token = localStorage.getItem('alumni_auth_token');
+      let u = null;
+      try { u = JSON.parse(localStorage.getItem('alumni_auth_user') || 'null'); } catch (e) { /* ignore */ }
+      if (!token || !u || String(u.role).toUpperCase() !== 'ALUMNI') return;
+      if (Number(localStorage.getItem('alumni_nudge_hidden_until') || 0) > Date.now()) return;
+      const t = (s) => (window.AlumniI18n && window.AlumniI18n.t ? window.AlumniI18n.t(s) : s);
+      fetch(API_BASE + '/api/me/profile-score', { headers: { Authorization: 'Bearer ' + token } })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!d || (d.hasProfile && d.score >= 80)) return;
+          const next = (d.items || []).filter((i) => !i.done).sort((a, b) => b.weight - a.weight)[0];
+          document.getElementById('profileNudgeTitle').textContent = d.hasProfile
+            ? t('Your profile is {n}% complete').replace('{n}', d.score)
+            : t('Create your directory profile');
+          document.getElementById('profileNudgeNext').textContent = next && d.hasProfile ? t('Next: {x}').replace('{x}', t(next.label)) : t('Classmates and students find you by your company, city and skills.');
+          document.getElementById('profileNudgeFill').style.width = d.score + '%';
+          document.querySelector('.profile-nudge-bar').setAttribute('aria-valuenow', String(d.score));
+          document.getElementById('profileNudge').hidden = false;
+        }).catch(() => {});
+      document.getElementById('profileNudgeClose').addEventListener('click', () => {
+        localStorage.setItem('alumni_nudge_hidden_until', String(Date.now() + 7 * 24 * 3600 * 1000));
+        document.getElementById('profileNudge').hidden = true;
+      });
     })();
   </script>
 </body>

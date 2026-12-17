@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#111418">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <title>Surveys — AlumniSphere</title>
+  <meta name="robots" content="noindex">
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/fonts/inter.css">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    .sv-page { flex: 1 0 auto; padding: 40px 0 80px; }
+    .sv-head { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; }
+    .sv-head h1 { margin: 0; font-size: clamp(28px, 3.4vw, 38px); }
+    .sv-head p { margin: 8px 0 0; color: var(--muted); font-size: 16px; max-width: 640px; }
+    .sv-section { margin-top: 30px; }
+    .sv-section > h2 { margin: 0 0 12px; font-size: 18px; }
+    .sv-list { display: grid; gap: 12px; }
+    .sv-item { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 16px 20px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface, #fff); }
+    .sv-item .grow { flex: 1 1 280px; min-width: 0; }
+    .sv-item h3 { margin: 0; font-size: 17px; }
+    .sv-item h3 a { color: var(--ink); text-decoration: none; }
+    .sv-item h3 a:hover { text-decoration: underline; }
+    .sv-item small { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; }
+    .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--surface-tint, #efe9dd); color: var(--ink); white-space: nowrap; }
+    .badge.ok { background: #e3f1e7; color: #1d5e33; }
+    .badge.wait { background: #f6ecd6; color: #6b4a0b; }
+    [data-theme="dark"] .badge.ok { background: #183522; color: #9fdbb2; }
+    [data-theme="dark"] .badge.wait { background: #3a2f17; color: #e9cd8c; }
+
+    .back-link { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; text-decoration: none; margin-bottom: 20px; }
+    .back-link:hover { color: var(--ink); }
+    .sv-survey { max-width: 780px; }
+    .sv-survey h1 { margin: 6px 0 10px; font-size: clamp(26px, 3.4vw, 36px); line-height: 1.2; }
+    .sv-desc { margin: 0 0 12px; font-size: 16px; line-height: 1.65; white-space: pre-wrap; }
+    .sv-meta { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--muted); font-size: 14px; }
+    .sv-admin { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 18px 0 0; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 8px; }
+    .sv-admin strong { margin-right: auto; font-size: 14px; }
+
+    .sv-q { margin-top: 22px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface, #fff); }
+    .sv-q.invalid { border-color: var(--danger, #b42318); }
+    .sv-q legend, .sv-q .qtext { display: block; padding: 0; font-weight: 700; font-size: 16px; line-height: 1.45; margin-bottom: 12px; }
+    .sv-q fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+    .sv-q .opt { display: flex; gap: 10px; align-items: center; min-height: 40px; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+    .sv-q .opt:hover { background: var(--surface-tint, #efe9dd); }
+    .sv-q .opt input { width: 18px; height: 18px; flex: 0 0 auto; }
+    .sv-scale { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .sv-scale label { display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font-weight: 700; }
+    .sv-scale input { position: absolute; opacity: 0; pointer-events: none; }
+    .sv-scale input:checked + span { color: var(--surface, #fff); }
+    .sv-scale label:has(input:checked) { background: var(--ink); border-color: var(--ink); color: var(--surface, #fff); }
+    .sv-scale label:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+    .sv-scale-ends { display: flex; justify-content: space-between; max-width: 286px; margin-top: 6px; color: var(--muted); font-size: 13px; }
+    .sv-q textarea, .sv-edit input[type="text"], .sv-edit input[type="datetime-local"], .sv-edit select, .sv-edit textarea { width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg, #fff); color: var(--ink); font: inherit; font-size: 16px; }
+    .sv-q textarea { min-height: 100px; resize: vertical; }
+    .sv-opt-note { font-weight: 400; color: var(--muted); font-size: 13px; }
+    .sv-actions { display: flex; gap: 10px; align-items: center; margin-top: 22px; flex-wrap: wrap; }
+    .form-msg { font-size: 14px; }
+    .form-msg.error { color: var(--danger, #b42318); }
+
+    .sv-res { margin-top: 10px; display: grid; gap: 8px; }
+    .sv-bar { display: grid; grid-template-columns: minmax(90px, 34%) 1fr auto; gap: 10px; align-items: center; font-size: 14px; }
+    .sv-bar .label { overflow-wrap: anywhere; }
+    .sv-bar .track { height: 10px; border-radius: 0 5px 5px 0; background: var(--surface-tint, #efe9dd); overflow: hidden; }
+    .sv-bar .fill { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--clay, #8b2635); }
+    .sv-bar.mine .label { font-weight: 700; }
+    .sv-bar .num { min-width: 74px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+    .sv-avg { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+    .sv-texts { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; max-height: 360px; overflow: auto; }
+    .sv-texts li { padding: 10px 12px; border-left: 3px solid var(--line); background: var(--surface-tint, #efe9dd); border-radius: 0 6px 6px 0; font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .sv-note { margin-top: 20px; padding: 12px 14px; border-radius: 6px; background: var(--surface-tint, #efe9dd); font-size: 14px; }
+
+    .sv-edit { max-width: 820px; margin-top: 10px; }
+    .sv-edit label.lbl { display: block; font-size: 14px; font-weight: 600; margin: 16px 0 6px; }
+    .sv-edit .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .sv-edit .checks { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 16px; font-size: 14px; }
+    .sv-edit .checks label { display: flex; gap: 8px; align-items: center; }
+    .sv-eq { margin-top: 16px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface, #fff); }
+    .sv-eq-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .sv-eq-head strong { margin-right: auto; }
+    .sv-eq .row3 { display: grid; grid-template-columns: 170px 1fr; gap: 10px; margin-top: 10px; }
+    .sv-eq textarea { min-height: 96px; }
+    .icon-btn { min-width: 36px; min-height: 36px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface, #fff); color: var(--ink); cursor: pointer; font: inherit; }
+    @media (max-width: 640px) {
+      .sv-edit .row, .sv-eq .row3 { grid-template-columns: 1fr; }
+      .sv-bar { grid-template-columns: 1fr auto; }
+      .sv-bar .track { grid-column: 1 / -1; grid-row: 2; }
+    }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="sv-page">
+    <div class="container" id="svRoot" aria-live="polite"></div>
+  </main>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const LOCALE = document.documentElement.lang || 'en';
+      const root = document.getElementById('svRoot');
+      const id = decodeURIComponent(location.pathname.split('/').filter(Boolean)[1] || '');
+      const params = new URLSearchParams(location.search);
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const t = (s) => (window.AlumniI18n && window.AlumniI18n.t ? window.AlumniI18n.t(s) : s);
+      const token = () => localStorage.getItem('alumni_auth_token');
+      const user = () => { try { return JSON.parse(localStorage.getItem('alumni_auth_user') || 'null'); } catch (e) { return null; } };
+      const isAdmin = () => Boolean(token()) && String((user() || {}).role || '').toUpperCase() === 'ADMIN';
+      const dateText = (iso) => (iso ? new Date(iso).toLocaleString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+      const AUDIENCE = { ALL: 'Everyone', ALUMNI: 'Graduates', STUDENTS: 'Students' };
+      const TYPES = [['single', 'One choice'], ['multi', 'Several choices'], ['scale', 'Scale 1–5'], ['text', 'Written answer']];
+
+      async function call(method, path, body) {
+        const headers = { Accept: 'application/json' };
+        if (token()) headers.Authorization = 'Bearer ' + token();
+        if (body !== undefined) headers['Content-Type'] = 'application/json';
+        const res = await fetch(API_BASE + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined }).catch(() => null);
+        if (!res) return { ok: false, status: 0, data: { error: 'Could not reach the server. Check your connection.' } };
+        let data = {};
+        try { data = await res.json(); } catch (e) { /* empty */ }
+        return { ok: res.ok, status: res.status, data };
+      }
+
+      const empty = (title, text, link) => `<div class="empty-state" style="margin-top:28px"><h3>${esc(t(title))}</h3><p>${esc(t(text))}</p>${link || ''}</div>`;
+
+      if (!token()) {
+        root.innerHTML = `<div class="sv-head"><div><h1>${esc(t('Surveys'))}</h1><p>${esc(t('Short surveys from the school for graduates and students.'))}</p></div></div>` +
+          empty('Log in to see surveys', 'Surveys are for members of the network.', `<a class="btn btn-primary" href="/login?next=${encodeURIComponent(location.pathname)}">${esc(t('Log in'))}</a>`);
+        return;
+      }
+
+      // ---------------------------------------------------------------- list
+      function statusBadge(s) {
+        if (s.status === 'DRAFT') return `<span class="badge wait">${esc(t('Draft'))}</span>`;
+        if (s.status === 'CLOSED') return `<span class="badge">${esc(t('Closed'))}</span>`;
+        return s.answered ? `<span class="badge ok">${esc(t('Answered'))}</span>` : `<span class="badge wait">${esc(t('Open'))}</span>`;
+      }
+      function itemHtml(s) {
+        const bits = [
+          (s.questionCount === 1 ? t('1 question') : t('{n} questions').replace('{n}', s.questionCount)),
+          s.status === 'OPEN' && s.closesAt ? t('Closes {d}').replace('{d}', dateText(s.closesAt)) : '',
+          isAdmin() ? (s.responseCount === 1 ? t('1 answer') : t('{n} answers').replace('{n}', s.responseCount)) : ''
+        ].filter(Boolean).join(' · ');
+        const cta = s.status === 'OPEN' && !s.answered ? t('Answer') : (s.status === 'DRAFT' ? t('Edit') : t('See results'));
+        const href = `/surveys/${encodeURIComponent(s.id)}${s.status === 'DRAFT' ? '?edit=1' : ''}`;
+        return `<div class="sv-item">
+          <div class="grow"><h3><a class="user-content" href="${href}">${esc(s.title)}</a></h3><small>${esc(bits)}</small></div>
+          ${statusBadge(s)}
+          <a class="btn ${s.status === 'OPEN' && !s.answered ? 'btn-primary' : 'btn-secondary'} btn-sm" href="${href}">${esc(cta)}</a>
+        </div>`;
+      }
+      async function renderList() {
+        root.innerHTML = `<div class="sv-head"><div><h1>${esc(t('Surveys'))}</h1><p>${esc(t('Short surveys from the school for graduates and students.'))}</p></div>${isAdmin() ? `<a class="btn btn-primary" href="/surveys?new=1">${esc(t('New survey'))}</a>` : ''}</div><p class="muted" style="margin-top:20px">${esc(t('Loading…'))}</p>`;
+        const r = await call('GET', '/api/surveys');
+        if (!r.ok) { root.querySelector('p.muted').textContent = t(r.data.error || 'Could not load surveys.'); return; }
+        const list = r.data.surveys || [];
+        const groups = [
+          ['Open', list.filter((s) => s.status === 'OPEN')],
+          ['Drafts', list.filter((s) => s.status === 'DRAFT')],
+          ['Closed', list.filter((s) => s.status === 'CLOSED')]
+        ].filter(([, l]) => l.length);
+        root.querySelector('p.muted').remove();
+        if (!groups.length) {
+          root.insertAdjacentHTML('beforeend', empty('No surveys yet', isAdmin() ? 'Write the first one: ask the network what it thinks.' : 'When the school asks for your opinion, the survey shows up here and in your notifications.'));
+          return;
+        }
+        root.insertAdjacentHTML('beforeend', groups.map(([title, l]) => `<section class="sv-section"><h2>${esc(t(title))}</h2><div class="sv-list">${l.map(itemHtml).join('')}</div></section>`).join(''));
+      }
+
+      // ------------------------------------------------------------- results
+      function resultsHtml(s, results, mine) {
+        if (!results) return '';
+        return s.questions.map((q, i) => {
+          const r = results[i] || {};
+          let body = '';
+          const pct = (n) => (r.answered ? Math.round((n / r.answered) * 100) : 0);
+          const myVal = mine ? mine[q.id] : undefined;
+          if (q.type === 'single' || q.type === 'multi' || q.type === 'scale') {
+            const labels = q.type === 'scale' ? ['1', '2', '3', '4', '5'] : q.options;
+            body = `<div class="sv-res">${labels.map((label, k) => {
+              const n = (r.counts || [])[k] || 0;
+              const isMine = q.type === 'scale' ? myVal === k + 1 : (Array.isArray(myVal) ? myVal.includes(k) : myVal === k);
+              return `<div class="sv-bar${isMine ? ' mine' : ''}"><span class="label user-content">${esc(label)}${isMine ? ' <span class="badge">' + esc(t('You')) + '</span>' : ''}</span><span class="track" aria-hidden="true"><span class="fill" style="width:${pct(n)}%"></span></span><span class="num">${n} · ${pct(n)}%</span></div>`;
+            }).join('')}</div>`;
+            if (q.type === 'scale' && r.average != null) body += `<p class="sv-avg">${esc(t('Average: {n} of 5').replace('{n}', r.average.toLocaleString(LOCALE)))}${q.low || q.high ? ' · 1 = <span class="user-content">' + esc(q.low || '') + '</span>, 5 = <span class="user-content">' + esc(q.high || '') + '</span>' : ''}</p>`;
+            if (q.type === 'multi') body += `<p class="sv-avg">${esc(t('People could choose more than one.'))}</p>`;
+          } else {
+            const texts = r.texts || [];
+            body = texts.length ? `<ul class="sv-texts">${texts.map((x) => `<li class="user-content">${esc(x)}</li>`).join('')}</ul>` : `<p class="sv-avg">${esc(t('No written answers yet.'))}</p>`;
+          }
+          return `<div class="sv-q"><div class="qtext"><span class="user-content">${i + 1}. ${esc(q.text)}</span> <span class="sv-opt-note">${esc(r.answered === 1 ? t('1 answer') : t('{n} answers').replace('{n}', r.answered || 0))}</span></div>${body}</div>`;
+        }).join('');
+      }
+
+      // --------------------------------------------------------------- answer
+      function questionHtml(q, i, mine) {
+        const v = mine ? mine[q.id] : undefined;
+        const req = q.required ? '' : ` <span class="sv-opt-note">(${esc(t('optional'))})</span>`;
+        const head = `<legend><span class="user-content">${i + 1}. ${esc(q.text)}</span>${req}</legend>`;
+        if (q.type === 'single' || q.type === 'multi') {
+          const type = q.type === 'single' ? 'radio' : 'checkbox';
+          const note = q.type === 'multi' ? `<p class="sv-opt-note" style="margin:-6px 0 8px">${esc(t('Choose all that apply.'))}</p>` : '';
+          return `<div class="sv-q" data-q="${q.id}"><fieldset>${head}${note}${q.options.map((o, k) => {
+            const checked = q.type === 'single' ? v === k : Array.isArray(v) && v.includes(k);
+            return `<label class="opt"><input type="${type}" name="${q.id}" value="${k}" ${checked ? 'checked' : ''}><span class="user-content">${esc(o)}</span></label>`;
+          }).join('')}</fieldset></div>`;
+        }
+        if (q.type === 'scale') {
+          return `<div class="sv-q" data-q="${q.id}"><fieldset>${head}<div class="sv-scale">${[1, 2, 3, 4, 5].map((n) => `<label><input type="radio" name="${q.id}" value="${n}" ${v === n ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>${q.low || q.high ? `<div class="sv-scale-ends"><span class="user-content">1 · ${esc(q.low || '')}</span><span class="user-content">${esc(q.high || '')} · 5</span></div>` : ''}</fieldset></div>`;
+        }
+        return `<div class="sv-q" data-q="${q.id}"><label class="qtext" for="a_${q.id}"><span class="user-content">${i + 1}. ${esc(q.text)}</span>${req}</label><textarea id="a_${q.id}" name="${q.id}" maxlength="1000">${esc(typeof v === 'string' ? v : '')}</textarea></div>`;
+      }
+      function collect(s) {
+        const answers = {};
+        for (const q of s.questions) {
+          if (q.type === 'multi') answers[q.id] = [...root.querySelectorAll(`input[name="${q.id}"]:checked`)].map((i) => Number(i.value));
+          else if (q.type === 'text') answers[q.id] = (root.querySelector(`textarea[name="${q.id}"]`) || {}).value || '';
+          else {
+            const c = root.querySelector(`input[name="${q.id}"]:checked`);
+            if (c) answers[q.id] = Number(c.value);
+          }
+        }
+        return answers;
+      }
+
+      async function renderSurvey() {
+        root.innerHTML = `<p class="muted">${esc(t('Loading…'))}</p>`;
+        const r = await call('GET', `/api/surveys/${encodeURIComponent(id)}`);
+        if (!r.ok) {
+          root.innerHTML = `<a class="back-link" href="/surveys">&larr; ${esc(t('All surveys'))}</a>` + empty('Survey not found', 'It may have been removed, or it is not meant for your group.');
+          return;
+        }
+        draw(r.data, Boolean(params.get('answer')));
+      }
+
+      function draw({ survey: s, myAnswers, results }, forceForm) {
+        const showForm = s.canAnswer && (!s.answered || forceForm);
+        const meta = [
+          `<span>${esc(t('For: {a}').replace('{a}', t(AUDIENCE[s.audience] || s.audience)))}</span>`,
+          s.status === 'OPEN' && s.closesAt ? `<span>${esc(t('Closes {d}').replace('{d}', dateText(s.closesAt)))}</span>` : '',
+          s.status === 'CLOSED' ? `<span>${esc(t('Closed'))}</span>` : '',
+          `<span>${esc(s.responseCount === 1 ? t('1 answer') : t('{n} answers').replace('{n}', s.responseCount))}</span>`
+        ].filter(Boolean).join('');
+        const privacy = s.anonymous
+          ? t('Anonymous: results never show who answered what.')
+          : t('Not anonymous: the school can see who gave which answer.');
+        const admin = s.canManage ? `
+          <div class="sv-admin">
+            <strong>${esc(t('Manage'))} · ${statusBadge(s)}</strong>
+            <a class="btn btn-secondary btn-sm" href="/surveys/${encodeURIComponent(s.id)}?edit=1">${esc(t('Edit'))}</a>
+            ${s.status === 'OPEN' ? `<button type="button" class="btn btn-secondary btn-sm" data-act="close">${esc(t('Close survey'))}</button>` : `<button type="button" class="btn btn-primary btn-sm" data-act="open">${esc(t(s.status === 'DRAFT' ? 'Open survey' : 'Reopen survey'))}</button>`}
+            <button type="button" class="btn btn-secondary btn-sm" data-act="csv">${esc(t('Download answers (CSV)'))}</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-act="delete">${esc(t('Delete'))}</button>
+            <span class="form-msg" id="adminMsg" role="status"></span>
+          </div>` : '';
+        let main = '';
+        if (showForm) {
+          main = `<form id="answerForm" novalidate>${s.questions.map((q, i) => questionHtml(q, i, myAnswers)).join('')}
+            <div class="sv-actions"><button type="submit" class="btn btn-primary">${esc(t(s.answered ? 'Update my answers' : 'Send answers'))}</button>${s.answered ? `<a class="btn btn-secondary" href="/surveys/${encodeURIComponent(s.id)}">${esc(t('Cancel'))}</a>` : ''}<span class="form-msg" id="answerMsg" role="status"></span></div></form>`;
+        } else {
+          const thanks = s.answered ? `<div class="sv-note">${esc(t('Thank you, your answers are saved.'))}${s.canAnswer ? ` <a href="/surveys/${encodeURIComponent(s.id)}?answer=1">${esc(t('Change my answers'))}</a>` : ''}</div>` : '';
+          let hidden = '';
+          if (!results) {
+            hidden = s.status === 'DRAFT'
+              ? `<div class="sv-note">${esc(t('This is a draft. Members cannot see it until you open it.'))}</div>`
+              : `<div class="sv-note">${esc(t(s.resultsPublic ? 'Results are shown once the survey closes.' : 'Only the school sees the results of this survey.'))}</div>`;
+          }
+          main = thanks + (results ? `<h2 style="margin:28px 0 0;font-size:20px">${esc(t('Results'))}</h2>` + resultsHtml(s, results, myAnswers) : hidden);
+        }
+        root.innerHTML = `
+          <a class="back-link" href="/surveys">&larr; ${esc(t('All surveys'))}</a>
+          <article class="sv-survey">
+            <h1 class="user-content">${esc(s.title)}</h1>
+            ${s.description ? `<p class="sv-desc user-content">${esc(s.description)}</p>` : ''}
+            <div class="sv-meta">${meta}</div>
+            <p class="sv-avg" style="margin-top:8px">${esc(privacy)}</p>
+            ${admin}
+            ${main}
+          </article>`;
+
+        const form = document.getElementById('answerForm');
+        if (form) {
+          form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const msg = document.getElementById('answerMsg');
+            root.querySelectorAll('.sv-q.invalid').forEach((x) => x.classList.remove('invalid'));
+            msg.className = 'form-msg';
+            msg.textContent = t('Sending…');
+            const res = await call('PUT', `/api/surveys/${encodeURIComponent(s.id)}/response`, { answers: collect(s) });
+            if (!res.ok) {
+              msg.className = 'form-msg error';
+              msg.textContent = t(res.data.error || 'Could not save your answers.');
+              const bad = res.data.question && root.querySelector(`.sv-q[data-q="${res.data.question}"]`);
+              if (bad) { bad.classList.add('invalid'); bad.scrollIntoView({ block: 'center', behavior: 'smooth' }); const f = bad.querySelector('input,textarea'); if (f) f.focus({ preventScroll: true }); }
+              return;
+            }
+            history.replaceState(null, '', `/surveys/${encodeURIComponent(s.id)}`);
+            draw(res.data, false);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          });
+        }
+        root.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', async () => {
+          const msg = document.getElementById('adminMsg');
+          const act = b.dataset.act;
+          if (act === 'csv') {
+            const res = await fetch(API_BASE + `/api/admin/surveys/${encodeURIComponent(s.id)}/export.csv`, { headers: { Authorization: 'Bearer ' + token() } }).catch(() => null);
+            if (!res || !res.ok) { msg.className = 'form-msg error'; msg.textContent = t('Could not download the answers.'); return; }
+            const url = URL.createObjectURL(await res.blob());
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `survey-${s.id}-answers.csv`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            return;
+          }
+          if (act === 'delete' && !confirm(t('Delete this survey and all its answers? This cannot be undone.'))) return;
+          if (act === 'open' && s.status === 'DRAFT' && !confirm(t('Open the survey now? Members it is meant for will get a notification.'))) return;
+          const res = act === 'delete'
+            ? await call('DELETE', `/api/admin/surveys/${encodeURIComponent(s.id)}`)
+            : await call('POST', `/api/admin/surveys/${encodeURIComponent(s.id)}/${act}`);
+          if (!res.ok) { msg.className = 'form-msg error'; msg.textContent = t(res.data.error || 'Something went wrong.'); return; }
+          if (act === 'delete') { location.href = '/surveys'; return; }
+          renderSurvey();
+        }));
+      }
+
+      // --------------------------------------------------------------- editor
+      function blankQuestion(type = 'single') {
+        return { type, text: '', options: type === 'single' || type === 'multi' ? ['', ''] : undefined, required: true, low: '', high: '' };
+      }
+      async function renderEditor() {
+        if (!isAdmin()) { root.innerHTML = empty('Only admins can write surveys', 'Ask the school if you would like to run one.'); return; }
+        let s = { title: '', description: '', audience: 'ALL', anonymous: true, resultsPublic: true, closesAt: null, questions: [blankQuestion()] };
+        let locked = false;
+        if (id) {
+          const r = await call('GET', `/api/surveys/${encodeURIComponent(id)}`);
+          if (!r.ok) { root.innerHTML = empty('Survey not found', 'It may have been removed.'); return; }
+          s = r.data.survey;
+          locked = s.responseCount > 0;
+        }
+        const qs = s.questions.map((q) => ({ ...q, options: q.options ? [...q.options] : undefined }));
+        const localDate = (iso) => { if (!iso) return ''; const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+
+        function qHtml(q, i) {
+          const opts = q.type === 'single' || q.type === 'multi';
+          return `<div class="sv-eq" data-i="${i}">
+            <div class="sv-eq-head"><strong>${esc(t('Question {n}').replace('{n}', i + 1))}</strong>
+              <button type="button" class="icon-btn" data-move="-1" aria-label="${esc(t('Move up'))}" ${i === 0 || locked ? 'disabled' : ''}>↑</button>
+              <button type="button" class="icon-btn" data-move="1" aria-label="${esc(t('Move down'))}" ${i === qs.length - 1 || locked ? 'disabled' : ''}>↓</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-remove ${qs.length === 1 || locked ? 'disabled' : ''}>${esc(t('Remove'))}</button>
+            </div>
+            <div class="row3">
+              <select data-f="type" aria-label="${esc(t('Question type'))}" ${locked ? 'disabled' : ''}>${TYPES.map(([v, l]) => `<option value="${v}" ${q.type === v ? 'selected' : ''}>${esc(t(l))}</option>`).join('')}</select>
+              <input type="text" data-f="text" maxlength="300" value="${esc(q.text)}" placeholder="${esc(t('Write the question'))}" aria-label="${esc(t('Question'))}" ${locked ? 'disabled' : ''}>
+            </div>
+            ${opts ? `<label class="lbl">${esc(t('Choices, one per line'))}</label><textarea data-f="options" aria-label="${esc(t('Choices, one per line'))}" ${locked ? 'disabled' : ''}>${esc((q.options || []).join('\n'))}</textarea>` : ''}
+            ${q.type === 'scale' ? `<div class="row" style="margin-top:10px"><input type="text" data-f="low" maxlength="40" value="${esc(q.low || '')}" placeholder="${esc(t('What 1 means, e.g. Not at all'))}" aria-label="${esc(t('What 1 means'))}" ${locked ? 'disabled' : ''}><input type="text" data-f="high" maxlength="40" value="${esc(q.high || '')}" placeholder="${esc(t('What 5 means, e.g. Very much'))}" aria-label="${esc(t('What 5 means'))}" ${locked ? 'disabled' : ''}></div>` : ''}
+            <div class="checks"><label><input type="checkbox" data-f="required" ${q.required !== false ? 'checked' : ''} ${locked ? 'disabled' : ''}> ${esc(t('Answer required'))}</label></div>
+          </div>`;
+        }
+        function readQuestions() {
+          root.querySelectorAll('.sv-eq').forEach((box) => {
+            const q = qs[Number(box.dataset.i)];
+            const f = (name) => box.querySelector(`[data-f="${name}"]`);
+            q.text = f('text').value;
+            q.required = f('required').checked;
+            if (f('options')) q.options = f('options').value.split('\n').map((x) => x.trim()).filter(Boolean);
+            if (f('low')) { q.low = f('low').value; q.high = f('high').value; }
+          });
+        }
+        function drawQuestions() {
+          document.getElementById('qList').innerHTML = qs.map(qHtml).join('');
+        }
+        root.innerHTML = `
+          <a class="back-link" href="${id ? '/surveys/' + encodeURIComponent(id) : '/surveys'}">&larr; ${esc(t(id ? 'Back to the survey' : 'All surveys'))}</a>
+          <h1 style="margin:0">${esc(t(id ? 'Edit survey' : 'New survey'))}</h1>
+          <form class="sv-edit" id="editForm" novalidate>
+            ${locked ? `<div class="sv-note">${esc(t('People have already answered, so the questions can no longer change. You can still edit the title, description and closing date.'))}</div>` : ''}
+            <label class="lbl" for="eTitle">${esc(t('Title'))}</label>
+            <input type="text" id="eTitle" maxlength="200" value="${esc(s.title)}" placeholder="${esc(t('e.g. Spring reunion: when and where?'))}">
+            <label class="lbl" for="eDesc">${esc(t('Description (optional)'))}</label>
+            <textarea id="eDesc" maxlength="2000">${esc(s.description || '')}</textarea>
+            <div class="row">
+              <div><label class="lbl" for="eAud">${esc(t('Who is it for?'))}</label><select id="eAud">${Object.entries(AUDIENCE).map(([k, l]) => `<option value="${k}" ${s.audience === k ? 'selected' : ''}>${esc(t(l))}</option>`).join('')}</select></div>
+              <div><label class="lbl" for="eClose">${esc(t('Closes on (optional)'))}</label><input type="datetime-local" id="eClose" value="${esc(localDate(s.closesAt))}"></div>
+            </div>
+            <div class="checks">
+              <label><input type="checkbox" id="eAnon" ${s.anonymous ? 'checked' : ''}> ${esc(t('Anonymous (the export has no names)'))}</label>
+              <label><input type="checkbox" id="ePublic" ${s.resultsPublic ? 'checked' : ''}> ${esc(t('Show results to members who answered'))}</label>
+            </div>
+            <h2 style="margin:26px 0 0;font-size:18px">${esc(t('Questions'))}</h2>
+            <div id="qList"></div>
+            ${locked ? '' : `<div class="sv-actions"><button type="button" class="btn btn-secondary" id="addQ">${esc(t('Add question'))}</button></div>`}
+            <div class="sv-actions">
+              <button type="submit" class="btn btn-primary">${esc(t(id ? 'Save changes' : 'Save as draft'))}</button>
+              <span class="form-msg" id="editMsg" role="status"></span>
+            </div>
+          </form>`;
+        drawQuestions();
+        const list = document.getElementById('qList');
+        list.addEventListener('change', (e) => {
+          if (e.target.dataset.f !== 'type') return;
+          readQuestions();
+          const i = Number(e.target.closest('.sv-eq').dataset.i);
+          const q = qs[i];
+          q.type = e.target.value;
+          if ((q.type === 'single' || q.type === 'multi') && !(q.options && q.options.length)) q.options = ['', ''];
+          drawQuestions();
+        });
+        list.addEventListener('click', (e) => {
+          const box = e.target.closest('.sv-eq');
+          if (!box) return;
+          const i = Number(box.dataset.i);
+          if (e.target.closest('[data-remove]')) { readQuestions(); qs.splice(i, 1); drawQuestions(); }
+          const mv = e.target.closest('[data-move]');
+          if (mv) {
+            readQuestions();
+            const j = i + Number(mv.dataset.move);
+            if (j < 0 || j >= qs.length) return;
+            [qs[i], qs[j]] = [qs[j], qs[i]];
+            drawQuestions();
+            const focus = list.querySelector(`.sv-eq[data-i="${j}"] [data-move="${mv.dataset.move}"]`);
+            if (focus && !focus.disabled) focus.focus();
+          }
+        });
+        const add = document.getElementById('addQ');
+        if (add) add.addEventListener('click', () => {
+          readQuestions();
+          qs.push(blankQuestion());
+          drawQuestions();
+          const last = list.querySelector('.sv-eq:last-child [data-f="text"]');
+          if (last) last.focus();
+        });
+        document.getElementById('editForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          readQuestions();
+          const msg = document.getElementById('editMsg');
+          msg.className = 'form-msg';
+          msg.textContent = t('Saving…');
+          const close = document.getElementById('eClose').value;
+          const body = {
+            title: document.getElementById('eTitle').value,
+            description: document.getElementById('eDesc').value,
+            audience: document.getElementById('eAud').value,
+            anonymous: document.getElementById('eAnon').checked,
+            resultsPublic: document.getElementById('ePublic').checked,
+            closesAt: close ? new Date(close).toISOString() : null
+          };
+          if (!locked) body.questions = qs.map((q) => ({ type: q.type, text: q.text, options: q.options, required: q.required, low: q.low, high: q.high }));
+          if (id && s.closesAt && close === localDate(s.closesAt)) delete body.closesAt;
+          const res = id ? await call('PATCH', `/api/admin/surveys/${encodeURIComponent(id)}`, body) : await call('POST', '/api/admin/surveys', body);
+          if (!res.ok) { msg.className = 'form-msg error'; msg.textContent = t(res.data.error || 'Could not save the survey.'); return; }
+          location.href = `/surveys/${encodeURIComponent(res.data.survey.id)}`;
+        });
+      }
+
+      if (params.get('new') === '1' || (id && params.get('edit') === '1')) renderEditor();
+      else if (id) renderSurvey();
+      else renderList();
+    })();
+  </script>
+</body>
+</html>
