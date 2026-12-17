@@ -1,9 +1,10 @@
 # Turns on HTTPS for the site with a free Let's Encrypt certificate.
 # Run from GitHub: Actions → HTTPS → Run workflow. Safe to run again (renews / repairs).
 #
-# Without a domain it uses sslip.io, which maps <ip-with-dashes>.sslip.io to the IP,
-# e.g. https://143-198-77-124.sslip.io. With a domain, enter it as the hostname
-# (its DNS A record must already point at the Droplet).
+# Hostnames: SITE_HOSTS below (used on push), or the hostname input (space-separated
+# names; the first is the main one and the others redirect to it). Enter "sslip" for
+# <ip-with-dashes>.sslip.io. Every name's DNS A record must already point at the Droplet.
+# Each main hostname gets its own nginx file, so adding a domain leaves the others alone.
 #
 # The existing nginx site is not edited. This adds:
 #   - a port-80 server only for this hostname (certificate check + redirect to HTTPS)
@@ -20,9 +21,12 @@ on:
   workflow_dispatch:
     inputs:
       hostname:
-        description: Hostname (leave empty for <ip>.sslip.io)
+        description: Hostnames, space-separated, main one first (empty = SITE_HOSTS; "sslip" = <ip>.sslip.io)
         required: false
         default: ''
+
+env:
+  SITE_HOSTS: alumnisphere.com.tr www.alumnisphere.com.tr
 
 concurrency:
   group: deploy-production
@@ -34,6 +38,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       host: ${{ steps.host.outputs.host }}
+      hosts: ${{ steps.host.outputs.hosts }}
     steps:
       - name: Work out the hostname
         id: host
@@ -41,37 +46,47 @@ jobs:
           INPUT_HOST: ${{ inputs.hostname }}
           DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
         run: |
-          host="$(echo "$INPUT_HOST" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
-          if [ -z "$host" ]; then
+          hosts="$(echo "${INPUT_HOST:-$SITE_HOSTS}" | tr '[:upper:]' '[:lower:]' | xargs)"
+          if [ "$hosts" = "sslip" ]; then
             if ! echo "$DROPLET_HOST" | grep -Eq '^[0-9]+(\.[0-9]+){3}$'; then
               echo "::error::DROPLET_HOST is not an IPv4 address; enter a hostname instead."; exit 1
             fi
-            host="$(echo "$DROPLET_HOST" | tr . -).sslip.io"
+            hosts="$(echo "$DROPLET_HOST" | tr . -).sslip.io"
           fi
-          if ! echo "$host" | grep -Eq '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$'; then
-            echo "::error::Invalid hostname: $host"; exit 1
-          fi
+          for h in $hosts; do
+            if ! echo "$h" | grep -Eq '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$'; then
+              echo "::error::Invalid hostname: $h"; exit 1
+            fi
+          done
+          host="${hosts%% *}"
           echo "host=$host" >> "$GITHUB_OUTPUT"
-          echo "Hostname: $host"
+          echo "hosts=$hosts" >> "$GITHUB_OUTPUT"
+          echo "Main hostname: $host (all: $hosts)"
 
       - name: Issue certificate and configure nginx on the Droplet
         uses: appleboy/ssh-action@v1.2.5
         env:
           HOST: ${{ steps.host.outputs.host }}
+          HOSTS: ${{ steps.host.outputs.hosts }}
           IP: ${{ secrets.DROPLET_HOST }}
           APP_DIR: ${{ secrets.DROPLET_APP_DIR }}
         with:
           host: ${{ secrets.DROPLET_HOST }}
           username: ${{ secrets.DROPLET_USER }}
           key: ${{ secrets.DROPLET_SSH_KEY }}
-          envs: HOST,IP,APP_DIR
+          envs: HOST,HOSTS,IP,APP_DIR
           command_timeout: 10m
           script: |
             set -euo pipefail
             SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
 
-            echo "== Hostname $HOST resolves to:"
-            getent hosts "$HOST" || { echo "Hostname does not resolve"; exit 1; }
+            for h in $HOSTS; do
+              echo "== $h resolves to:"
+              addrs="$(getent ahostsv4 "$h" | awk '{print $1}' | sort -u)"
+              [ -n "$addrs" ] || { echo "$h does not resolve"; exit 1; }
+              echo "$addrs"
+              [ "$addrs" = "$IP" ] || { echo "$h must point only at $IP"; exit 1; }
+            done
 
             command -v nginx >/dev/null || { echo "nginx is not installed"; exit 1; }
             echo "== Existing nginx server blocks (for reference)"
@@ -89,12 +104,15 @@ jobs:
 
             # Load our server blocks after the existing site so it stays the default for the IP.
             NGINX_T="$(mktemp)"; $SUDO nginx -T > "$NGINX_T" 2>/dev/null || true
+            # The sslip.io name keeps its original file; any other main hostname gets its own.
+            case "$HOST" in *.sslip.io) NAME=zz-alumni-https.conf ;; *) NAME="zz-alumni-https-$HOST.conf" ;; esac
             if grep -q 'include /etc/nginx/sites-enabled/' "$NGINX_T"; then
-              SITE=/etc/nginx/sites-enabled/zz-alumni-https.conf
+              SITE="/etc/nginx/sites-enabled/$NAME"
             else
-              SITE=/etc/nginx/conf.d/zz-alumni-https.conf
+              SITE="/etc/nginx/conf.d/$NAME"
             fi
             REALIP=/etc/nginx/conf.d/alumni-realip.conf
+            REALIP_EXISTED=0; [ -f "$REALIP" ] && REALIP_EXISTED=1
 
             # The existing site must answer on the IP before and after our changes.
             ip_ok() { [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $IP" http://127.0.0.1/api/health)" = "200" ]; }
@@ -106,7 +124,8 @@ jobs:
 
             rollback() {
               echo "!! Rolling back nginx changes"
-              if [ -n "$BACKUP" ]; then $SUDO cp "$BACKUP" "$SITE"; else $SUDO rm -f "$SITE" "$REALIP"; fi
+              if [ -n "$BACKUP" ]; then $SUDO cp "$BACKUP" "$SITE"; else $SUDO rm -f "$SITE"; fi
+              [ "$REALIP_EXISTED" = 1 ] || $SUDO rm -f "$REALIP"
               $SUDO nginx -t && $SUDO systemctl reload nginx || true
             }
             trap 'rollback' ERR
@@ -116,7 +135,7 @@ jobs:
             $SUDO tee "$SITE" >/dev/null <<NGINX
             server {
                 listen 80;
-                server_name $HOST;
+                server_name $HOSTS;
                 location ^~ /.well-known/acme-challenge/ { root $WEBROOT; }
                 location / { return 404; }
             }
@@ -134,22 +153,26 @@ jobs:
             sleep 1; check_ip
 
             echo "== Requesting certificate"
-            $SUDO certbot certonly --webroot -w "$WEBROOT" -d "$HOST" \
+            DOMAINS=""; for h in $HOSTS; do DOMAINS="$DOMAINS -d $h"; done
+            $SUDO certbot certonly --webroot -w "$WEBROOT" --cert-name "$HOST" $DOMAINS \
               --non-interactive --agree-tos --register-unsafely-without-email \
-              --keep-until-expiring --deploy-hook "systemctl reload nginx"
+              --keep-until-expiring --expand --deploy-hook "systemctl reload nginx"
 
             # Step 2: HTTPS server forwarding to the existing site; HTTP on this hostname redirects.
             $SUDO tee "$SITE" >/dev/null <<NGINX
             server {
                 listen 80;
-                server_name $HOST;
+                server_name $HOSTS;
                 location ^~ /.well-known/acme-challenge/ { root $WEBROOT; }
-                location / { return 301 https://\$host\$request_uri; }
+                location / { return 301 https://$HOST\$request_uri; }
             }
 
             server {
                 listen 443 ssl http2;
-                server_name $HOST;
+                server_name $HOSTS;
+
+                # Other names (e.g. www) redirect to the main hostname.
+                if (\$host != $HOST) { return 301 https://$HOST\$request_uri; }
 
                 ssl_certificate     /etc/letsencrypt/live/$HOST/fullchain.pem;
                 ssl_certificate_key /etc/letsencrypt/live/$HOST/privkey.pem;
@@ -208,6 +231,7 @@ jobs:
       - name: Check the site over HTTPS
         env:
           HOST: ${{ needs.https.outputs.host }}
+          HOSTS: ${{ needs.https.outputs.hosts }}
           DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
         run: |
           ok=0
@@ -221,6 +245,10 @@ jobs:
             exit 1
           fi
           echo "https://$HOST/api/health → 200"
+          for h in $HOSTS; do
+            [ "$h" = "$HOST" ] && continue
+            echo "https://$h → $(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "https://$h/")"
+          done
           echo "Redirect: $(curl -s -o /dev/null -w '%{http_code} → %{redirect_url}' "http://$HOST/")"
           echo "IP still on HTTP: $(curl -s -o /dev/null -w '%{http_code}' "http://$DROPLET_HOST/")"
           echo "::notice::Site is live at https://$HOST"
