@@ -225,6 +225,8 @@
     'Alumni mentors': 'Mezun mentorlar',
     'Alumni directory': 'Mezun rehberi',
     'Alumni network': 'Mezun ağı',
+    'Dark theme': 'Koyu tema',
+    'Light theme': 'Açık tema',
     'Search by name, company, role or skill, and filter by department or graduation year.': 'İsim, şirket, pozisyon veya beceriye göre ara; bölüm ya da mezuniyet yılına göre filtrele.',
     'Search alumni': 'Mezun ara',
     'Clear search': 'Aramayı temizle',

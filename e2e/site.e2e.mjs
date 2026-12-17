@@ -1036,5 +1036,27 @@ scenario('mobile: navigation and pages fit a phone screen', async (page) => {
     await page.waitFor(`document.readyState === 'complete' && document.querySelector('header, nav')`, { message: `page ${path}` });
     const overflow = await page.eval(`document.documentElement.scrollWidth - window.innerWidth`);
     assert.ok(overflow <= 1, `${path} scrolls sideways by ${overflow}px`);
+    // The header stays on one line: the menu button sits inside the bar.
+    const headerFits = await page.eval(`(() => { const t = document.querySelector('.nav-menu-toggle'); const n = document.querySelector('.navbar'); return !t || t.getBoundingClientRect().bottom <= n.getBoundingClientRect().bottom; })()`);
+    assert.ok(headerFits, `${path}: the menu button wrapped below the header`);
+    // Fields use 16px text, so iOS does not zoom in when one is tapped.
+    const smallField = await page.eval(`[...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]), select, textarea')].filter((e) => e.offsetWidth && parseFloat(getComputedStyle(e).fontSize) < 16).map((e) => e.id || e.name || e.tagName)[0] || ''`);
+    assert.equal(smallField, '', `${path}: field "${smallField}" is smaller than 16px`);
   }
 }, { width: 390, height: 800, mobile: true });
+
+scenario('mobile: a 360px phone keeps the header on one line and offers the theme in the menu', async (page) => {
+  for (const path of ['/', '/login', '/events']) {
+    await page.goto(path);
+    await page.waitFor(`document.querySelector('.nav-menu-toggle')`, { message: `menu button on ${path}` });
+    const fits = await page.eval(`document.querySelector('.nav-menu-toggle').getBoundingClientRect().bottom <= document.querySelector('.navbar').getBoundingClientRect().bottom`);
+    assert.ok(fits, `${path}: the menu button wrapped below the header`);
+  }
+  await page.goto('/');
+  await page.waitFor(`document.querySelector('.nav-theme-item')`, { message: 'theme item in the menu' });
+  await page.click('.nav-menu-toggle');
+  const before = await page.eval(`document.documentElement.getAttribute('data-theme')`);
+  await page.click('.nav-theme-item');
+  const after = await page.eval(`document.documentElement.getAttribute('data-theme')`);
+  assert.notEqual(after, before, 'the menu item switches the theme');
+}, { width: 360, height: 740, mobile: true });

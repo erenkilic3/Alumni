@@ -530,6 +530,28 @@
   }
 
 
+  // On narrow phones the header hides the theme button; offer it in the menu instead.
+  // Runs after renderNav, which may rebuild the menu.
+  function ensureThemeItem() {
+    const nav = document.querySelector('.navbar .primary-nav');
+    const themeBtn = document.getElementById('themeToggleBtn');
+    const toggle = document.querySelector('.nav-menu-toggle');
+    if (!nav || !themeBtn || nav.querySelector('.nav-theme-item')) return;
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'nav-link nav-theme-item';
+    item.setAttribute('data-no-i18n', '');
+    const label = function () {
+      const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const text = dark ? 'Light theme' : 'Dark theme';
+      item.textContent = global.AlumniI18n ? global.AlumniI18n.t(text) : text;
+    };
+    item.addEventListener('click', function () { themeBtn.click(); label(); });
+    if (toggle) toggle.addEventListener('click', label);
+    label();
+    nav.appendChild(item);
+  }
+
   /* Collapse the menu when it does not fit ---------------------------------- */
   let fitQueued = false;
   function fitNav() {
@@ -876,6 +898,7 @@
   function renderChrome(user, role) {
     ensureMenuToggle();
     renderNav(role);
+    ensureThemeItem();
     renderAccount(user, role);
     renderBell(role);
     renderFooter();

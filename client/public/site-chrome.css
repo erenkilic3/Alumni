@@ -962,14 +962,8 @@ input, select, textarea, .form-control, .search-input { border-radius: 4px; }
 
 /* Network numbers: serif figures separated by rules. */
 .metrics-grid { gap: 0; }
-.metric-card { padding: 0 24px; border-left: 1px solid var(--line); }
-.metric-card:first-child { padding-left: 0; border-left: 0; }
-.metric-number { font-size: 34px; font-weight: 600; color: var(--ink); }
-.metric-label { font-size: 13px; letter-spacing: 0.02em; }
-@media (max-width: 760px) {
-  .metric-card { padding: 12px 0; border-left: 0; border-top: 1px solid var(--line); }
-  .metric-card:first-child { border-top: 0; }
-}
+.metrics-grid .metric-number { font-size: 34px; font-weight: 600; color: var(--ink); }
+.metrics-grid .metric-label { font-size: 13px; letter-spacing: 0.02em; }
 
 /* Cards and panels across pages. */
 .card, .panel, .alumni-card, .job-card, .event-card, .news-card, .group-card,
@@ -1012,3 +1006,83 @@ h1, h2, .hero-title { text-wrap: balance; }
   text-transform: uppercase;
 }
 .hero-eyebrow::before { content: ""; width: 28px; height: 2px; background: var(--gold); }
+
+/* ==========================================================================
+   Phones and touch screens
+   ========================================================================== */
+
+/* The home-page figures only; the admin strip has its own layout. */
+.metrics-grid .metric-card { padding: 0 24px; border-left: 1px solid var(--line); }
+.metrics-grid .metric-card:first-child { padding-left: 0; border-left: 0; }
+
+@media (max-width: 760px) {
+  /* 16px stops iOS Safari from zooming into a field when it is tapped. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea { font-size: 16px !important; }
+
+  /* Home: a shorter hero so the directory starts sooner. */
+  .hero-section { padding-top: 28px; }
+  .hero-layout { gap: 28px; padding-bottom: 32px; }
+  .hero-eyebrow { margin-bottom: 12px; }
+  .hero-title { font-size: clamp(32px, 9vw, 40px); }
+  .hero-subtitle { margin: 14px 0 22px; }
+  .hero-actions .btn { flex: 1 1 0; }
+
+  /* Figures: two by two, with rules between them. */
+  .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; padding: 8px 0 20px; }
+  .metrics-grid .metric-card,
+  .metrics-grid .metric-card:first-child { padding: 14px 0; border-left: 0; border-top: 1px solid var(--line); }
+  .metrics-grid .metric-card:nth-child(even) { padding-left: 16px; border-left: 1px solid var(--line); }
+  .metrics-grid .metric-card:nth-child(-n+2) { border-top: 0; }
+  .metric-number { font-size: 28px; }
+
+  /* Filters: department and year side by side, switches on one line. */
+  .filter-controls { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 12px; }
+  .filter-controls > :not(.select-group) { grid-column: 1 / -1; }
+
+  /* Admin figures: two columns that line up. */
+  .metrics-strip .metric-cell { padding: 12px 12px 12px 0; border-right: 0; border-bottom: 1px solid var(--line); }
+  .metrics-strip .metric-cell:nth-child(even) { padding-left: 14px; border-left: 1px solid var(--line); }
+
+  /* Footer: brand, then links in two columns with room for a thumb. */
+  .site-footer { gap: 14px; padding-block: 4px; }
+  .site-footer-brand { flex-direction: column; gap: 4px; }
+  .site-footer-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; width: 100%; }
+  .site-footer-links a { display: block; padding: 10px 0; font-size: 14px; }
+}
+
+@media (pointer: coarse) {
+  /* Fingers need about 44px; header icons get 40px so the bar still fits a 360px phone. */
+  .btn, button.chip, .chip { min-height: 44px; }
+  .btn-sm { min-height: 40px; }
+  .navbar .lang-toggle-btn,
+  .navbar .theme-toggle-btn,
+  .navbar .notif-trigger,
+  .navbar .nav-menu-toggle { min-width: 40px; min-height: 40px; }
+  .navbar .account-trigger { min-height: 40px; }
+  .verify-close { min-width: 40px; min-height: 40px; }
+  .save-job-btn { min-width: 40px; min-height: 40px; }
+  .viz-toggle { min-height: 36px; padding-inline: 12px; }
+  input[type="checkbox"]:not(.visually-hidden):not([role="switch"]),
+  input[type="radio"] { width: 20px; height: 20px; }
+  .leaflet-touch .leaflet-bar a { width: 40px; height: 40px; line-height: 40px; }
+  .account-menu a, .account-menu button { min-height: 44px; }
+  .navbar .btn { min-height: 40px; }
+  .navbar .brand { min-height: 40px; }
+  .verify-resend { min-height: 40px; }
+  .inline-input, .inline-select { min-height: 40px; }
+  .navbar.nav-open .primary-nav a, .navbar.nav-open .nav-link { min-height: 44px; display: flex; align-items: center; }
+}
+
+/* Narrow phones: the header must stay on one line with the menu button visible,
+   so the theme button moves into the menu (nav-role.js adds the item). */
+.nav-theme-item { display: none !important; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-align: left; width: 100%; }
+.navbar .nav-container { flex-wrap: nowrap; }
+@media (max-width: 400px) {
+  .navbar .nav-container { gap: 8px; }
+  .navbar .nav-right { gap: 2px; }
+  .navbar .theme-toggle-btn { display: none !important; }
+  .navbar.nav-open .nav-theme-item { display: flex !important; order: 99; margin-top: 4px; border-top: 1px solid var(--line); border-radius: 0; }
+  .navbar .nav-account .btn { padding-inline: 11px; }
+}
