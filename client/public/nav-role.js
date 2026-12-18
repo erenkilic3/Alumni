@@ -901,6 +901,7 @@
         '<span class="verify-text"><strong>Confirm your email address.</strong> <span>We sent a link to</span> <span class="verify-email" data-no-i18n></span></span>' +
         '<span class="verify-actions">' +
           '<button type="button" class="verify-resend">Resend link</button>' +
+          '<a class="verify-resend verify-change" href="/verify-email">Wrong address?</a>' +
           '<button type="button" class="verify-close" aria-label="Dismiss">&times;</button>' +
         '</span>' +
       '</div>';

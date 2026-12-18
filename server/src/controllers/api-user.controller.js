@@ -273,17 +273,8 @@ class ApiUserController {
       if (req.body && typeof req.body.website === 'string' && req.body.website.trim()) {
         return res.status(400).json({ success: false, error: 'The sign-up could not be completed. Please try again.' });
       }
-      const Domains = require('../services/email-domain.service');
-      const cleanEmail = String(email).trim().toLowerCase();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
-        return res.status(400).json({ success: false, field: 'email', error: 'Please enter a valid email address.' });
-      }
-      if (Domains.isDisposable(cleanEmail)) {
-        return res.status(400).json({ success: false, field: 'email', error: 'Temporary email addresses can\'t be used. Please sign up with an address you keep.' });
-      }
-      if (Domains.dnsCheckEnabled() && !(await Domains.hasMailServer(cleanEmail))) {
-        return res.status(400).json({ success: false, field: 'email', error: `The domain "${Domains.domainOf(cleanEmail)}" doesn't accept email. Please check the address for typos.` });
-      }
+      const emailProblem = await require('../services/email-domain.service').problemWith(email);
+      if (emailProblem) return res.status(400).json({ success: false, field: 'email', error: emailProblem });
 
       const passwordError = validatePassword(password);
       if (passwordError) {

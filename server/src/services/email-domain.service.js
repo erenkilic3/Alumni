@@ -95,4 +95,16 @@ const dnsCheckEnabled = () => {
   return process.env.NODE_ENV === 'production';
 };
 
-module.exports = { isDisposable, isPlaceholder, hasMailServer, dnsCheckEnabled, domainOf };
+/**
+ * Checks for an address someone is about to use (sign-up, fixing a typo).
+ * @returns {Promise<string|null>} the error to show, or null when it is fine
+ */
+async function problemWith(email) {
+  const e = String(email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)) return 'Please enter a valid email address.';
+  if (isDisposable(e)) return "Temporary email addresses can't be used. Please sign up with an address you keep.";
+  if (dnsCheckEnabled() && !(await hasMailServer(e))) return `The domain "${domainOf(e)}" doesn't accept email. Please check the address for typos.`;
+  return null;
+}
+
+module.exports = { isDisposable, isPlaceholder, hasMailServer, dnsCheckEnabled, domainOf, problemWith };

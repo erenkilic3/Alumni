@@ -2657,3 +2657,26 @@ test('mail health: admins see delivery status, set alert emails, and preview con
   assert.equal((await api('DELETE', '/api/admin/mail-health/suppressions/nobody%40example.com', { token })).status, 404);
   assert.equal((await api('POST', '/api/admin/verification-reminders', { token })).status, 409, 'nobody to remind');
 });
+
+test('unconfirmed address: a typo at sign-up is fixed and a new link goes to the new address; confirmed accounts use the profile', async () => {
+  const m = await register('typo', 'STUDENT');
+  assert.equal((await api('PUT', '/api/me/unconfirmed-email', { body: { email: 'x@y.com' } })).status, 401);
+  assert.equal((await api('PUT', '/api/me/unconfirmed-email', { token: m.token, body: { email: 'nope' } })).status, 400);
+  assert.equal((await api('PUT', '/api/me/unconfirmed-email', { token: m.token, body: { email: m.email } })).status, 400, 'same address');
+  assert.equal((await api('PUT', '/api/me/unconfirmed-email', { token: m.token, body: { email: `t.${uid}@mailinator.com` } })).status, 400, 'throwaway');
+  const other = await register('typoother', 'STUDENT');
+  const taken = await api('PUT', '/api/me/unconfirmed-email', { token: m.token, body: { email: other.email } });
+  assert.equal(taken.status, 409);
+
+  const fixed = `typo.fixed.${uid}@test.local`;
+  const ok = await api('PUT', '/api/me/unconfirmed-email', { token: m.token, body: { email: fixed } });
+  assert.equal(ok.status, 200, ok.text);
+  assert.equal(ok.json.user.email, fixed);
+  assert.equal(ok.json.user.emailVerified, false);
+  assert.ok(ok.json.devVerifyToken, 'a new link (handed back in tests, where no mail goes out)');
+  // The old link no longer works: links are bound to the address they were sent to.
+  assert.equal((await api('POST', '/api/verify-email', { body: { token: m.devVerifyToken } })).status, 400);
+  assert.equal((await api('POST', '/api/verify-email', { body: { token: ok.json.devVerifyToken } })).status, 200);
+  const again = await api('PUT', '/api/me/unconfirmed-email', { token: m.token, body: { email: `typo.third.${uid}@test.local` } });
+  assert.equal(again.status, 409, 'confirmed: change it from the profile');
+});

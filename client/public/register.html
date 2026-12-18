@@ -1010,7 +1010,10 @@
             if (data.token) localStorage.setItem('alumni_auth_token', data.token);
             if (window.AlumniNav) window.AlumniNav.refresh();
           }
-          window.location.href = dashboardFor(createdUser);
+          // Not confirmed yet: first the "check your inbox" screen, then on to the dashboard.
+          window.location.href = createdUser.emailVerified === true
+            ? dashboardFor(createdUser)
+            : '/verify-email?sent=1&next=' + encodeURIComponent(dashboardFor(createdUser));
           return;
         } catch (err) {
           showAlert('error', 'Registration could not be completed', err.message || 'Unexpected error.');

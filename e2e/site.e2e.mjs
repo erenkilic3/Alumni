@@ -1636,11 +1636,47 @@ scenario('email: an admin sees delivery status, saves alert settings and the rem
   assert.match(await page.eval(`document.cookie`), /alumni_lang=(en|tr)/, 'the page tells the server its language');
 });
 
+scenario('sign-up email confirmation: a new member lands on "check your inbox", fixes a typo, and the page moves on once the link is opened', async (page) => {
+  const tag = Date.now().toString(36);
+  await page.goto('/404-blank');
+  await page.eval(`localStorage.removeItem('alumni_auth_token'); localStorage.removeItem('alumni_auth_user'); true`);
+  await page.goto('/register');
+  await page.waitFor(`document.getElementById('registerForm')`, { message: 'register form' });
+  await page.fill('#regName', 'Yeni Üye');
+  await page.fill('#regEmail', `new.${tag}@gmial.e2e.test`);
+  await page.eval(`(() => { const sel = document.getElementById('regDepartment'); sel.value = sel.options[1].value; return true; })()`);
+  await page.fill('#regPassword', 'password123');
+  await page.fill('#regConfirmPassword', 'password123');
+  await page.eval(`document.getElementById('registerForm').requestSubmit(), true`);
+
+  await page.waitFor(`location.pathname === '/verify-email' && /Check your inbox/.test(document.querySelector('h1')?.textContent || '')`, { timeout: 15000, message: 'check-your-inbox screen after sign-up' });
+  assert.match(await page.eval(`document.getElementById('vSent').innerText`), new RegExp(`new\\.${tag}@gmial`));
+  assert.match(await page.eval(`document.getElementById('vResend').textContent`), /Resend in \d+ s/, 'first resend waits a minute');
+  assert.match(await page.eval(`document.getElementById('vSkip').getAttribute('href')`), /^\/student/);
+
+  // The typo is fixed here; a new link goes to the right address.
+  await page.eval(`document.getElementById('vChange').open = true, true`);
+  await page.fill('#vEmail', `new.${tag}@gmail.com`);
+  await page.eval(`document.getElementById('vForm').requestSubmit(), true`);
+  await page.waitFor(`/Address changed/.test(document.getElementById('vMsg').textContent)`, { message: 'address changed' });
+  assert.match(await page.eval(`document.getElementById('vSent').innerText`), new RegExp(`new\\.${tag}@gmail\\.com`));
+  assert.equal(await page.eval(`document.getElementById('vOpen').textContent`), 'Open Gmail', 'a shortcut to the inbox');
+  const token = await page.eval(`window.__devVerifyToken || ''`);
+  assert.ok(token, 'a new link was sent');
+
+  // Opened on another device: this page notices and moves on.
+  const done = await api('POST', '/api/verify-email', { body: { token } });
+  assert.equal(done.status, 200, done.text);
+  await page.waitFor(`/Email confirmed/.test(document.querySelector('h1')?.textContent || '')`, { timeout: 15000, message: 'confirmed without reloading' });
+  assert.match(await page.eval(`document.getElementById('vGo').getAttribute('href')`), /^\/student/);
+  assert.equal(await page.eval(`JSON.parse(localStorage.getItem('alumni_auth_user')).emailVerified`), true);
+});
+
 scenario('accessibility: pages have names for every control, alt text, a language and enough contrast, in both themes', async (page) => {
   const student = verified(await member('STUDENT', { name: 'Ada Erişim' }));
   const runs = [
     [null, ['/', '/news', '/events', '/groups', '/classes', '/stories', '/volunteers', '/give', '/newsletters', '/app', '/integrations', '/login', '/register', '/reset-password', '/privacy', '/card/verify/bad.token', '/nope']],
-    [student, ['/student', '/profile', '/messages', '/mentorship', '/referrals', '/groups', '/surveys', '/volunteers', '/card']],
+    [student, ['/student', '/verify-email?sent=1', '/profile', '/messages', '/mentorship', '/referrals', '/groups', '/surveys', '/volunteers', '/card']],
     [admin, ['/admin', '/admin?tab=system', '/admin?tab=reports', '/admin?tab=verifications', '/admin/mail', '/alumni-portal', '/surveys?new=1', '/give?new=1', '/newsletters?new=1', '/companies']]
   ];
   const failures = [];

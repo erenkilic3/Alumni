@@ -22,6 +22,17 @@
     .verify-card h1 { margin: 0 0 8px; font-size: 24px; letter-spacing: -0.01em; }
     .verify-card p { margin: 0 0 22px; color: var(--muted); line-height: 1.6; }
     .verify-card .btn + .btn { margin-left: 8px; }
+    .verify-card .verify-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 0 0 18px; }
+    .verify-card .verify-actions .btn + .btn { margin-left: 0; }
+    .verify-card .verify-addr { color: var(--ink); font-weight: 600; word-break: break-all; }
+    .verify-card .verify-hint { font-size: 13px; margin: 0 0 18px; }
+    .verify-card details { text-align: left; border-top: 1px solid var(--line); padding-top: 14px; margin-top: 4px; }
+    .verify-card summary { cursor: pointer; font-size: 14px; color: var(--muted); text-align: center; }
+    .verify-card form { display: grid; gap: 8px; margin-top: 12px; }
+    .verify-card form input { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: var(--surface, #fff); color: var(--ink); }
+    .verify-card .verify-msg { font-size: 13px; min-height: 1.2em; margin: 0; }
+    .verify-card .verify-msg.err { color: #b42318; }
+    .verify-card .verify-skip { display: inline-block; margin-top: 16px; font-size: 14px; color: var(--muted); }
   </style>
 </head>
 <body>
@@ -66,13 +77,17 @@
       // Token out of the address bar (it is single-purpose, but no need to keep it in history).
       if (token) history.replaceState(null, '', '/verify-email');
 
-      if (!token) {
+      // Signed in without a link: the "check your inbox" screen (shown at the end, once
+      // everything below is defined).
+      const inboxMode = !token && signedIn;
+
+      if (!token && !inboxMode) {
         show(false, 'This link is incomplete', 'Open the link from the email again, or send yourself a new one from the banner at the top of the page.',
           `<a class="btn btn-primary btn-sm" href="/">Go to directory</a>`);
         return;
       }
 
-      fetch(API_BASE + '/api/verify-email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) })
+      if (token) fetch(API_BASE + '/api/verify-email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) })
         .then((r) => r.json().catch(() => ({})).then((d) => ({ ok: r.ok, d })))
         .then(({ ok, d }) => {
           if (!ok || !d.success) {
@@ -92,6 +107,144 @@
             signedIn ? `<a class="btn btn-primary btn-sm" href="/">Go to directory</a>` : `<a class="btn btn-primary btn-sm" href="/login">Log in</a>`);
         })
         .catch(() => show(false, 'Something went wrong', 'Please refresh the page in a moment.', ''));
+
+      // ---- "Check your inbox": right after sign-up, or opened from the banner.
+      function safeNext(v) { return v && v.charAt(0) === '/' && v.charAt(1) !== '/' && v.charAt(1) !== '\\' ? v : '/'; }
+      function t(s) { return window.AlumniI18n ? window.AlumniI18n.t(s) : s; }
+      const mailIcon = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>';
+      const INBOXES = [
+        [/^(gmail|googlemail)\.com$/, 'Gmail', 'https://mail.google.com/mail/u/0/#search/in%3Aanywhere+confirm'],
+        [/^(outlook|hotmail|live|msn)\.(com|com\.tr|co\.uk|fr|de)$/, 'Outlook', 'https://outlook.live.com/mail/0/'],
+        [/^yahoo\./, 'Yahoo Mail', 'https://mail.yahoo.com/'],
+        [/^(yandex\.(com|com\.tr|ru)|ya\.ru)$/, 'Yandex Mail', 'https://mail.yandex.com.tr/'],
+        [/^(icloud|me|mac)\.com$/, 'iCloud Mail', 'https://www.icloud.com/mail'],
+        [/^proton(mail)?\.(me|com|ch)$|^pm\.me$/, 'Proton Mail', 'https://mail.proton.me/']
+      ];
+      function inboxFor(email) {
+        const d = String(email || '').split('@')[1] || '';
+        const hit = INBOXES.find((x) => x[0].test(d.toLowerCase()));
+        return hit ? { name: hit[1], url: hit[2] } : null;
+      }
+      function currentUser() { try { return JSON.parse(localStorage.getItem('alumni_auth_user') || 'null') || {}; } catch (_) { return {}; } }
+      function saveUser(u) { localStorage.setItem('alumni_auth_user', JSON.stringify(u)); if (window.AlumniNav) window.AlumniNav.refresh(); }
+
+      function inbox() {
+        const params = new URLSearchParams(location.search);
+        const next = safeNext(params.get('next'));
+        const user = currentUser();
+        if (user.emailVerified === true) { confirmed(next); return; }
+        document.title = t('Check your inbox') + ' — AlumniSphere';
+        card.innerHTML = `
+          <div class="verify-icon" aria-hidden="true">${mailIcon}</div>
+          <h1>Check your inbox</h1>
+          <p id="vSent"></p>
+          <p class="verify-hint">It can take a minute to arrive. If you can't find it, look in your spam or promotions folder.</p>
+          <div class="verify-actions">
+            <a class="btn btn-primary btn-sm" id="vOpen" target="_blank" rel="noopener" hidden></a>
+            <button type="button" class="btn btn-outline btn-sm" id="vResend">Resend link</button>
+          </div>
+          <p class="verify-msg" id="vMsg" role="status"></p>
+          <details id="vChange">
+            <summary>Wrong address? Change it</summary>
+            <form id="vForm" novalidate>
+              <label for="vEmail">New email address</label>
+              <input type="email" id="vEmail" autocomplete="email" required>
+              <button type="submit" class="btn btn-primary btn-sm">Save and send a new link</button>
+            </form>
+          </details>
+          <a class="verify-skip" id="vSkip">Continue to the site</a>`;
+        card.querySelector('#vSkip').href = next;
+        const msg = card.querySelector('#vMsg');
+        const setMsg = (text, err) => { msg.textContent = text; msg.className = 'verify-msg' + (err ? ' err' : ''); };
+
+        function renderAddress(email) {
+          const parts = t('We sent a confirmation link to {email}. Click it to activate your account.').split('{email}');
+          const p = card.querySelector('#vSent');
+          p.textContent = '';
+          p.append(parts[0]);
+          const b = document.createElement('span');
+          b.className = 'verify-addr';
+          b.setAttribute('data-no-i18n', '');
+          b.textContent = email || '';
+          p.append(b, parts[1] || '');
+          const box = inboxFor(email);
+          const open = card.querySelector('#vOpen');
+          if (box) { open.hidden = false; open.href = box.url; open.textContent = t('Open {name}').replace('{name}', box.name); } else { open.hidden = true; }
+        }
+        renderAddress(user.email);
+
+        const resend = card.querySelector('#vResend');
+        let wait = null;
+        function cooldown(seconds) {
+          clearInterval(wait);
+          let left = seconds;
+          resend.disabled = true;
+          const tick = () => {
+            resend.textContent = t('Resend in {s} s').replace('{s}', left);
+            if (left-- <= 0) { clearInterval(wait); resend.disabled = false; resend.textContent = t('Resend link'); }
+          };
+          tick();
+          wait = setInterval(tick, 1000);
+        }
+        // Just signed up: the email is on its way, so the first resend waits a minute.
+        if (params.get('sent') === '1') cooldown(60);
+        resend.addEventListener('click', async () => {
+          resend.disabled = true;
+          try {
+            const r = await fetch(API_BASE + '/api/me/verify-email', { method: 'POST' });
+            const d = await r.json().catch(() => ({}));
+            if (d.alreadyVerified) { saveUser(Object.assign(currentUser(), { emailVerified: true })); confirmed(next); return; }
+            if (!r.ok) { setMsg(d.error || d.message || t('Could not send'), true); resend.disabled = false; return; }
+            setMsg(t('A new link is on its way.'));
+            if (d.devVerifyToken) window.__devVerifyToken = d.devVerifyToken;
+            cooldown(60);
+          } catch (_) { setMsg(t('Could not send'), true); resend.disabled = false; }
+        });
+
+        card.querySelector('#vForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const email = card.querySelector('#vEmail').value.trim();
+          if (!email) return;
+          const btn = e.target.querySelector('button');
+          btn.disabled = true;
+          try {
+            const r = await fetch(API_BASE + '/api/me/unconfirmed-email', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok || !d.success) { setMsg(d.error || t('Could not change the address.'), true); return; }
+            saveUser(Object.assign(currentUser(), d.user));
+            renderAddress(d.user.email);
+            card.querySelector('#vChange').open = false;
+            card.querySelector('#vEmail').value = '';
+            if (d.devVerifyToken) window.__devVerifyToken = d.devVerifyToken;
+            setMsg(t('Address changed. We sent a new link to it.'));
+            cooldown(60);
+          } catch (_) { setMsg(t('Could not change the address.'), true); } finally { btn.disabled = false; }
+        });
+
+        // Confirmed on another device or tab: notice it and move on.
+        const poll = setInterval(async () => {
+          if (document.hidden) return;
+          try {
+            const r = await fetch(API_BASE + '/api/me');
+            if (!r.ok) return;
+            const d = await r.json();
+            if (d.user && d.user.emailVerified === true) {
+              clearInterval(poll);
+              clearInterval(wait);
+              saveUser(Object.assign(currentUser(), d.user));
+              confirmed(next);
+            }
+          } catch (_) { /* offline: try again */ }
+        }, 5000);
+      }
+
+      function confirmed(next) {
+        document.title = t('Email confirmed') + ' — AlumniSphere';
+        show(true, 'Email confirmed', 'Thanks! Your profile now shows that your email address is verified.', '<a class="btn btn-primary btn-sm" id="vGo">Continue</a>');
+        card.querySelector('#vGo').href = next || '/';
+      }
+
+      if (inboxMode) inbox();
     })();
   </script>
 </body>
