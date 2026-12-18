@@ -143,7 +143,7 @@ jobs:
           set -e
           # Results as annotations, readable on the run page without signing in.
           grep -E '^(Total|Latency|Errors):' "$RUNNER_TEMP/load.log" | while read -r line; do echo "::notice title=Load test::$line"; done
-          awk 'NR>3 && /^GET /' "$RUNNER_TEMP/load.log" | sort -k5 -n -r | head -4 | while read -r line; do echo "::notice title=Slowest routes (p95)::$line"; done
+          awk 'NR>3 && /^GET /' "$RUNNER_TEMP/load.log" | sort -k6 -n -r | head -4 | while read -r line; do echo "::notice title=Slowest routes (p95)::$line"; done
           [ "$status" -eq 0 ] || { echo "::warning title=Load test::Over the limit (see the table in the log)"; tail -20 "$RUNNER_TEMP/api.log"; }
           exit "$status"
 

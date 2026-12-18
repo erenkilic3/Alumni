@@ -75,6 +75,8 @@ app.use('/api/', limits.api);
 app.use(authMiddleware);
 app.use(require('./middlewares/audit.middleware').auditMiddleware);
 app.use(require('./services/monitor.service').serverErrors);
+// Big public lists are built once and served from memory until anything changes (see the file).
+app.use(require('./middlewares/response-cache').middleware);
 
 // In-memory alumni used only when PostgreSQL is unavailable. No placeholder profiles.
 let mockAlumni = [];

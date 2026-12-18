@@ -2584,3 +2584,24 @@ test('calendar feed: one subscription with every event from the last two months 
   assert.ok(feed.text.includes('SUMMARY:Feed reunion\\, with commas\\; and semicolons'), 'commas and semicolons are escaped');
   assert.match(feed.text, /END:VCALENDAR\r\n$/);
 });
+
+test('response cache: big public lists are served from memory, revalidate with ETag, and never go stale after a change', async () => {
+  const a = await register('cachea', 'ALUMNI');
+  const first = await api('GET', '/api/alumni');
+  const second = await api('GET', '/api/alumni', { headers: { 'Accept-Encoding': 'br' } });
+  assert.equal(second.headers.get('x-cache'), 'HIT');
+  assert.equal(second.headers.get('content-encoding'), 'br');
+  assert.equal(second.text, first.text, 'same body');
+  const etag = second.headers.get('etag');
+  assert.equal((await api('GET', '/api/alumni', { headers: { 'If-None-Match': etag } })).status, 304);
+
+  // A change anywhere: the next list is built again and shows it.
+  const renamed = `Cache Changed ${Date.now().toString(36)}`;
+  assert.equal((await api('PATCH', `/api/alumni/${a.alumni.id}`, { token: a.token, body: { company: renamed } })).status, 200);
+  const after = await api('GET', '/api/alumni');
+  assert.notEqual(after.headers.get('x-cache'), 'HIT');
+  assert.ok(after.text.includes(renamed), 'fresh after the change');
+
+  // Answers that depend on who asks are never cached.
+  assert.equal((await api('GET', '/api/events', { token: a.token })).headers.get('x-cache'), null);
+});
