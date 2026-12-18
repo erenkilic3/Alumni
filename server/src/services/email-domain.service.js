@@ -62,20 +62,23 @@ const CACHE_MS = 6 * 60 * 60 * 1000;
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('timeout'), { code: 'ETIMEOUT' })), ms).unref())]);
 
 /** @returns {Promise<boolean>} false only when DNS says the domain takes no email. */
-async function hasMailServer(email, { timeoutMs = 3000 } = {}) {
+async function hasMailServer(email, { timeoutMs = 5000 } = {}) {
   const d = domainOf(email);
   if (!d) return false;
+  // A trailing dot makes the name absolute: the resolver doesn't also try it under the
+  // container's search domains, which made answers for missing domains take seconds.
+  const fqdn = `${d}.`;
   const hit = cache.get(d);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.ok;
   let ok = true;
   try {
-    const mx = await withTimeout(dns.resolveMx(d), timeoutMs);
+    const mx = await withTimeout(dns.resolveMx(fqdn), timeoutMs);
     // A "null MX" (RFC 7505: a single record with an empty exchange) means "no mail here".
     ok = mx.some((r) => r.exchange && r.exchange !== '.');
   } catch (err) {
     if (err.code === 'ENOTFOUND' || err.code === 'ENODATA') {
       // No MX: mail falls back to the A/AAAA record, if there is one.
-      try { ok = (await withTimeout(dns.resolve(d), timeoutMs)).length > 0; } catch (e2) { ok = !(e2.code === 'ENOTFOUND' || e2.code === 'ENODATA'); }
+      try { ok = (await withTimeout(dns.resolve(fqdn), timeoutMs)).length > 0; } catch (e2) { ok = !(e2.code === 'ENOTFOUND' || e2.code === 'ENODATA'); }
     } else {
       ok = true; // timeout / server failure: don't block on our own DNS trouble
     }

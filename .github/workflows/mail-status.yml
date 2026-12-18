@@ -51,10 +51,20 @@ jobs:
                 out.push("node_env=" + (e.NODE_ENV || "-") + " dns_check=" + (e.SIGNUP_DNS_CHECK || "-"));
                 const dns = require("node:dns").promises;
                 for (const d of ["gmail.com", "nonexistent-domain-zz9q.com"]) {
-                  const mx = await dns.resolveMx(d).then((r) => "mx:" + r.length).catch((x) => "err:" + x.code);
+                  const t0 = Date.now();
+                  const mx = await dns.resolveMx(d).then((r) => "mx:" + r.length).catch((x) => "err:" + x.code) + " " + (Date.now() - t0) + "ms";
                   const a = await dns.resolve(d).then((r) => "a:" + r.length).catch((x) => "err:" + x.code);
                   out.push("dns " + d + " " + mx + " " + a);
                 }
+                // The sign-up check itself, timed.
+                try {
+                  const D = require("/app/src/services/email-domain.service.js");
+                  for (const d of ["gmail.com", "nonexistent-domain-zz9q.com"]) {
+                    const t0 = Date.now();
+                    const ok = await D.hasMailServer("x@" + d);
+                    out.push("signup_check " + d + " takes_email=" + ok + " ms=" + (Date.now() - t0));
+                  }
+                } catch (x) { out.push("signup_check error " + x.message); }
                 if (e.RESEND_API_KEY) {
                   const r = await fetch("https://api.resend.com/domains", { headers: { Authorization: "Bearer " + e.RESEND_API_KEY } }).catch((x) => ({ status: "error " + x.message }));
                   const d = r.json ? await r.json().catch(() => ({})) : {};
