@@ -47,6 +47,14 @@ jobs:
               out.push("MAILTRAP_API_TOKEN=" + set("MAILTRAP_API_TOKEN") + " mode=" + (e.MAILTRAP_MODE || "-") + " from=" + dom(e.MAILTRAP_FROM_EMAIL));
               out.push("PUBLIC_URL=" + (e.PUBLIC_URL || "-"));
               (async () => {
+                // How DNS answers inside the container (sign-up checks that a domain takes email).
+                out.push("node_env=" + (e.NODE_ENV || "-") + " dns_check=" + (e.SIGNUP_DNS_CHECK || "-"));
+                const dns = require("node:dns").promises;
+                for (const d of ["gmail.com", "nonexistent-domain-zz9q.com"]) {
+                  const mx = await dns.resolveMx(d).then((r) => "mx:" + r.length).catch((x) => "err:" + x.code);
+                  const a = await dns.resolve(d).then((r) => "a:" + r.length).catch((x) => "err:" + x.code);
+                  out.push("dns " + d + " " + mx + " " + a);
+                }
                 if (e.RESEND_API_KEY) {
                   const r = await fetch("https://api.resend.com/domains", { headers: { Authorization: "Bearer " + e.RESEND_API_KEY } }).catch((x) => ({ status: "error " + x.message }));
                   const d = r.json ? await r.json().catch(() => ({})) : {};
