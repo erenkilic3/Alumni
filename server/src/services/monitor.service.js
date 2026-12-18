@@ -40,6 +40,7 @@ function serverErrors(req, res, next) {
   };
   res.on('finish', () => {
     if (res.statusCode < 500) return;
+    require('./mail-health.service').noteServerError(req.originalUrl || req.url);
     const err = res.locals.monitorError;
     capture({
       source: 'server',

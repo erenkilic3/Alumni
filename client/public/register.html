@@ -726,6 +726,11 @@
             <label for="regEmail">Email</label>
             <input type="email" id="regEmail" name="email" required placeholder="you@example.com" autocomplete="email">
           </div>
+          <!-- Left empty by people (they never see it); sign-up bots fill it in. -->
+          <div aria-hidden="true" style="position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden">
+            <label for="regWebsite">Website</label>
+            <input type="text" id="regWebsite" name="website" tabindex="-1" autocomplete="off">
+          </div>
         </div>
 
         <div class="form-group">
@@ -966,7 +971,9 @@
           password,
           confirmPassword,
           role: selectedRole,
-          department
+          department,
+          website: document.getElementById('regWebsite').value,
+          lang: (document.documentElement.lang || 'en').slice(0, 2)
         };
 
         if (selectedRole === 'ALUMNI') {

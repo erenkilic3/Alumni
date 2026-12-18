@@ -100,6 +100,18 @@ function describe(method, path, body, before) {
     const n = body && Array.isArray(body.words) ? body.words.length : String((body && body.words) || '').split(/[\n,]/).filter((w) => w.trim()).length;
     return { action: 'settings.content_filter', summary: `Content filter ${body && body.enabled === false ? 'turned off' : 'on'}, ${n} extra word(s)` };
   }
+  if (path === '/api/admin/mail-health/alerts') {
+    return { action: 'settings.admin_alerts', summary: `Alert emails ${body && body.enabled === false ? 'turned off' : 'on'}` };
+  }
+  if (path === '/api/admin/mail-health/alerts/test') {
+    return { action: 'mail.alert_test', summary: 'Sent a test alert email to admins' };
+  }
+  if ((m = path.match(/^\/api\/admin\/mail-health\/suppressions\/(.+)$/))) {
+    return { action: 'mail.unsuppress', summary: `Allowed email to ${decodeURIComponent(m[1])} again`.slice(0, 300) };
+  }
+  if (path === '/api/admin/verification-reminders') {
+    return { action: 'mail.verification_reminders', summary: 'Sent email confirmation reminders to unconfirmed members' };
+  }
   if (path === '/api/admin/branding') {
     const name = (body && String(body.name || '').replace(/\s+/g, ' ').trim()) || 'AlumniSphere';
     const logo = body && body.logo === null ? ', logo removed' : body && typeof body.logo === 'string' ? ', new logo' : '';

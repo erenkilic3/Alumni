@@ -18,13 +18,15 @@ function createToken(user) {
 }
 
 /**
- * Send (or re-send) the confirmation email.
+ * Send (or re-send) the confirmation email, in the member's language.
  * @returns {Promise<{ emailDelivery: object, devVerifyToken?: string }>}
  */
-async function sendVerification(req, user, { welcome = false } = {}) {
+async function sendVerification(req, user, { welcome = false, reminder = false } = {}) {
   const token = createToken(user);
   const verifyUrl = `${siteBase(req)}/verify-email?token=${encodeURIComponent(token)}`;
-  const emailDelivery = await MailtrapService.sendVerificationEmail(user, { verifyUrl, expiresInHours: TTL_HOURS, welcome })
+  // A reminder is started by an admin: their page language says nothing about the member's.
+  const lang = await require('../utils/mail-lang').forUser(reminder ? null : req, user);
+  const emailDelivery = await MailtrapService.sendVerificationEmail(user, { verifyUrl, expiresInHours: TTL_HOURS, welcome, reminder, lang })
     .catch((err) => ({ sent: false, status: 'FAILED', error: err.message }));
   const out = { emailDelivery };
   // Local development without a mail provider: hand the token back so the flow can be tested.

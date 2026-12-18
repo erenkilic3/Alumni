@@ -269,6 +269,22 @@ class ApiUserController {
         });
       }
 
+      // Bots: a hidden form field people never see or fill in.
+      if (req.body && typeof req.body.website === 'string' && req.body.website.trim()) {
+        return res.status(400).json({ success: false, error: 'The sign-up could not be completed. Please try again.' });
+      }
+      const Domains = require('../services/email-domain.service');
+      const cleanEmail = String(email).trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+        return res.status(400).json({ success: false, field: 'email', error: 'Please enter a valid email address.' });
+      }
+      if (Domains.isDisposable(cleanEmail)) {
+        return res.status(400).json({ success: false, field: 'email', error: 'Temporary email addresses can\'t be used. Please sign up with an address you keep.' });
+      }
+      if (Domains.dnsCheckEnabled() && !(await Domains.hasMailServer(cleanEmail))) {
+        return res.status(400).json({ success: false, field: 'email', error: `The domain "${Domains.domainOf(cleanEmail)}" doesn't accept email. Please check the address for typos.` });
+      }
+
       const passwordError = validatePassword(password);
       if (passwordError) {
         return res.status(400).json({ success: false, error: passwordError });
@@ -320,6 +336,8 @@ class ApiUserController {
         });
       }
 
+      // Later emails (digest, reminders) follow the language the member signed up in.
+      require('../utils/mail-lang').remember(req, newUser);
       // Welcome + confirm-your-email message (never blocks or fails registration).
       const verification = await require('../services/email-verification.service')
         .sendVerification(req, newUser, { welcome: true })
@@ -462,7 +480,8 @@ class ApiUserController {
       const emailDelivery = await MailtrapService.sendPasswordResetEmail(user, {
         token,
         resetUrl,
-        expiresInMinutes
+        expiresInMinutes,
+        lang: await require('../utils/mail-lang').forUser(req, user)
       });
 
       const responsePayload = {
@@ -546,7 +565,7 @@ class ApiUserController {
       // A new password signs out every device (someone else may have known the old one).
       await Sessions.revokeAll(user.id);
 
-      const confirmationEmail = await MailtrapService.sendPasswordChangedEmail(user).catch(() => null);
+      const confirmationEmail = await MailtrapService.sendPasswordChangedEmail(user, { lang: await require('../utils/mail-lang').forUser(req, user) }).catch(() => null);
 
       return res.status(200).json({
         success: true,
@@ -630,7 +649,8 @@ class ApiUserController {
         }
 
         // Dispatch welcome email via Mailtrap outbound service
-        welcomeEmail = await MailtrapService.sendWelcomeEmail(user).catch(() => null);
+        require('../utils/mail-lang').remember(req, user);
+        welcomeEmail = await MailtrapService.sendWelcomeEmail(user, { lang: await require('../utils/mail-lang').forUser(req, user) }).catch(() => null);
       } else {
         alumniProfile = await AlumniModel.findByUserId(user.id).catch(() => null);
       }

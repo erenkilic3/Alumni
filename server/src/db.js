@@ -800,6 +800,32 @@ async function initDb() {
     `);
     await pool.query('CREATE INDEX IF NOT EXISTS idx_held_status ON held_content (status, created_at DESC)');
 
+    // Every email handed to the mail provider (provider id, so delivery can be checked later)
+    // and the addresses mail must not go to any more (bounced, or marked as spam).
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS email_log (
+        id BIGSERIAL PRIMARY KEY,
+        provider VARCHAR(20) NOT NULL,
+        provider_id VARCHAR(100),
+        email VARCHAR(255) NOT NULL,
+        category VARCHAR(80),
+        status VARCHAR(20) NOT NULL DEFAULT 'sent',
+        checks INTEGER NOT NULL DEFAULT 0,
+        checked_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_email_log_pending ON email_log (status, created_at)').catch(() => {});
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_email_log_email ON email_log (email, category, created_at DESC)').catch(() => {});
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS email_suppressions (
+        email VARCHAR(255) PRIMARY KEY,
+        reason VARCHAR(20) NOT NULL,
+        detail TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+
     // 12. The job poster's private note on an applicant (never shown to the applicant).
     await pool.query('ALTER TABLE applications ADD COLUMN IF NOT EXISTS poster_note TEXT');
 

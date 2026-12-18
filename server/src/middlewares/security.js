@@ -113,7 +113,7 @@ const limits = {
     message: 'Too many login attempts. Please wait 15 minutes and try again.'
   }),
   register: rateLimit({
-    name: 'register', windowMs: 60 * 60 * 1000, max: 20,
+    name: 'register', windowMs: 60 * 60 * 1000, max: Number(process.env.REGISTER_LIMIT_PER_HOUR) || 10,
     message: 'Too many sign-ups from this network. Please try again later.'
   }),
   passwordReset: rateLimit({

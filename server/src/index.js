@@ -538,6 +538,7 @@ app.use(require('./routes/api-reports.routes'));
 app.use(require('./routes/api-privacy.routes'));
 app.use(require('./routes/api-branding.routes'));
 app.use(require('./routes/api-held.routes'));
+app.use(require('./routes/api-mail-health.routes'));
 app.use(require('./routes/api-applicant-tools.routes'));
 app.use(require('./routes/api-card.routes'));
 app.use(require('./routes/api-security.routes'));
@@ -2360,6 +2361,7 @@ if (require.main === module) {
     console.log(`🚀 Alumni API server listening on http://localhost:${PORT}`);
     require('./services/job-match.service').startReminderSchedule();
     require('./services/digest.service').startDigestSchedule();
+    require('./services/mail-health.service').start();
   });
 }
 

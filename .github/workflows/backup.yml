@@ -2,8 +2,10 @@
 #
 # 1. On the Droplet: pg_dump → $DROPLET_APP_DIR/backups/alumni-<date>.sql.gz, kept for 14 days.
 # 2. Off-site (optional): if the BACKUP_PASSPHRASE secret is set, the dump is copied here,
-#    encrypted with AES-256 and stored as a workflow artifact for 30 days. The repository
-#    is public, so a dump is never uploaded unencrypted.
+#    encrypted with AES-256 and stored as a workflow artifact: daily copies for 30 days,
+#    Sunday copies for 90 (the longest GitHub keeps one). Before upload the encrypted file is
+#    decrypted again and compared with the dump, so a copy that can't be opened is never kept.
+#    The repository is public, so a dump is never uploaded unencrypted.
 #
 # 3. Restore test: the new dump is restored into a throwaway database on the Droplet,
 #    compared table by table with production, and the app is started on it
@@ -85,7 +87,15 @@ jobs:
           gzip -t dump.sql.gz
           openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:PASSPHRASE \
             -in dump.sql.gz -out "${{ steps.dump.outputs.name }}.enc"
-          shred -u dump.sql.gz
+          # Prove the off-site copy opens with the passphrase and matches the dump.
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:PASSPHRASE \
+            -in "${{ steps.dump.outputs.name }}.enc" -out check.sql.gz
+          cmp dump.sql.gz check.sql.gz
+          gzip -t check.sql.gz
+          echo "::notice title=Off-site backup::${{ steps.dump.outputs.name }}.enc decrypts and matches the dump ($(stat -c %s dump.sql.gz) bytes)"
+          shred -u dump.sql.gz check.sql.gz
+          # Sunday copies are kept longer.
+          if [ "$(date -u +%u)" = 7 ]; then echo "RETENTION=90" >> "$GITHUB_ENV"; else echo "RETENTION=30" >> "$GITHUB_ENV"; fi
 
       - name: Store the encrypted backup
         if: env.PASSPHRASE != ''
@@ -93,7 +103,7 @@ jobs:
         with:
           name: ${{ steps.dump.outputs.name }}.enc
           path: ${{ steps.dump.outputs.name }}.enc
-          retention-days: 30
+          retention-days: ${{ env.RETENTION }}
           if-no-files-found: error
 
       - name: Note when off-site copies are off

@@ -1119,6 +1119,14 @@
         </section>
 
         <section id="pane-verifications" class="tab-pane">
+          <div class="create-box" id="remindBox">
+            <h3>Unconfirmed email addresses</h3>
+            <p class="verif-help">Members who never confirmed their email address. A reminder sends them a new confirmation link in their language. Sample accounts, addresses that bounced and anyone reminded in the last 7 days are left out.</p>
+            <p class="digest-stats" id="remindStats">Loading…</p>
+            <div class="inv-actions">
+              <button type="button" class="btn btn-outline btn-sm" id="remindRun" disabled>Send reminders</button>
+            </div>
+          </div>
           <div class="create-box">
             <h3>School email domains</h3>
             <p class="verif-help">Members who confirm an address on these domains are verified automatically, without a request. Leave empty to check every member by hand.</p>
@@ -1146,6 +1154,24 @@
             <div class="inv-actions">
               <button type="button" class="btn btn-outline btn-sm" id="digestRun">Send to everyone due now</button>
             </div>
+          </div>
+          <div class="create-box" id="mailBox">
+            <h3>Email delivery</h3>
+            <p class="verif-help">What happened to the emails the site sent. Addresses that bounce, or whose owner marks our email as spam, get no more email, which keeps the rest out of spam folders.</p>
+            <p class="digest-stats" id="mailStats">Loading…</p>
+            <div id="mailSuppressions" class="report-list"></div>
+          </div>
+          <div class="create-box" id="alertBox">
+            <h3>Alert emails</h3>
+            <p class="verif-help">Emails to admins when something needs attention. They go to admins with a confirmed email address.</p>
+            <form id="alertForm" class="privacy-form">
+              <label class="held-toggle"><input type="checkbox" id="alertOn"> Send alert emails</label>
+              <label class="held-toggle"><input type="checkbox" id="alertDowntime"> The site was down for more than 5 minutes</label>
+              <label class="held-toggle"><input type="checkbox" id="alertErrors"> Many server errors in a short time</label>
+              <label class="held-toggle"><input type="checkbox" id="alertQueue"> Daily at 09:00: posts, reports and graduate checks waiting</label>
+              <p class="verif-help" id="alertHelp"></p>
+              <div class="inv-actions"><button type="submit" class="btn btn-primary btn-sm">Save</button><button type="button" class="btn btn-ghost btn-sm" id="alertTest">Send a test alert</button></div>
+            </form>
           </div>
           <div class="create-box" id="brandBox">
             <h3>School branding</h3>
@@ -1321,6 +1347,8 @@
           loadHeld();
           loadFilter();
           loadVerifications();
+          loadReminders();
+          loadMailHealth();
           loadInvitations();
           loadAudit(false);
           loadSystem();
@@ -1756,6 +1784,88 @@
           const d = await invCall('PUT', '/api/admin/content-filter', { enabled: document.getElementById('filterOn').checked, words: document.getElementById('filterWords').value });
           document.getElementById('filterWords').value = d.words.join('\n');
           showBanner('Content filter saved.');
+        } catch (err) { showBanner(err.message, true); }
+      });
+
+      // ---- Email delivery, alert emails, confirmation reminders
+      const fmtN = (n) => Number(n || 0).toLocaleString(document.documentElement.lang || 'en');
+      async function loadMailHealth() {
+        try {
+          const d = await invCall('GET', '/api/admin/mail-health');
+          const t = (k) => AlumniI18n.t(k);
+          const m = d.deliveries.last30Days || {};
+          const provider = d.provider === 'resend' ? 'Resend' : t('no mail service');
+          document.getElementById('mailStats').textContent = t('Sending through {p}. Today: {today} of {limit} emails. Last 30 days: {ok} delivered, {wait} on the way, {bounced} bounced, {spam} marked as spam.')
+            .replace('{p}', provider).replace('{today}', fmtN(d.sentToday)).replace('{limit}', fmtN(d.dailyLimit))
+            .replace('{ok}', fmtN(m.delivered)).replace('{wait}', fmtN(m.sent)).replace('{bounced}', fmtN(m.bounced)).replace('{spam}', fmtN(m.complained))
+            + (d.deliveries.error ? ' ' + t(d.deliveries.error) : '');
+          const sup = d.suppressions || [];
+          document.getElementById('mailSuppressions').innerHTML = sup.length
+            ? sup.map((x) => `<div class="report-item"><div><strong>${escapeHtml(x.email)}</strong> <span class="tab-count">${escapeHtml(t(x.reason === 'bounce' ? 'Bounced' : 'Marked as spam'))}</span><div class="verif-help" style="margin:4px 0 0">${escapeHtml(new Date(x.createdAt).toLocaleString(document.documentElement.lang || 'en'))}</div></div><button type="button" class="btn btn-ghost btn-sm" data-unsuppress="${escapeHtml(x.email)}">${escapeHtml(t('Allow email again'))}</button></div>`).join('')
+            : `<p class="verif-help">${escapeHtml(t('No blocked addresses.'))}</p>`;
+          document.getElementById('alertOn').checked = d.alerts.enabled;
+          document.getElementById('alertDowntime').checked = d.alerts.kinds.downtime;
+          document.getElementById('alertErrors').checked = d.alerts.kinds.errors;
+          document.getElementById('alertQueue').checked = d.alerts.kinds.queue;
+          document.getElementById('alertHelp').textContent = d.alertRecipients
+            ? t('Alerts go to {n} admin(s).').replace('{n}', d.alertRecipients)
+            : t('No admin has a confirmed email address yet, so alerts have nowhere to go. Confirm yours from your profile.');
+        } catch (_) { document.getElementById('mailStats').textContent = AlumniI18n.t('Could not load the email status.'); }
+      }
+      document.getElementById('mailSuppressions').addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-unsuppress]');
+        if (!b) return;
+        try {
+          await invCall('DELETE', '/api/admin/mail-health/suppressions/' + encodeURIComponent(b.dataset.unsuppress));
+          showBanner(AlumniI18n.t('Email to this address is allowed again.'));
+          loadMailHealth();
+        } catch (err) { showBanner(err.message, true); }
+      });
+      document.getElementById('alertForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await invCall('PUT', '/api/admin/mail-health/alerts', {
+            enabled: document.getElementById('alertOn').checked,
+            kinds: { downtime: document.getElementById('alertDowntime').checked, errors: document.getElementById('alertErrors').checked, queue: document.getElementById('alertQueue').checked }
+          });
+          showBanner(AlumniI18n.t('Alert settings saved.'));
+        } catch (err) { showBanner(err.message, true); }
+      });
+      document.getElementById('alertTest').addEventListener('click', async () => {
+        try {
+          const d = await invCall('POST', '/api/admin/mail-health/alerts/test');
+          showBanner(AlumniI18n.t('Test alert sent to {n} admin(s).').replace('{n}', d.sent));
+        } catch (err) { showBanner(err.message, true); }
+      });
+
+      let remindPoll = null;
+      async function loadReminders() {
+        const el = document.getElementById('remindStats');
+        const btn = document.getElementById('remindRun');
+        try {
+          const d = await invCall('GET', '/api/admin/verification-reminders');
+          const t = (k) => AlumniI18n.t(k);
+          const ex = d.excluded || {};
+          const left = (ex.sample || 0) + (ex.suppressed || 0) + (ex.recentlyReminded || 0) + (ex.suspended || 0);
+          let text = t('{all} member(s) have not confirmed their email. {ok} can get a reminder; {left} left out. Today there is room for {today}.')
+            .replace('{all}', fmtN(d.unconfirmed)).replace('{ok}', fmtN(d.eligible)).replace('{left}', fmtN(left)).replace('{today}', fmtN(d.canSendToday));
+          const run = d.run || {};
+          if (run.running) text += ' ' + t('Sending now: {done} of {total}.').replace('{done}', fmtN(run.sent + run.skipped + run.failed)).replace('{total}', fmtN(run.total));
+          else if (run.finishedAt) text += ' ' + t('Last run: {sent} sent, {skipped} skipped, {failed} failed.').replace('{sent}', fmtN(run.sent)).replace('{skipped}', fmtN(run.skipped)).replace('{failed}', fmtN(run.failed));
+          el.textContent = text;
+          btn.disabled = run.running || !d.canSendToday || !d.providerReady;
+          btn.dataset.count = d.canSendToday;
+          clearTimeout(remindPoll);
+          if (run.running) remindPoll = setTimeout(loadReminders, 4000);
+        } catch (_) { el.textContent = AlumniI18n.t('Could not load the email status.'); }
+      }
+      document.getElementById('remindRun').addEventListener('click', async (e) => {
+        const n = e.currentTarget.dataset.count;
+        if (!confirm(AlumniI18n.t('Send a confirmation reminder to {n} member(s) now?').replace('{n}', n))) return;
+        try {
+          const d = await invCall('POST', '/api/admin/verification-reminders');
+          showBanner(AlumniI18n.t('Sending {n} reminder(s). This page shows the progress.').replace('{n}', d.count));
+          loadReminders();
         } catch (err) { showBanner(err.message, true); }
       });
 

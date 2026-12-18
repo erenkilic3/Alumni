@@ -24,6 +24,13 @@ router.post('/api/me/verify-email', signedIn, resendLimit, async (req, res) => {
     if (!user) return res.status(404).json({ success: false, error: 'Account not found.' });
     if (user.emailVerified === true) return res.json({ success: true, alreadyVerified: true, user });
     const result = await Verification.sendVerification(req, user);
+    if (result.emailDelivery && result.emailDelivery.suppressed) {
+      return res.status(422).json({
+        success: false,
+        code: 'email_undeliverable',
+        error: 'Email to this address could not be delivered before. Please check it in your profile, or use another address.'
+      });
+    }
     const delivered = result.emailDelivery && result.emailDelivery.status !== 'FAILED';
     return res.status(delivered ? 200 : 502).json({
       success: delivered,

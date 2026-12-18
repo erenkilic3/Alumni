@@ -1609,12 +1609,39 @@ scenario('mentor suggestions and calendar subscription: matching mentors on the 
   assert.match(await ics.text(), /BEGIN:VCALENDAR/);
 });
 
+scenario('email: an admin sees delivery status, saves alert settings and the reminder count; Turkish sign-up page hides the bot field', async (page) => {
+  await page.signIn(admin);
+  await page.goto('/admin?tab=system');
+  await page.waitFor(`/Today:/.test(document.getElementById('mailStats').textContent)`, { message: 'delivery status loaded' });
+  assert.match(await page.eval(`document.getElementById('mailSuppressions').innerText`), /No blocked addresses/);
+  await page.waitFor(`document.getElementById('alertOn').checked === true`, { message: 'alerts on by default' });
+  await page.eval(`document.getElementById('alertQueue').checked = false; document.getElementById('alertForm').requestSubmit(), true`);
+  await page.waitFor(`/Alert settings saved/.test(document.getElementById('adminAlert').textContent)`, { message: 'alert settings saved' });
+  const saved = await api('GET', '/api/admin/mail-health', { token: admin.token });
+  assert.equal(saved.json.alerts.kinds.queue, false);
+  await api('PUT', '/api/admin/mail-health/alerts', { token: admin.token, body: { kinds: { queue: true } } });
+
+  await page.goto('/admin?tab=verifications');
+  await page.waitFor(`/have not confirmed their email/.test(document.getElementById('remindStats').textContent)`, { message: 'reminder preview' });
+  assert.equal(await page.eval(`document.getElementById('remindRun').disabled`), true, 'nothing to send: test addresses are never reminded');
+
+  // The hidden field is off-screen and out of the tab order; people never fill it in.
+  await page.eval(`localStorage.removeItem('alumni_auth_token'); localStorage.removeItem('alumni_auth_user'); true`);
+  await page.goto('/register');
+  await page.waitFor(`document.getElementById('regWebsite')`, { message: 'register form' });
+  const box = await page.eval(`(() => { const el = document.getElementById('regWebsite'); const r = el.getBoundingClientRect(); return { right: r.right, tab: el.tabIndex, hidden: el.closest('[aria-hidden="true"]') !== null }; })()`);
+  assert.ok(box.right < 0, 'off-screen');
+  assert.equal(box.tab, -1);
+  assert.equal(box.hidden, true);
+  assert.match(await page.eval(`document.cookie`), /alumni_lang=(en|tr)/, 'the page tells the server its language');
+});
+
 scenario('accessibility: pages have names for every control, alt text, a language and enough contrast, in both themes', async (page) => {
   const student = verified(await member('STUDENT', { name: 'Ada Erişim' }));
   const runs = [
     [null, ['/', '/news', '/events', '/groups', '/classes', '/stories', '/volunteers', '/give', '/newsletters', '/app', '/integrations', '/login', '/register', '/reset-password', '/privacy', '/card/verify/bad.token', '/nope']],
     [student, ['/student', '/profile', '/messages', '/mentorship', '/referrals', '/groups', '/surveys', '/volunteers', '/card']],
-    [admin, ['/admin', '/admin?tab=system', '/admin?tab=reports', '/admin/mail', '/alumni-portal', '/surveys?new=1', '/give?new=1', '/newsletters?new=1', '/companies']]
+    [admin, ['/admin', '/admin?tab=system', '/admin?tab=reports', '/admin?tab=verifications', '/admin/mail', '/alumni-portal', '/surveys?new=1', '/give?new=1', '/newsletters?new=1', '/companies']]
   ];
   const failures = [];
   for (const theme of ['light', 'dark']) {

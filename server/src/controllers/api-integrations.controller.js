@@ -140,7 +140,7 @@ class ApiIntegrationsController {
           }).catch(() => null);
         }
 
-        MailtrapService.sendWelcomeEmail(user).catch(() => {});
+        require('../utils/mail-lang').forUser(req, user).then((lang) => MailtrapService.sendWelcomeEmail(user, { lang })).catch(() => {});
       }
 
       if (profile.emailVerified) {

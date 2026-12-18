@@ -13,6 +13,15 @@
  * Keeps an in-memory delivery history log for the Admin Mail Test Page.
  */
 const Branding = require('./branding.service');
+const Templates = require('./mail-templates');
+const EmailLog = require('../models/email-log.model');
+
+// Sent even to an address that marked our mail as spam: the member asked for these just now.
+const REQUESTED = ['Password Reset', 'Email Verification', 'Security Alert'];
+// Mass mailings. They stop at 80% of the daily limit so account emails always have room.
+const BULK = ['Newsletter', 'Weekly Digest', 'Verification Reminder'];
+const dailyLimit = () => Math.max(1, Number(process.env.MAIL_DAILY_LIMIT) || 100);
+const startOfDayUtc = () => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); return d; };
 
 const MAX_HISTORY = 50;
 
@@ -53,6 +62,33 @@ class MailtrapService {
       endpoint,
       configured: Boolean(apiToken && (mode === 'production' || inboxId))
     };
+  }
+
+  /**
+   * Why an email must not go out, or null. One recipient is the normal case; for a list,
+   * it is blocked only when every address is.
+   * @returns {Promise<null|{code: string, reason: string}>}
+   */
+  async checkBlocked(recipients, category) {
+    let blocked = 0;
+    let last = null;
+    for (const r of recipients) {
+      const sup = await EmailLog.getSuppression(r.email).catch(() => null);
+      if (sup && (sup.reason === 'bounce' || !REQUESTED.includes(category))) {
+        blocked += 1;
+        last = sup.reason === 'bounce'
+          ? { code: 'bounced', reason: 'Email to this address bounced before, so no more is sent to it.' }
+          : { code: 'complained', reason: 'This address marked our email as spam, so only emails the member asks for are sent.' };
+      }
+    }
+    if (blocked && blocked === recipients.length) return last;
+    if (BULK.includes(category)) {
+      const today = await EmailLog.countSince(startOfDayUtc()).catch(() => 0);
+      if (today >= Math.floor(dailyLimit() * 0.8)) {
+        return { code: 'daily_limit', reason: `Today's sending limit for mass email is reached (${Math.floor(dailyLimit() * 0.8)} of ${dailyLimit()}). The rest goes out tomorrow.` };
+      }
+    }
+    return null;
   }
 
   /**
@@ -115,6 +151,9 @@ class MailtrapService {
       status: 'SENT', httpStatus: response.status, mode: 'resend', endpoint, to,
       subject: payload.subject, category: payload.category, messageIds: providerResponse.id ? [providerResponse.id] : []
     });
+    for (const r of recipients) {
+      await EmailLog.record({ provider: 'resend', providerId: providerResponse.id, email: r.email, category: payload.category }).catch(() => null);
+    }
     console.log(`📧 Resend SENT -> ${recipients.length} recipient(s) | "${payload.subject}" | id=${providerResponse.id || '-'}`);
     return {
       success: true,
@@ -231,6 +270,15 @@ class MailtrapService {
       payload.text = payload.subject;
     }
 
+    // Addresses that bounced (or marked us as spam) and the daily sending limit.
+    if (!dryRun) {
+      const blocked = await this.checkBlocked(recipients, payload.category);
+      if (blocked) {
+        const delivery = this.recordHistory({ status: 'SUPPRESSED', mode: 'none', to: recipients.map((r) => r.email).join(', '), subject: payload.subject, category: payload.category, reason: blocked.reason });
+        return { success: true, simulated: true, suppressed: true, code: blocked.code, reason: blocked.reason, delivery, providerResponse: { suppressed: true } };
+      }
+    }
+
     // Resend, unless this call asked for Mailtrap (explicitly or by passing its settings).
     const mailtrapAsked = provider === 'mailtrap' || [mode, inboxId, apiToken].some((v) => v !== undefined && v !== null && String(v).trim() !== '');
     if (!dryRun && !mailtrapAsked && this.activeProvider() === 'resend') {
@@ -321,6 +369,9 @@ class MailtrapService {
       messageIds: providerResponse.message_ids || []
     });
 
+    if (cfg.mode === 'production') {
+      for (const r of recipients) await EmailLog.record({ provider: 'mailtrap', providerId: null, email: r.email, category: payload.category }).catch(() => null);
+    }
     console.log(`📧 Mailtrap SENT (${cfg.mode}) -> ${delivery.to} | "${payload.subject}" | ids=${JSON.stringify(delivery.messageIds)}`);
 
     return {
@@ -344,248 +395,65 @@ class MailtrapService {
       .replace(/'/g, '&#39;');
   }
 
+  /** Shape every account-email helper returns (never throws). */
+  async sendAccountEmail(user, mail, category, label) {
+    try {
+      const result = await this.sendEmail({ to: user.email, toName: user.name, ...mail, category });
+      return {
+        sent: !result.simulated,
+        simulated: Boolean(result.simulated),
+        suppressed: Boolean(result.suppressed),
+        status: result.delivery?.status || (result.simulated ? 'SIMULATED' : 'SENT'),
+        mode: result.delivery?.mode || this.getConfig().mode,
+        reason: result.reason || null
+      };
+    } catch (err) {
+      console.warn(`⚠️ ${label} email failed (non-blocking):`, err.message);
+      return { sent: false, simulated: false, status: 'FAILED', mode: this.getConfig().mode, error: err.message };
+    }
+  }
+
   /**
-   * Non-blocking helper for sending a welcome email after registration
+   * Welcome email after registration (used where no confirmation is needed, e.g. Google sign-in)
    * @param {Object} user
+   * @param {{ lang?: string }} [options]
    */
-  async sendWelcomeEmail(user) {
+  async sendWelcomeEmail(user, { lang } = {}) {
     if (!user || !user.email) return null;
-    const clientUrl = require('../utils/site-url').siteUrl();
-    const safeName = this.escapeHtml(user.name || 'Member');
-    const safeRole = this.escapeHtml(user.role || 'STUDENT');
-    const safeDept = this.escapeHtml(user.department || 'University');
-    const loginUrl = `${clientUrl}/login`;
-
-    try {
-      const result = await this.sendEmail({
-        to: user.email,
-        toName: user.name,
-        subject: `Welcome to AlumniSphere, ${user.name}!`,
-        text: [
-          `Hello ${user.name},`,
-          '',
-          `Welcome to AlumniSphere! Your account is now active.`,
-          `Role: ${user.role || 'STUDENT'}`,
-          `Department: ${user.department || 'University'}`,
-          '',
-          `Sign in to your portal: ${loginUrl}`,
-          '',
-          'Connections that outlast graduation.'
-        ].join('\n'),
-        html: `
-          <div style="font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 560px; margin: 0 auto; padding: 28px; background: #fbfaf6; border: 1px solid #d8d8cf; color: #1d2b24;">
-            <p style="margin: 0 0 10px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: #b75e45; font-weight: 600;">ALUMNISPHERE &middot; WELCOME</p>
-            <h2 style="margin: 0 0 14px; font-family: Georgia, serif; font-weight: 500; font-size: 26px; color: #1d2b24;">Welcome to AlumniSphere, ${safeName}!</h2>
-            <p style="margin: 0 0 16px; line-height: 1.6; color: #415149;">Your university alumni &amp; student network account is now active.</p>
-            <div style="padding: 14px 16px; background: #f5f3ed; border-left: 3px solid #245442; margin: 0 0 20px; font-size: 14px;">
-              <strong>Role:</strong> ${safeRole}<br>
-              <strong>Department:</strong> ${safeDept}
-            </div>
-            <p style="margin: 0 0 22px;">
-              <a href="${loginUrl}" style="display: inline-block; padding: 10px 18px; background: #245442; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px;">Open AlumniSphere &rarr;</a>
-            </p>
-            <p style="margin: 0; font-size: 12px; color: #6b756e;">Connections that outlast graduation.</p>
-          </div>
-        `,
-        category: 'Member Registration'
-      });
-
-      return {
-        sent: !result.simulated,
-        simulated: Boolean(result.simulated),
-        status: result.delivery?.status || (result.simulated ? 'SIMULATED' : 'SENT'),
-        mode: result.delivery?.mode || this.getConfig().mode,
-        reason: result.reason || null
-      };
-    } catch (err) {
-      console.warn('⚠️ Mailtrap welcome email failed (non-blocking):', err.message);
-      return {
-        sent: false,
-        simulated: false,
-        status: 'FAILED',
-        mode: this.getConfig().mode,
-        error: err.message
-      };
-    }
+    const loginUrl = `${require('../utils/site-url').siteUrl()}/login`;
+    return this.sendAccountEmail(user, Templates.welcome(user, { loginUrl, lang }), 'Member Registration', 'Welcome');
   }
 
   /**
-   * Send a password reset email containing a secure one-time link & token
+   * Password reset email with a one-time link and token
    * @param {Object} user
-   * @param {Object} options
-   * @param {string} options.token
-   * @param {string} options.resetUrl
-   * @param {number} [options.expiresInMinutes=15]
+   * @param {{ token: string, resetUrl: string, expiresInMinutes?: number, lang?: string }} options
    */
-  async sendPasswordResetEmail(user, { token, resetUrl, expiresInMinutes = 15 } = {}) {
-    if (!user || !user.email) {
-      throw new Error('Recipient user email is required for password reset.');
-    }
-
-    const safeName = this.escapeHtml(user.name || 'Member');
-    const safeToken = this.escapeHtml(token);
-    const safeUrl = this.escapeHtml(resetUrl);
-
-    try {
-      const result = await this.sendEmail({
-        to: user.email,
-        toName: user.name,
-        subject: 'Reset your AlumniSphere password',
-        text: [
-          `Hello ${user.name || 'Member'},`,
-          '',
-          'We received a request to reset your AlumniSphere password.',
-          `Open the link below within ${expiresInMinutes} minutes to set a new password:`,
-          resetUrl,
-          '',
-          `Or paste this reset token manually: ${token}`,
-          '',
-          'If you did not request a password reset, you can safely ignore this email.'
-        ].join('\n'),
-        html: `
-          <div style="font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 560px; margin: 0 auto; padding: 28px; background: #fbfaf6; border: 1px solid #d8d8cf; color: #1d2b24;">
-            <p style="margin: 0 0 10px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: #b75e45; font-weight: 600;">ALUMNISPHERE &middot; PASSWORD RESET</p>
-            <h2 style="margin: 0 0 14px; font-family: Georgia, serif; font-weight: 500; font-size: 26px; color: #1d2b24;">Reset your password</h2>
-            <p style="margin: 0 0 16px; line-height: 1.6; color: #415149;">Hello ${safeName}, we received a request to reset the password for your AlumniSphere account.</p>
-            <p style="margin: 0 0 20px;">
-              <a href="${safeUrl}" style="display: inline-block; padding: 11px 20px; background: #245442; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px;">Reset Password &rarr;</a>
-            </p>
-            <div style="padding: 12px 14px; background: #f5f3ed; border: 1px solid #d8d8cf; margin: 0 0 18px; font-family: monospace; font-size: 12px; word-break: break-all;">
-              <strong>Reset Token:</strong> ${safeToken}
-            </div>
-            <p style="margin: 0 0 8px; font-size: 13px; color: #415149;">This link and token expire in <strong>${expiresInMinutes} minutes</strong>.</p>
-            <p style="margin: 0; font-size: 12px; color: #6b756e;">If you did not request this change, you can safely ignore this email.</p>
-          </div>
-        `,
-        category: 'Password Reset'
-      });
-
-      return {
-        sent: !result.simulated,
-        simulated: Boolean(result.simulated),
-        status: result.delivery?.status || (result.simulated ? 'SIMULATED' : 'SENT'),
-        mode: result.delivery?.mode || this.getConfig().mode,
-        reason: result.reason || null
-      };
-    } catch (err) {
-      console.warn('⚠️ Mailtrap password reset email failed:', err.message);
-      return {
-        sent: false,
-        simulated: false,
-        status: 'FAILED',
-        mode: this.getConfig().mode,
-        error: err.message
-      };
-    }
+  async sendPasswordResetEmail(user, { token, resetUrl, expiresInMinutes = 15, lang } = {}) {
+    if (!user || !user.email) throw new Error('Recipient user email is required for password reset.');
+    return this.sendAccountEmail(user, Templates.reset(user, { token, resetUrl, expiresInMinutes, lang }), 'Password Reset', 'Password reset');
   }
 
   /**
-   * Ask a member to confirm their email address (sent on sign-up and on request)
+   * Ask a member to confirm their email address (sign-up, on request, or an admin's reminder)
    * @param {Object} user
-   * @param {{ verifyUrl: string, expiresInHours?: number, welcome?: boolean }} options
+   * @param {{ verifyUrl: string, expiresInHours?: number, welcome?: boolean, reminder?: boolean, lang?: string }} options
    */
-  async sendVerificationEmail(user, { verifyUrl, expiresInHours = 48, welcome = false } = {}) {
+  async sendVerificationEmail(user, { verifyUrl, expiresInHours = 48, welcome = false, reminder = false, lang } = {}) {
     if (!user || !user.email) throw new Error('Recipient user email is required for verification.');
-    const safeName = this.escapeHtml(user.name || 'there');
-    const safeUrl = this.escapeHtml(verifyUrl);
-    const intro = welcome
-      ? 'Welcome to AlumniSphere! Please confirm this is your email address so classmates and students know your profile is genuine.'
-      : 'Please confirm this is your email address so classmates and students know your profile is genuine.';
-    try {
-      const result = await this.sendEmail({
-        to: user.email,
-        toName: user.name,
-        subject: welcome ? 'Welcome to AlumniSphere — confirm your email' : 'Confirm your AlumniSphere email',
-        text: [
-          `Hello ${user.name || 'there'},`,
-          '',
-          intro,
-          '',
-          `Confirm your email (link valid for ${expiresInHours} hours):`,
-          verifyUrl,
-          '',
-          "If you didn't create an AlumniSphere account, you can ignore this email."
-        ].join('\n'),
-        html: `
-          <div style="font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 560px; margin: 0 auto; padding: 28px; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; color: #111827;">
-            <p style="margin: 0 0 10px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #6b7280; font-weight: 600;">AlumniSphere</p>
-            <h2 style="margin: 0 0 14px; font-size: 22px; font-weight: 600;">Confirm your email</h2>
-            <p style="margin: 0 0 20px; line-height: 1.6; color: #374151;">Hello ${safeName}, ${this.escapeHtml(intro.charAt(0).toLowerCase() + intro.slice(1))}</p>
-            <p style="margin: 0 0 20px;">
-              <a href="${safeUrl}" style="display: inline-block; padding: 11px 20px; background: #111827; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; border-radius: 8px;">Confirm email</a>
-            </p>
-            <p style="margin: 0 0 8px; font-size: 13px; color: #6b7280;">The link is valid for ${expiresInHours} hours.</p>
-            <p style="margin: 0; font-size: 12px; color: #9ca3af;">If you didn't create an AlumniSphere account, you can ignore this email.</p>
-          </div>
-        `,
-        category: 'Email Verification'
-      });
-      return {
-        sent: !result.simulated,
-        simulated: Boolean(result.simulated),
-        status: result.delivery?.status || (result.simulated ? 'SIMULATED' : 'SENT'),
-        reason: result.reason || null
-      };
-    } catch (err) {
-      console.warn('⚠️ Verification email failed:', err.message);
-      return { sent: false, simulated: false, status: 'FAILED', error: err.message };
-    }
+    const mail = Templates.verify(user, { verifyUrl, expiresInHours, welcome, reminder, lang });
+    return this.sendAccountEmail(user, mail, reminder ? 'Verification Reminder' : 'Email Verification', 'Verification');
   }
 
   /**
-   * Non-blocking security confirmation email after a password is updated
+   * Security notice after a password is changed
    * @param {Object} user
+   * @param {{ lang?: string }} [options]
    */
-  async sendPasswordChangedEmail(user) {
+  async sendPasswordChangedEmail(user, { lang } = {}) {
     if (!user || !user.email) return null;
-    const clientUrl = require('../utils/site-url').siteUrl();
-    const safeName = this.escapeHtml(user.name || 'Member');
-    const loginUrl = `${clientUrl}/login`;
-
-    try {
-      const result = await this.sendEmail({
-        to: user.email,
-        toName: user.name,
-        subject: 'Your AlumniSphere password has been updated',
-        text: [
-          `Hello ${user.name || 'Member'},`,
-          '',
-          'Your AlumniSphere account password was successfully updated.',
-          `You can now sign in at: ${loginUrl}`,
-          '',
-          'If you did not make this change, please contact your administrator immediately.'
-        ].join('\n'),
-        html: `
-          <div style="font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 560px; margin: 0 auto; padding: 28px; background: #fbfaf6; border: 1px solid #d8d8cf; color: #1d2b24;">
-            <p style="margin: 0 0 10px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: #245442; font-weight: 600;">ALUMNISPHERE &middot; SECURITY NOTICE</p>
-            <h2 style="margin: 0 0 14px; font-family: Georgia, serif; font-weight: 500; font-size: 24px; color: #1d2b24;">Password updated successfully</h2>
-            <p style="margin: 0 0 16px; line-height: 1.6; color: #415149;">Hello ${safeName}, your AlumniSphere password has been changed.</p>
-            <p style="margin: 0 0 20px;">
-              <a href="${loginUrl}" style="display: inline-block; padding: 10px 18px; background: #245442; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px;">Sign In Now &rarr;</a>
-            </p>
-            <p style="margin: 0; font-size: 12px; color: #6b756e;">If you did not perform this action, please contact your university administrator immediately.</p>
-          </div>
-        `,
-        category: 'Security Alert'
-      });
-
-      return {
-        sent: !result.simulated,
-        simulated: Boolean(result.simulated),
-        status: result.delivery?.status || (result.simulated ? 'SIMULATED' : 'SENT'),
-        mode: result.delivery?.mode || this.getConfig().mode,
-        reason: result.reason || null
-      };
-    } catch (err) {
-      console.warn('⚠️ Mailtrap password changed email failed (non-blocking):', err.message);
-      return {
-        sent: false,
-        simulated: false,
-        status: 'FAILED',
-        mode: this.getConfig().mode,
-        error: err.message
-      };
-    }
+    const loginUrl = `${require('../utils/site-url').siteUrl()}/login`;
+    return this.sendAccountEmail(user, Templates.passwordChanged(user, { loginUrl, lang }), 'Security Alert', 'Password changed');
   }
 }
 
@@ -593,3 +461,6 @@ const mailtrapService = new MailtrapService();
 
 module.exports = mailtrapService;
 module.exports.MailtrapService = MailtrapService;
+
+module.exports.dailyLimit = dailyLimit;
+module.exports.startOfDayUtc = startOfDayUtc;

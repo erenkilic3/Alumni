@@ -13,6 +13,8 @@
   var STORAGE_KEY = 'alumni_lang';
   var lang = 'en';
   try { lang = global.localStorage.getItem(STORAGE_KEY) === 'tr' ? 'tr' : 'en'; } catch (e) { /* storage blocked */ }
+  // The server reads this so emails (password reset, confirmation) come in the same language.
+  try { global.document.cookie = STORAGE_KEY + '=' + lang + '; path=/; max-age=31536000; SameSite=Lax' + (global.location.protocol === 'https:' ? '; Secure' : ''); } catch (e) { /* ignore */ }
 
   var TR = {
     // ---- Navigation, chrome, account ----
@@ -303,6 +305,47 @@
     'Nothing is waiting.': 'Bekleyen bir şey yok.',
     'Nothing decided yet.': 'Henüz karara bağlanan bir şey yok.',
     'Content filter saved.': 'İçerik filtresi kaydedildi.',
+    // ---- Email delivery, alerts, reminders, sign-up checks ----
+    'Unconfirmed email addresses': 'Onaylanmamış e-posta adresleri',
+    'Members who never confirmed their email address. A reminder sends them a new confirmation link in their language. Sample accounts, addresses that bounced and anyone reminded in the last 7 days are left out.': 'E-posta adresini hiç onaylamamış üyeler. Hatırlatma, onlara kendi dillerinde yeni bir onay bağlantısı gönderir. Örnek hesaplar, mail geri dönen adresler ve son 7 günde hatırlatma almış olanlar hariç tutulur.',
+    'Send reminders': 'Hatırlatma gönder',
+    '{all} member(s) have not confirmed their email. {ok} can get a reminder; {left} left out. Today there is room for {today}.': '{all} üye e-postasını onaylamadı. {ok} kişiye hatırlatma gönderilebilir; {left} kişi hariç tutuldu. Bugün {today} gönderimlik yer var.',
+    'Sending now: {done} of {total}.': 'Gönderiliyor: {total} içinden {done}.',
+    'Last run: {sent} sent, {skipped} skipped, {failed} failed.': 'Son gönderim: {sent} gönderildi, {skipped} atlandı, {failed} başarısız.',
+    'Send a confirmation reminder to {n} member(s) now?': '{n} üyeye şimdi onay hatırlatması gönderilsin mi?',
+    'Sending {n} reminder(s). This page shows the progress.': '{n} hatırlatma gönderiliyor. İlerlemeyi bu sayfada görebilirsin.',
+    'Email delivery': 'E-posta teslimi',
+    'What happened to the emails the site sent. Addresses that bounce, or whose owner marks our email as spam, get no more email, which keeps the rest out of spam folders.': 'Sitenin gönderdiği e-postalara ne olduğu. Mailin geri döndüğü ya da sahibinin spam olarak işaretlediği adreslere artık e-posta gönderilmez; böylece diğer mailler spam klasörüne düşmez.',
+    'Sending through {p}. Today: {today} of {limit} emails. Last 30 days: {ok} delivered, {wait} on the way, {bounced} bounced, {spam} marked as spam.': '{p} üzerinden gönderiliyor. Bugün: {limit} e-postanın {today} tanesi kullanıldı. Son 30 gün: {ok} teslim edildi, {wait} yolda, {bounced} geri döndü, {spam} spam olarak işaretlendi.',
+    'no mail service': 'mail servisi yok',
+    'The Resend key cannot read delivery status (it needs Full access).': 'Resend anahtarı teslim durumunu okuyamıyor (Full access yetkisi gerekiyor).',
+    'Bounced': 'Geri döndü',
+    'Marked as spam': 'Spam olarak işaretlendi',
+    'Allow email again': 'Yeniden e-posta gönder',
+    'No blocked addresses.': 'Engellenen adres yok.',
+    'Email to this address is allowed again.': 'Bu adrese yeniden e-posta gönderilebilir.',
+    'Could not load the email status.': 'E-posta durumu yüklenemedi.',
+    'Alert emails': 'Uyarı e-postaları',
+    'Emails to admins when something needs attention. They go to admins with a confirmed email address.': 'Dikkat gereken bir durum olduğunda yöneticilere giden e-postalar. E-posta adresi onaylı yöneticilere gönderilir.',
+    'Send alert emails': 'Uyarı e-postası gönder',
+    'The site was down for more than 5 minutes': 'Site 5 dakikadan uzun süre kapalı kaldığında',
+    'Many server errors in a short time': 'Kısa sürede çok sayıda sunucu hatası olduğunda',
+    'Daily at 09:00: posts, reports and graduate checks waiting': 'Her gün 09:00\'da: onay bekleyen gönderiler, şikâyetler ve mezuniyet doğrulamaları',
+    'Send a test alert': 'Deneme uyarısı gönder',
+    'Alerts go to {n} admin(s).': 'Uyarılar {n} yöneticiye gider.',
+    'No admin has a confirmed email address yet, so alerts have nowhere to go. Confirm yours from your profile.': 'Henüz e-posta adresi onaylı bir yönetici yok, bu yüzden uyarılar kimseye gidemiyor. Kendi adresini profilinden onayla.',
+    'Alert settings saved.': 'Uyarı ayarları kaydedildi.',
+    'Test alert sent to {n} admin(s).': 'Deneme uyarısı {n} yöneticiye gönderildi.',
+    'No admin has a confirmed email address, so alerts have nowhere to go.': 'E-posta adresi onaylı bir yönetici yok, bu yüzden uyarılar kimseye gidemiyor.',
+    'Reminders are already being sent.': 'Hatırlatmalar zaten gönderiliyor.',
+    "Today's sending limit is used up. Try again tomorrow.": 'Bugünkü gönderim sınırı doldu. Yarın tekrar dene.',
+    'There is nobody to remind.': 'Hatırlatma gönderilecek kimse yok.',
+    'That address is not on the list.': 'Bu adres listede yok.',
+    'Please enter a valid email address.': 'Lütfen geçerli bir e-posta adresi gir.',
+    "Temporary email addresses can't be used. Please sign up with an address you keep.": 'Geçici e-posta adresleri kullanılamaz. Lütfen kalıcı olarak kullandığın bir adresle kaydol.',
+    'The sign-up could not be completed. Please try again.': 'Kayıt tamamlanamadı. Lütfen tekrar dene.',
+    'Too many sign-ups from this network. Please try again later.': 'Bu ağdan çok fazla kayıt yapıldı. Lütfen daha sonra tekrar dene.',
+    'Email to this address could not be delivered before. Please check it in your profile, or use another address.': 'Bu adrese daha önce e-posta ulaştırılamadı. Lütfen profilinden adresini kontrol et ya da başka bir adres kullan.',
     'Built in: {n} common insults and slurs (Turkish and English), plus spam signs such as many links, link shorteners and text in capitals. Admins are never filtered.': 'Yerleşik liste: {n} yaygın hakaret ve küfür (Türkçe ve İngilizce), ayrıca çok sayıda bağlantı, bağlantı kısaltıcı ve büyük harfle yazı gibi spam işaretleri. Yöneticiler hiçbir zaman filtrelenmez.',
     'Uses a link shortener': 'Bağlantı kısaltıcı kullanıyor',
     'Links with typical spam words': 'Bağlantılar ve tipik spam kelimeleri',
@@ -2152,6 +2195,7 @@
 
   // Strings that carry a value: [pattern, replacement builder].
   var PATTERNS = [
+    [/^The domain "([^"]+)" doesn't accept email\. Please check the address for typos\.$/, function (m) { return '"' + m[1] + '" alan adı e-posta kabul etmiyor. Lütfen adreste yazım hatası olup olmadığını kontrol et.'; }],
     [/^(\d+) (?:people|alumni|graduates)$/, function (m) { return m[1] + ' kişi'; }],
     [/^(\d+) graduates? in (\d+) cit(?:y|ies)$/, function (m) { return m[2] + ' şehirde ' + m[1] + ' mezun'; }],
     [/^(\d+) graduates?$/, function (m) { return m[1] + ' mezun'; }],

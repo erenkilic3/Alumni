@@ -2605,3 +2605,55 @@ test('response cache: big public lists are served from memory, revalidate with E
   // Answers that depend on who asks are never cached.
   assert.equal((await api('GET', '/api/events', { token: a.token })).headers.get('x-cache'), null);
 });
+
+test('sign-up protection: hidden bot field, temporary addresses and malformed emails are turned away', async () => {
+  const base = { name: 'Bot Check', password: 'password123', role: 'STUDENT', department: 'Computer Engineering' };
+  const from = (n) => ({ 'X-Forwarded-For': `10.88.0.${n}` });
+  const bot = await api('POST', '/api/register', { headers: from(1), body: { ...base, email: `bot.${uid}@test.local`, website: 'http://spam.example' } });
+  assert.equal(bot.status, 400);
+  const temp = await api('POST', '/api/register', { headers: from(2), body: { ...base, email: `t.${uid}@mailinator.com` } });
+  assert.equal(temp.status, 400);
+  assert.equal(temp.json.field, 'email');
+  assert.match(temp.json.error, /Temporary email/);
+  const sub = await api('POST', '/api/register', { headers: from(3), body: { ...base, email: `t.${uid}@x.yopmail.com` } });
+  assert.equal(sub.status, 400, 'subdomains of a throwaway service too');
+  const bad = await api('POST', '/api/register', { headers: from(4), body: { ...base, email: 'not-an-email' } });
+  assert.equal(bad.status, 400);
+  // A person leaves the hidden field empty and signs up normally.
+  const ok = await api('POST', '/api/register', { headers: from(5), body: { ...base, email: `human.${uid}@test.local`, website: '' } });
+  assert.equal(ok.status, 201, ok.text);
+});
+
+test('mail health: admins see delivery status, set alert emails, and preview confirmation reminders', async () => {
+  const member = await register('mailmember', 'STUDENT');
+  assert.equal((await api('GET', '/api/admin/mail-health')).status, 401);
+  assert.equal((await api('GET', '/api/admin/mail-health', { token: member.token })).status, 403);
+  const token = await adminToken();
+
+  const health = await api('GET', '/api/admin/mail-health', { token });
+  assert.equal(health.status, 200, health.text);
+  assert.equal(typeof health.json.dailyLimit, 'number');
+  assert.equal(typeof health.json.sentToday, 'number');
+  assert.ok(Array.isArray(health.json.suppressions));
+  assert.equal(health.json.alerts.enabled, true, 'alerts are on by default');
+
+  const saved = await api('PUT', '/api/admin/mail-health/alerts', { token, body: { enabled: true, kinds: { errors: false } } });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.json.alerts.kinds, { downtime: true, errors: false, queue: true });
+  const back = await api('GET', '/api/admin/mail-health', { token });
+  assert.equal(back.json.alerts.kinds.errors, false);
+  await api('PUT', '/api/admin/mail-health/alerts', { token, body: { kinds: { errors: true } } });
+
+  // The sample admin's address is not a real inbox, so a test alert has nowhere to go.
+  const test = await api('POST', '/api/admin/mail-health/alerts/test', { token });
+  if (!process.env.TEST_DATABASE_URL) assert.equal(test.status, 409);
+
+  const preview = await api('GET', '/api/admin/verification-reminders', { token });
+  assert.equal(preview.status, 200, preview.text);
+  assert.ok(preview.json.unconfirmed >= 1, 'the new member has not confirmed');
+  assert.equal(preview.json.eligible, 0, 'test addresses (.local) are never reminded');
+  assert.ok(preview.json.excluded.sample >= 1);
+
+  assert.equal((await api('DELETE', '/api/admin/mail-health/suppressions/nobody%40example.com', { token })).status, 404);
+  assert.equal((await api('POST', '/api/admin/verification-reminders', { token })).status, 409, 'nobody to remind');
+});
