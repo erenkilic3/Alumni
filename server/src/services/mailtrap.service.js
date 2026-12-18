@@ -5,6 +5,10 @@
  * - Sandbox (Testing) API:    POST https://sandbox.api.mailtrap.io/api/send/{inbox_id}
  * - Production Sending API:   POST https://send.api.mailtrap.io/api/send
  *
+ * When a Resend key is set (RESEND_API_KEY, or MAIL_PROVIDER=resend), every email goes out through
+ * Resend instead (POST https://api.resend.com/emails), unless the caller passes Mailtrap settings
+ * or provider: 'mailtrap'. Sender: RESEND_FROM_EMAIL's address with this school's name.
+ *
  * Uses native Node.js fetch() with zero external dependencies.
  * Keeps an in-memory delivery history log for the Admin Mail Test Page.
  */
@@ -48,6 +52,76 @@ class MailtrapService {
       fromName,
       endpoint,
       configured: Boolean(apiToken && (mode === 'production' || inboxId))
+    };
+  }
+
+  /**
+   * Which service sends mail by default: 'resend' when a Resend key is set (or MAIL_PROVIDER says
+   * so and a key exists), otherwise 'mailtrap'.
+   */
+  activeProvider() {
+    const resendKey = (process.env.RESEND_API_KEY || '').trim();
+    const wanted = String(process.env.MAIL_PROVIDER || '').trim().toLowerCase();
+    if (!resendKey) return 'mailtrap';
+    return wanted && wanted !== 'resend' ? 'mailtrap' : 'resend';
+  }
+
+  /** The bare address in RESEND_FROM_EMAIL ("Name <a@b>" or "a@b"). */
+  resendFromAddress() {
+    const raw = (process.env.RESEND_FROM_EMAIL || 'onboarding@resend.dev').trim().replace(/^"|"$/g, '');
+    const m = raw.match(/<([^>]+)>/);
+    return (m ? m[1] : raw).trim();
+  }
+
+  async sendViaResend({ recipients, payload, fromName }) {
+    const name = String(fromName || 'AlumniSphere').replace(/[<>"\r\n]/g, '').trim() || 'AlumniSphere';
+    const from = `${name} <${this.resendFromAddress()}>`;
+    const body = {
+      from,
+      to: recipients.map((r) => r.email),
+      subject: payload.subject,
+      ...(payload.html ? { html: payload.html } : {}),
+      ...(payload.text ? { text: payload.text } : {})
+    };
+    const endpoint = 'https://api.resend.com/emails';
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${(process.env.RESEND_API_KEY || '').trim()}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      body: JSON.stringify(body)
+    });
+    const rawText = await response.text();
+    let providerResponse = {};
+    try { providerResponse = rawText ? JSON.parse(rawText) : {}; } catch (e) { providerResponse = { raw: rawText }; }
+    const to = recipients.map((r) => r.email).join(', ');
+
+    if (!response.ok) {
+      const errMsg = providerResponse.message || providerResponse.error || `Resend API returned HTTP ${response.status}`;
+      const delivery = this.recordHistory({
+        status: 'FAILED', httpStatus: response.status, mode: 'resend', endpoint, to,
+        subject: payload.subject, category: payload.category, error: errMsg
+      });
+      const err = new Error(errMsg);
+      err.statusCode = response.status;
+      err.delivery = delivery;
+      err.providerResponse = providerResponse;
+      throw err;
+    }
+
+    const delivery = this.recordHistory({
+      status: 'SENT', httpStatus: response.status, mode: 'resend', endpoint, to,
+      subject: payload.subject, category: payload.category, messageIds: providerResponse.id ? [providerResponse.id] : []
+    });
+    console.log(`📧 Resend SENT -> ${recipients.length} recipient(s) | "${payload.subject}" | id=${providerResponse.id || '-'}`);
+    return {
+      success: true,
+      simulated: false,
+      provider: 'resend',
+      delivery,
+      providerResponse: { ...providerResponse, message_ids: delivery.messageIds }
     };
   }
 
@@ -112,6 +186,7 @@ class MailtrapService {
     mode,
     inboxId,
     apiToken,
+    provider,
     dryRun = false
   } = {}) {
     if (!to || !String(to).trim()) {
@@ -154,6 +229,12 @@ class MailtrapService {
     }
     if (!payload.text && !payload.html) {
       payload.text = payload.subject;
+    }
+
+    // Resend, unless this call asked for Mailtrap (explicitly or by passing its settings).
+    const mailtrapAsked = provider === 'mailtrap' || [mode, inboxId, apiToken].some((v) => v !== undefined && v !== null && String(v).trim() !== '');
+    if (!dryRun && !mailtrapAsked && this.activeProvider() === 'resend') {
+      return this.sendViaResend({ recipients, payload, fromName: cfg.fromName });
     }
 
     // Dry-run or missing credentials fallback

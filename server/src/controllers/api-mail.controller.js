@@ -77,7 +77,7 @@ class ApiMailController {
         simulated: result.simulated,
         message: result.simulated
           ? `Test email simulated (${result.reason})`
-          : 'Test email sent successfully via Mailtrap API.',
+          : `Test email sent successfully via ${result.provider === 'resend' ? 'Resend' : 'Mailtrap'} API.`,
         delivery: result.delivery,
         providerResponse: result.providerResponse
       });

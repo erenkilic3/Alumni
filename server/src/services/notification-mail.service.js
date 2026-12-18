@@ -143,6 +143,7 @@ class NotificationMailService {
         text: compiled.text,
         html: compiled.html,
         category: `Notification:${template}`,
+        provider: 'mailtrap',
         dryRun
       });
       const logEntry = this.recordHistory({

@@ -1,6 +1,8 @@
 # Read-only report on how the production server sends email: which provider is set,
 # which keys exist (never their values), the from-address, and what the provider says
-# about the sending domain. Results are annotations on the run page. Sends nothing.
+# about the sending domain. Results are annotations on the run page. When Resend is set up it
+# also sends one test email to Resend's own test inbox (delivered@resend.dev, no real person)
+# from the configured sender and reports what happened to it.
 # Runs when .github/mail-status.trigger changes, or from Actions → Mail status.
 
 name: Mail status
@@ -49,6 +51,18 @@ jobs:
                   const r = await fetch("https://api.resend.com/domains", { headers: { Authorization: "Bearer " + e.RESEND_API_KEY } }).catch((x) => ({ status: "error " + x.message }));
                   const d = r.json ? await r.json().catch(() => ({})) : {};
                   out.push("resend_domains=" + r.status + " " + JSON.stringify((d.data || []).map((x) => x.name + ":" + x.status)));
+                  const H = { Authorization: "Bearer " + e.RESEND_API_KEY, "Content-Type": "application/json" };
+                  const m = String(e.RESEND_FROM_EMAIL || "onboarding@resend.dev").match(/<([^>]+)>/);
+                  const fromAddr = m ? m[1] : String(e.RESEND_FROM_EMAIL || "onboarding@resend.dev");
+                  const s = await fetch("https://api.resend.com/emails", { method: "POST", headers: H, body: JSON.stringify({ from: "AlumniSphere <" + fromAddr + ">", to: ["delivered@resend.dev"], subject: "AlumniSphere mail check", text: "Automated delivery check." }) }).catch((x) => ({ status: "error " + x.message }));
+                  const sd = s.json ? await s.json().catch(() => ({})) : {};
+                  out.push("test_send=" + s.status + " from=" + dom(fromAddr) + (sd.id ? "" : " " + (sd.message || "")));
+                  if (sd.id) {
+                    await new Promise((ok) => setTimeout(ok, 8000));
+                    const g = await fetch("https://api.resend.com/emails/" + sd.id, { headers: H }).catch(() => null);
+                    const gd = g ? await g.json().catch(() => ({})) : {};
+                    out.push("test_send_event=" + (gd.last_event || "unknown"));
+                  }
                 }
                 if (e.BREVO_API_KEY) {
                   const h = { "api-key": e.BREVO_API_KEY, accept: "application/json" };
