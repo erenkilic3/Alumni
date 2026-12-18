@@ -13,6 +13,11 @@
 #   DROPLET_USER      SSH user on the Droplet, e.g. root
 #   DROPLET_SSH_KEY   Private key whose public half is in the user's ~/.ssh/authorized_keys
 #   DROPLET_APP_DIR   Absolute path of the project checkout on the Droplet, e.g. /root/Alumni
+#
+# Optional:
+#   RESEND_API_KEY    Resend key for email. When set, each deploy writes it to the Droplet's .env.
+#                     Mail is sent from noreply@alumnisphere.com.tr once Resend reports that domain
+#                     as verified, and from Resend's test address until then.
 
 name: Deploy
 
@@ -64,22 +69,55 @@ jobs:
           done
           exit $missing
 
+      - name: Mail sender
+        id: mail
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+        run: |
+          from='AlumniSphere <onboarding@resend.dev>'
+          if [ -z "$RESEND_API_KEY" ]; then
+            echo "::warning title=Email is off::No RESEND_API_KEY secret, so the site sends no email."
+          else
+            domains="$(curl -fsS --max-time 15 -H "Authorization: Bearer $RESEND_API_KEY" https://api.resend.com/domains || true)"
+            if printf '%s' "$domains" | python3 -c 'import sys,json; d=json.load(sys.stdin).get("data",[]); sys.exit(0 if any(x.get("name")=="alumnisphere.com.tr" and x.get("status")=="verified" for x in d) else 1)' 2>/dev/null; then
+              from='AlumniSphere <noreply@alumnisphere.com.tr>'
+              echo "::notice title=Email::Resend key set; alumnisphere.com.tr verified, sending as noreply@alumnisphere.com.tr"
+            else
+              echo "::warning title=Email::Resend key set but alumnisphere.com.tr is not verified yet; using Resend's test sender, which only reaches the Resend account owner."
+            fi
+          fi
+          echo "from=$from" >> "$GITHUB_OUTPUT"
+
       - name: Release (rolls back automatically if unhealthy)
         id: release
         uses: appleboy/ssh-action@v1.2.5
         env:
           APP_DIR: ${{ secrets.DROPLET_APP_DIR }}
           SHA: ${{ github.sha }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_FROM_EMAIL: ${{ steps.mail.outputs.from }}
         with:
           host: ${{ secrets.DROPLET_HOST }}
           username: ${{ secrets.DROPLET_USER }}
           key: ${{ secrets.DROPLET_SSH_KEY }}
-          envs: APP_DIR,SHA
+          envs: APP_DIR,SHA,RESEND_API_KEY,RESEND_FROM_EMAIL
           command_timeout: 15m
           script: |
             set -euo pipefail
             cd "$APP_DIR"
             mkdir -p .deploy
+
+            # Email settings from the repository secret (left alone when the secret is not set).
+            if [ -n "${RESEND_API_KEY:-}" ]; then
+              touch .env
+              grep -vE '^(MAIL_PROVIDER|RESEND_API_KEY|RESEND_FROM_EMAIL)=' .env > .env.tmp || true
+              {
+                echo "MAIL_PROVIDER=resend"
+                printf 'RESEND_API_KEY=%s\n' "$RESEND_API_KEY"
+                printf 'RESEND_FROM_EMAIL="%s"\n' "$RESEND_FROM_EMAIL"
+              } >> .env.tmp
+              chmod 600 .env.tmp && mv .env.tmp .env
+            fi
 
             # Start the app containers on a commit and wait until both answer on it.
             release() {
