@@ -1,0 +1,69 @@
+# Read-only report on how the production server sends email: which provider is set,
+# which keys exist (never their values), the from-address, and what the provider says
+# about the sending domain. Results are annotations on the run page. Sends nothing.
+# Runs when .github/mail-status.trigger changes, or from Actions → Mail status.
+
+name: Mail status
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/mail-status.trigger']
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask the server
+        id: ask
+        uses: appleboy/ssh-action@v1.2.5
+        env:
+          APP_DIR: ${{ secrets.DROPLET_APP_DIR }}
+        with:
+          host: ${{ secrets.DROPLET_HOST }}
+          username: ${{ secrets.DROPLET_USER }}
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          envs: APP_DIR
+          capture_stdout: true
+          script: |
+            set -eu
+            cd "$APP_DIR"
+            docker compose exec -T server node -e '
+              const e = process.env;
+              const set = (k) => (e[k] ? "set" : "missing");
+              // Only the domain of an address goes into the (public) annotations.
+              const dom = (v) => (v ? String(v).replace(/[^<\s]+@/, "***@") : "-");
+              const out = [];
+              out.push("provider=" + (e.MAIL_PROVIDER || "(auto)"));
+              out.push("RESEND_API_KEY=" + set("RESEND_API_KEY") + " from=" + dom(e.RESEND_FROM_EMAIL));
+              out.push("BREVO_API_KEY=" + set("BREVO_API_KEY") + " from=" + dom(e.BREVO_FROM_EMAIL));
+              out.push("MAILTRAP_API_TOKEN=" + set("MAILTRAP_API_TOKEN") + " mode=" + (e.MAILTRAP_MODE || "-") + " from=" + dom(e.MAILTRAP_FROM_EMAIL));
+              out.push("PUBLIC_URL=" + (e.PUBLIC_URL || "-"));
+              (async () => {
+                if (e.RESEND_API_KEY) {
+                  const r = await fetch("https://api.resend.com/domains", { headers: { Authorization: "Bearer " + e.RESEND_API_KEY } }).catch((x) => ({ status: "error " + x.message }));
+                  const d = r.json ? await r.json().catch(() => ({})) : {};
+                  out.push("resend_domains=" + r.status + " " + JSON.stringify((d.data || []).map((x) => x.name + ":" + x.status)));
+                }
+                if (e.BREVO_API_KEY) {
+                  const h = { "api-key": e.BREVO_API_KEY, accept: "application/json" };
+                  const s = await fetch("https://api.brevo.com/v3/senders", { headers: h }).catch(() => null);
+                  const sd = s ? await s.json().catch(() => ({})) : {};
+                  out.push("brevo_senders=" + (s ? s.status : "error") + " " + JSON.stringify((sd.senders || []).map((x) => x.email.replace(/^[^@]+/, "***") + ":" + (x.active ? "active" : "inactive"))));
+                  const dm = await fetch("https://api.brevo.com/v3/senders/domains", { headers: h }).catch(() => null);
+                  const dd = dm ? await dm.json().catch(() => ({})) : {};
+                  out.push("brevo_domains=" + (dm ? dm.status : "error") + " " + JSON.stringify((dd.domains || []).map((x) => x.domain_name + ":" + (x.authenticated ? "authenticated" : "not-authenticated"))));
+                }
+                console.log(out.map((l) => "MAILSTATUS " + l).join("\n"));
+              })();
+            ' </dev/null
+      - name: Report
+        env:
+          OUT: ${{ steps.ask.outputs.stdout }}
+        run: |
+          printf '%s\n' "$OUT" | grep '^MAILSTATUS ' | sed 's/^MAILSTATUS //' | while read -r line; do echo "::notice title=Mail status::$line"; done
