@@ -21,6 +21,10 @@
     .ev-head h1 { margin: 0; font-size: clamp(28px, 3.4vw, 38px); letter-spacing: -0.02em; }
     .ev-head p { margin: 8px 0 0; color: var(--muted); font-size: 16px; max-width: 620px; }
     .chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 28px 0 20px; }
+    .ev-subscribe { margin-top: 32px; border: 1px solid var(--line); border-radius: 8px; padding: 14px 18px; background: var(--surface, #fff); }
+    .ev-subscribe summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+    .ev-subscribe p { color: var(--muted); font-size: 14.5px; line-height: 1.55; margin: 8px 0 12px; }
+    .ev-sub-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .chip { border: 1px solid var(--line); background: var(--surface, #fff); color: var(--ink); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 14px; cursor: pointer; }
     .chip:hover { border-color: var(--ink); }
     .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper, #fff); border-color: var(--ink); }
@@ -226,6 +230,8 @@
           const res = existing ? await call('PATCH', `/api/events/${encodeURIComponent(existing.id)}`, body) : await call('POST', '/api/events', body);
           btn.disabled = false;
           if (!res.ok) { msg.className = 'form-msg error'; msg.textContent = res.data.error || 'Could not save the event. Please try again.'; return; }
+          // The content filter held it: an admin publishes it after a look.
+          if (res.data.held) { form.querySelectorAll('input, textarea, select, button[type="submit"]').forEach((el) => { el.disabled = true; }); msg.className = 'form-msg success'; msg.textContent = AlumniI18n.t(res.data.message); return; }
           onDone(res.data.event);
         });
         document.getElementById('evTitle').focus();
@@ -244,7 +250,19 @@
             <button type="button" class="chip" data-when="upcoming" aria-pressed="${when === 'upcoming'}">Upcoming</button>
             <button type="button" class="chip" data-when="past" aria-pressed="${when === 'past'}">Past</button>
           </div>
-          <div class="ev-list" id="evList">${skeleton()}</div>`;
+          <div class="ev-list" id="evList">${skeleton()}</div>
+          <details class="ev-subscribe" id="evSubscribe">
+            <summary>Subscribe to all events in your calendar</summary>
+            <p>New events appear in your calendar on their own, and changes are updated. Your calendar app checks for news every few hours.</p>
+            <div class="ev-sub-actions">
+              <a class="btn btn-secondary btn-sm" id="subGoogle" target="_blank" rel="noopener">Google Calendar</a>
+              <a class="btn btn-secondary btn-sm" id="subApple">Apple Calendar</a>
+              <a class="btn btn-secondary btn-sm" id="subOutlook" target="_blank" rel="noopener">Outlook</a>
+              <button type="button" class="btn btn-secondary btn-sm" id="subCopy">Copy the link</button>
+            </div>
+            <p class="form-msg" id="subMsg" role="status"></p>
+          </details>`;
+        bindSubscribe();
 
         const list = document.getElementById('evList');
         async function draw() {
@@ -284,6 +302,19 @@
           }
         }
         draw();
+      }
+
+      // A calendar subscription (webcal) to every event: calendar apps refresh it themselves.
+      function bindSubscribe() {
+        const feed = (API_BASE || location.origin) + '/api/calendar.ics';
+        const webcal = feed.replace(/^https?:/, 'webcal:');
+        document.getElementById('subGoogle').href = 'https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(webcal);
+        document.getElementById('subApple').href = webcal;
+        document.getElementById('subOutlook').href = 'https://outlook.live.com/calendar/0/addfromweb?url=' + encodeURIComponent(feed) + '&name=' + encodeURIComponent(document.querySelector('.brand-title')?.textContent || 'Events');
+        document.getElementById('subCopy').addEventListener('click', async () => {
+          const msg = document.getElementById('subMsg');
+          try { await navigator.clipboard.writeText(feed); msg.textContent = AlumniI18n.t('Link copied. Paste it into your calendar app under "Add calendar from URL".'); } catch (_) { msg.textContent = feed; }
+        });
       }
 
       // ---------------------------------------------------------------- detail

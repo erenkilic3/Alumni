@@ -1417,6 +1417,13 @@ function setupEventListeners() {
       });
       const saved = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(saved.error || saved.message || `HTTP ${res.status}`);
+      if (saved.held) {
+        // The content filter held it: an admin publishes it after a look.
+        jobForm.reset();
+        closeJobModal();
+        showToast(saved.message);
+        return;
+      }
       jobsData.unshift(saved.job || saved);
     } catch (err) {
       showToast(`The job could not be posted. ${err.message}`, 'error');

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#111418">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <title>Alumni card — AlumniSphere</title>
+  <meta name="robots" content="noindex">
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/fonts/inter.css">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    .cd-page { flex: 1 0 auto; padding: 40px 0 80px; }
+    .cd-wrap { max-width: 760px; margin: 0 auto; }
+    .cd-page h1 { margin: 0; font-size: clamp(26px, 3.4vw, 36px); }
+    .cd-lead { margin: 10px 0 28px; color: var(--muted); font-size: 16px; line-height: 1.6; max-width: 600px; }
+    .acard {
+      position: relative; width: 100%; max-width: 520px; aspect-ratio: 1.586; border-radius: 18px; overflow: hidden;
+      background: var(--band, #1d2a24); color: #fff; padding: 22px 24px; display: grid;
+      grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr auto; gap: 8px 18px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, .18);
+    }
+    .acard::after { content: ''; position: absolute; right: -80px; top: -90px; width: 260px; height: 260px; border-radius: 50%; background: var(--clay, #c2562d); opacity: .35; pointer-events: none; }
+    .acard-school { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; letter-spacing: .01em; z-index: 1; min-width: 0; }
+    .acard-school .brand-logo { width: 30px; height: 30px; flex: none; border-radius: 8px; background: rgba(255, 255, 255, .14); color: #fff; display: grid; place-items: center; }
+    .acard-school span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .acard-kind { z-index: 1; justify-self: end; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; opacity: .9; }
+    .acard-main { grid-column: 1; align-self: end; z-index: 1; min-width: 0; }
+    .acard-name { font-size: clamp(20px, 4.4vw, 26px); font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+    .acard-meta { margin-top: 6px; font-size: 14px; opacity: .92; line-height: 1.45; }
+    .acard-verified { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; font-weight: 600; background: rgba(255, 255, 255, .16); border-radius: 999px; padding: 3px 10px 3px 7px; }
+    .acard-qr { grid-column: 2; grid-row: 2 / 4; align-self: end; z-index: 1; background: #fff; border-radius: 10px; padding: 8px; width: clamp(96px, 26vw, 132px); }
+    .acard-qr svg { display: block; width: 100%; height: auto; }
+    .acard-foot { grid-column: 1; z-index: 1; display: flex; gap: 18px; font-size: 12px; opacity: .85; font-variant-numeric: tabular-nums; }
+    .acard-foot b { display: block; font-size: 14px; letter-spacing: .06em; opacity: 1; white-space: nowrap; }
+    /* Phones: the card grows to fit instead of keeping the bank-card shape. */
+    @media (max-width: 560px) {
+      .acard { aspect-ratio: auto; min-height: 220px; padding: 18px; gap: 10px 14px; }
+      .acard-main { align-self: start; margin-top: 6px; }
+      .acard-qr { width: 96px; padding: 6px; }
+      .acard-foot { flex-wrap: wrap; gap: 8px 16px; }
+    }
+    .cd-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+    .cd-notes { margin-top: 32px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    .cd-note { border: 1px solid var(--line); border-radius: 8px; padding: 16px; background: var(--surface, #fff); }
+    .cd-note h2 { margin: 0 0 6px; font-size: 16px; }
+    .cd-note p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+    .cd-badges { margin-top: 32px; }
+    .cd-badges h2 { margin: 0 0 12px; font-size: 20px; }
+    .badge-list { display: flex; flex-wrap: wrap; gap: 10px; padding: 0; margin: 0; list-style: none; }
+    .badge-item { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px 6px 6px; background: var(--surface, #fff); }
+    .badge-icon { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--clay-wash, #f6e7df); color: var(--clay, #b4532a); flex: none; }
+    .badge-item strong { display: block; font-size: 14px; }
+    .badge-item span span { display: block; font-size: 12.5px; color: var(--muted); }
+    .cd-empty, .cd-msg { color: var(--muted); font-size: 15px; }
+    /* Verify mode */
+    .vf { max-width: 520px; margin: 0 auto; text-align: center; border: 1px solid var(--line); border-radius: 14px; padding: 32px 24px; background: var(--surface, #fff); }
+    .vf-mark { width: 72px; height: 72px; border-radius: 50%; margin: 0 auto 14px; display: grid; place-items: center; color: #fff; }
+    .vf.ok .vf-mark { background: #1f7a4d; }
+    .vf.bad .vf-mark { background: #b3261e; }
+    .vf h1 { font-size: 28px; }
+    .vf dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; text-align: left; margin: 22px auto 0; max-width: 360px; font-size: 15px; }
+    .vf dt { color: var(--muted); }
+    .vf dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+    .vf-time { margin-top: 18px; font-size: 13px; color: var(--muted); }
+    @media print {
+      .navbar, .footer, .cd-actions, .cd-notes, .cd-lead, .cd-badges, .cd-page h1 { display: none !important; }
+      .acard { box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; width: 85.6mm; padding: 4mm 5mm; }
+    }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="cd-page">
+    <div class="container cd-wrap" id="root" aria-live="polite"><p class="cd-msg">Loading…</p></div>
+  </main>
+
+  <footer class="footer"></footer>
+  <script src="/qr.js"></script>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const t = (s) => (window.AlumniI18n && window.AlumniI18n.t ? window.AlumniI18n.t(s) : s);
+      const token = () => localStorage.getItem('alumni_auth_token');
+      const root = document.getElementById('root');
+      const lang = () => document.documentElement.lang || 'en';
+
+      async function call(path) {
+        const headers = { Accept: 'application/json' };
+        if (token()) headers.Authorization = 'Bearer ' + token();
+        const res = await fetch(API_BASE + path, { headers }).catch(() => null);
+        if (!res) return { ok: false, status: 0, data: { error: 'Could not reach the server. Check your connection.' } };
+        let data = {};
+        try { data = await res.json(); } catch (e) { /* empty */ }
+        return { ok: res.ok, status: res.status, data };
+      }
+
+      const KIND = { alumni: 'Graduate', student: 'Student', staff: 'Staff' };
+      const CHECK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>';
+      const school = () => (window.ALUMNI_BRAND && window.ALUMNI_BRAND.name) || document.querySelector('.brand-title')?.textContent || 'AlumniSphere';
+      const metaLine = (c) => [t(KIND[c.kind] || 'Member'), c.graduationYear ? t('Class of') + ' ' + c.graduationYear : '', c.department].filter(Boolean).map(esc).join(' · ');
+      const date = (iso) => { try { return new Date(iso).toLocaleDateString(lang(), { year: 'numeric', month: 'short' }); } catch (_) { return ''; } };
+
+      const BADGE_ICON = {
+        mentor: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+        donor: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+        referrer: '<path d="M13 4h3a2 2 0 0 1 2 2v14M2 20h3M13 20h9M10 12v.01M13 4.56v16.157a.5.5 0 0 1-.6.49l-7-1.556A1 1 0 0 1 5 18.67V5.78a1 1 0 0 1 .78-.97l6-1.33a1 1 0 0 1 1.22.98Z"/>',
+        organizer: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+        recruiter: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+        storyteller: '<path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>',
+        volunteer: '<path d="M11 14h2a2 2 0 1 0 0-4h-3c-.6 0-1.1.2-1.4.6L3 16"/><path d="m7 20 1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a2 2 0 0 0-2.75-2.91l-4.2 3.9"/><path d="m2 15 6 6"/>',
+        verified: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>'
+      };
+      const Badges = {
+        html(badges) {
+          if (!badges || !badges.length) return '';
+          return '<ul class="badge-list">' + badges.map((b) => `<li class="badge-item" title="${esc(t(b.text))}"><span class="badge-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${BADGE_ICON[b.key] || BADGE_ICON.storyteller}</svg></span><span><strong>${esc(t(b.label))}</strong><span>${esc(t(b.text))}</span></span></li>`).join('') + '</ul>';
+        }
+      };
+
+      async function showMine() {
+        document.title = t('Alumni card') + ' — ' + school();
+        if (!token()) {
+          root.innerHTML = `<h1>${esc(t('Alumni card'))}</h1><p class="cd-lead">${esc(t('Sign in to see your digital alumni card.'))}</p><a class="btn btn-primary" href="/login?next=%2Fcard">${esc(t('Sign in'))}</a>`;
+          return;
+        }
+        const [{ ok, status, data }, badges] = await Promise.all([call('/api/me/card'), call('/api/me/badges')]);
+        if (!ok) {
+          root.innerHTML = `<h1>${esc(t('Alumni card'))}</h1><p class="cd-msg">${esc(t(status === 401 ? 'Your session has ended. Please sign in again.' : (data.error || 'Could not load your card.')))}</p>`;
+          return;
+        }
+        const c = data.card;
+        root.innerHTML = `
+          <h1>${esc(t('Your alumni card'))}</h1>
+          <p class="cd-lead">${esc(t('Show it at school events, the library and partner places. Scanning the code shows that the card is valid.'))}</p>
+          <div class="acard" role="img" aria-label="${esc(t('Alumni card of') + ' ' + c.name)}">
+            <div class="acard-school"><div class="brand-logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></div><span class="user-content">${esc(school())}</span></div>
+            <div class="acard-kind">${esc(t(KIND[c.kind] || 'Member'))}</div>
+            <div class="acard-main">
+              <div class="acard-name user-content">${esc(c.name)}</div>
+              <div class="acard-meta">${metaLine(c)}</div>
+              ${c.verified ? `<div class="acard-verified">${CHECK}${esc(t('Verified graduate'))}</div>` : ''}
+            </div>
+            <div class="acard-qr">${window.AlumniQR.svg(c.verifyUrl, { scale: 4 })}</div>
+            <div class="acard-foot"><span>${esc(t('Card no.'))}<b>${esc(c.number)}</b></span>${c.memberSince ? `<span>${esc(t('Member since'))}<b>${esc(date(c.memberSince))}</b></span>` : ''}</div>
+          </div>
+          <div class="cd-actions">
+            <button type="button" class="btn btn-primary" id="printCard">${esc(t('Print'))}</button>
+            <button type="button" class="btn btn-secondary" id="copyLink">${esc(t('Copy check link'))}</button>
+            <a class="btn btn-secondary" href="/app">${esc(t('Keep it on your phone'))}</a>
+            <span class="cd-msg" id="cardMsg" role="status"></span>
+          </div>
+          ${c.verified ? '' : `<p class="cd-msg" style="margin-top:16px">${esc(t('Get verified as a graduate and the card shows a verified mark.'))} <a href="/profile#verifyPanel">${esc(t('Ask for verification'))}</a></p>`}
+          <section class="cd-badges" aria-labelledby="badgesTitle">
+            <h2 id="badgesTitle">${esc(t('Your badges'))}</h2>
+            ${badges.ok && badges.data.badges.length ? Badges.html(badges.data.badges) : `<p class="cd-empty">${esc(t('No badges yet. Mentor someone, join the volunteer pool, organise an event or share a story to earn one.'))}</p>`}
+          </section>
+          <div class="cd-notes">
+            <div class="cd-note"><h2>${esc(t('Hard to fake'))}</h2><p>${esc(t('The code is signed by the school. A copied or edited card does not check out.'))}</p></div>
+            <div class="cd-note"><h2>${esc(t('Private'))}</h2><p>${esc(t('Scanning shows only your name, class and department. Never your email or phone.'))}</p></div>
+            <div class="cd-note"><h2>${esc(t('Always current'))}</h2><p>${esc(t('If an account is closed or suspended, its card stops checking out at once.'))}</p></div>
+          </div>`;
+        document.getElementById('printCard').addEventListener('click', () => window.print());
+        document.getElementById('copyLink').addEventListener('click', async () => {
+          const msg = document.getElementById('cardMsg');
+          try { await navigator.clipboard.writeText(c.verifyUrl); msg.textContent = t('Link copied.'); } catch (_) { msg.textContent = c.verifyUrl; }
+        });
+      }
+
+      async function showCheck(tokenValue) {
+        document.title = t('Card check') + ' — ' + school();
+        const { ok, data } = await call('/api/card/verify/' + encodeURIComponent(tokenValue));
+        if (!ok) {
+          root.innerHTML = `<div class="vf bad"><h1>${esc(t('Could not check the card'))}</h1><p class="cd-msg">${esc(t(data.error || 'Please try again.'))}</p></div>`;
+          return;
+        }
+        if (!data.valid) {
+          const why = { suspended: 'This account is suspended.', closed: 'This account was closed.', unknown: 'This code was not issued by the school.' }[data.reason] || '';
+          root.innerHTML = `<div class="vf bad"><div class="vf-mark"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></div><h1>${esc(t('Not a valid card'))}</h1><p class="cd-msg">${esc(t(why))}</p></div>`;
+          return;
+        }
+        const c = data.card;
+        root.innerHTML = `
+          <div class="vf ok">
+            <div class="vf-mark"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></div>
+            <h1>${esc(t('Valid card'))}</h1>
+            <p class="cd-msg">${esc(t('This person is a member of'))} <span class="user-content">${esc(school())}</span>.</p>
+            <dl>
+              <dt>${esc(t('Name'))}</dt><dd class="user-content">${esc(c.name)}</dd>
+              <dt>${esc(t('Member'))}</dt><dd>${esc(t(KIND[c.kind] || 'Member'))}</dd>
+              ${c.graduationYear ? `<dt>${esc(t('Class'))}</dt><dd>${esc(c.graduationYear)}</dd>` : ''}
+              ${c.department ? `<dt>${esc(t('Department'))}</dt><dd class="user-content">${esc(c.department)}</dd>` : ''}
+              <dt>${esc(t('Graduation'))}</dt><dd>${esc(t(c.verified ? 'Verified by the school' : 'Not verified yet'))}</dd>
+              <dt>${esc(t('Card no.'))}</dt><dd>${esc(c.number)}</dd>
+            </dl>
+            <p class="vf-time">${esc(t('Checked'))} ${esc(new Date(data.checkedAt).toLocaleString(lang(), { dateStyle: 'medium', timeStyle: 'short' }))}</p>
+          </div>`;
+      }
+
+      const m = location.pathname.match(/^\/card\/verify\/([^/]+)\/?$/);
+      (m ? showCheck(decodeURIComponent(m[1])) : showMine()).catch(() => { root.innerHTML = `<p class="cd-msg">${esc(t('Something went wrong. Please refresh the page.'))}</p>`; });
+    })();
+  </script>
+</body>
+</html>

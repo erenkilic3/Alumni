@@ -3,6 +3,7 @@
 #
 #   checks      syntax of every JS file, JSON files, npm audit (high/critical), workflow files (actionlint)
 #   api-tests   API test suite against the in-memory store AND a real PostgreSQL
+#   load        load test against PostgreSQL with 3,000 members (advisory: reports, never blocks)
 #   e2e         browser tests: real pages + API in headless Chrome
 #   docker      the production images still build
 
@@ -100,6 +101,51 @@ jobs:
             python3 ../.github/scripts/annotate-test-failures.py "$RUNNER_TEMP/api.log" 'API tests (${{ matrix.store }})'
             exit "$status"
           fi
+
+  load:
+    name: Load test (PostgreSQL, 3,000 members)
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    # Advisory: reports speed without blocking a deploy (shared runners vary in speed).
+    continue-on-error: true
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: pw
+          POSTGRES_DB: alumni
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Install server dependencies
+        working-directory: server
+        run: npm ci
+      - name: Start the API, fill the database, run the load test
+        env:
+          DATABASE_URL: postgres://postgres:pw@127.0.0.1:5432/alumni
+          LOAD_DATABASE_URL: postgres://postgres:pw@127.0.0.1:5432/alumni
+        run: |
+          (cd server && PORT=5001 NODE_ENV=test DISABLE_RATE_LIMIT=true SEED_DEMO_DATA=false MAIL_PROVIDER=none \
+             AUTH_SECRET=load-test-secret-load-test-secret-0123 node src/index.js > "$RUNNER_TEMP/api.log" 2>&1 &)
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:5001/api/health | grep -q '"postgresConnected":true' && break; sleep 1; done
+          node scripts/load-seed.cjs
+          set +e
+          node scripts/load-test.mjs http://127.0.0.1:5001 --users 100 --seconds 30 | tee "$RUNNER_TEMP/load.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          # Results as annotations, readable on the run page without signing in.
+          grep -E '^(Total|Latency|Errors):' "$RUNNER_TEMP/load.log" | while read -r line; do echo "::notice title=Load test::$line"; done
+          awk 'NR>3 && /^GET /' "$RUNNER_TEMP/load.log" | sort -k5 -n -r | head -4 | while read -r line; do echo "::notice title=Slowest routes (p95)::$line"; done
+          [ "$status" -eq 0 ] || { echo "::warning title=Load test::Over the limit (see the table in the log)"; tail -20 "$RUNNER_TEMP/api.log"; }
+          exit "$status"
 
   e2e:
     name: Browser tests

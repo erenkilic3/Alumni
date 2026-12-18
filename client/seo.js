@@ -105,6 +105,7 @@ const PAGE_META = {
   '/classes': { title: 'Classes', description: 'Every graduating class: its graduates, reunions, stories and photos.' },
   '/volunteers': { title: 'Volunteer pool', description: 'Graduates who give talks, host interns, sit on project juries and run workshops for students.' },
   '/surveys': { title: 'Surveys', description: 'Short surveys from the school for graduates and students.', noindex: true },
+  '/card': { title: 'Alumni card', description: 'Your digital alumni card with a QR code the school can check.', noindex: true },
   '/companies': { title: 'Companies', description: 'Where our graduates work: companies, open roles and the alumni inside them.', noindex: true },
   '/give': { title: 'Give', description: 'Support scholarships and school projects: campaigns run by the alumni network.' },
   '/app': { title: 'Get the app', description: 'Install AlumniSphere on your phone or computer: its own icon, notifications and offline pages.' },
@@ -116,6 +117,7 @@ function staticMeta(req) {
   if (m) return m;
   if (/^\/events\/[^/]+\/checkin\/?$/.test(req.path)) return { title: 'Check-in', noindex: true };
   if (/^\/surveys\/[^/]+\/?$/.test(req.path)) return { title: 'Survey', noindex: true };
+  if (/^\/card\/verify\/[^/]+\/?$/.test(req.path)) return { title: 'Card check', noindex: true };
   return { noindex: PRIVATE_PATHS.some((p) => req.path === p || req.path.startsWith(p + '/')) };
 }
 

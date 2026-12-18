@@ -13,6 +13,7 @@ const { Blocks } = require('../models/moderation.model');
  *
  *   POST /api/alumni/:id/mentorship      ask this mentor   { topic, message }
  *   GET  /api/me/mentorships             { asMentor, asMentee, pending }
+ *   GET  /api/me/mentor-suggestions      mentors who fit my department, industry, skills and city
  *   POST /api/mentorships/:id/accept     mentor accepts    { note? }  opens a conversation in Messages
  *   POST /api/mentorships/:id/decline    mentor declines   { note? }
  *   POST /api/mentorships/:id/withdraw   mentee withdraws a pending request
@@ -76,6 +77,86 @@ router.post('/api/alumni/:id/mentorship', signedIn, async (req, res, next) => {
     if (!created) return bad(res, 'You already have a request or mentorship with this mentor.', 409);
     await notify.mentorshipRequested(created, req.user);
     return res.status(201).json({ success: true, mentorship: await describe(created) });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/* ------------------------------------------------------- mentor suggestions */
+
+// Case and Turkish letters folded, so "Industry", "ındustry" and "İstanbul"/"istanbul" compare equal.
+const norm = (v) => String(v || '').toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+const cityOf = (v) => norm(String(v || '').split(/[,/]/)[0]);
+const VAGUE_CITY = ['remote', 'uzaktan', ''];
+
+/**
+ * Score one mentor for me. Returns { score, reasons } — reasons are data, the page words them.
+ * Department and industry count most, then shared skills, then the same city.
+ */
+function scoreMentor(me, m) {
+  const reasons = {};
+  let score = 0;
+  if (me.department && norm(m.department) === norm(me.department)) { score += 3; reasons.sameDepartment = m.department; }
+  if (me.industry && norm(m.industry) === norm(me.industry)) { score += 3; reasons.sameIndustry = m.industry; }
+  const mine = new Set((me.skills || []).map(norm).filter(Boolean));
+  const shared = (m.skills || []).filter((x) => mine.has(norm(x)));
+  if (shared.length) { score += Math.min(shared.length, 3) * 2; reasons.skills = shared.slice(0, 3); }
+  const city = cityOf(m.location);
+  if (!VAGUE_CITY.includes(city) && city === cityOf(me.location)) { score += 2; reasons.sameCity = String(m.location).split(/[,/]/)[0].trim(); }
+  if (me.goals && me.goals.length) {
+    const text = norm([m.role, m.company, m.industry, ...(m.skills || [])].join(' '));
+    const hits = me.goals.filter((g) => g.length >= 3 && text.includes(g));
+    if (hits.length) { score += 2; reasons.interests = hits.slice(0, 3); }
+  }
+  // A mentor a few years ahead is usually the most relatable.
+  if (me.graduationYear && m.graduationYear) {
+    const gap = me.graduationYear - m.graduationYear;
+    if (gap >= 2 && gap <= 12) { score += 1; reasons.yearsAhead = gap; }
+  } else if (!me.graduationYear && m.graduationYear) {
+    score += 0.5;
+  }
+  return { score, reasons };
+}
+
+router.get('/api/me/mentor-suggestions', signedIn, async (req, res, next) => {
+  try {
+    const user = await UserModel.findById(req.user.id);
+    const mine = await AlumniModel.findByUserId(req.user.id).catch(() => null);
+    // Optional: what the member wants to learn, typed on the mentorship page (comma separated).
+    const goals = String(req.query.interests || '').split(',').map(norm).filter(Boolean).slice(0, 5);
+    const me = {
+      department: (mine && mine.department) || (user && user.department) || '',
+      industry: mine ? mine.industry : '',
+      skills: mine ? mine.skills : [],
+      location: mine ? mine.location : '',
+      graduationYear: mine ? mine.graduationYear : null,
+      goals
+    };
+    const mentors = (await AlumniModel.findAll({ mentorOnly: true })).filter((m) => m.isMentor && m.userId && String(m.userId) !== String(req.user.id));
+    const { asMentee } = await Mentorships.forUser(req.user.id);
+    const asked = new Set(asMentee.filter((m) => ['PENDING', 'ACCEPTED'].includes(m.status)).map((m) => m.mentorUserId));
+    const { Suspensions } = require('../models/moderation.model');
+    const suspended = await Suspensions.all().catch(() => ({}));
+
+    const scored = [];
+    for (const m of mentors) {
+      if (asked.has(String(m.userId)) || suspended[String(m.userId)]) continue;
+      if (await Blocks.between(req.user.id, m.userId).catch(() => false)) continue;
+      const { score, reasons } = scoreMentor(me, m);
+      if (score >= 2) scored.push({ m, score, reasons });
+    }
+    scored.sort((a, b) => b.score - a.score || String(b.m.createdAt || '').localeCompare(String(a.m.createdAt || '')));
+    const limit = Math.min(Math.max(Number(req.query.limit) || 6, 1), 12);
+    return res.json({
+      success: true,
+      // Students have no directory profile; their department (from sign-up) is enough to match on.
+      hasProfile: Boolean(mine || me.department),
+      suggestions: scored.slice(0, limit).map(({ m, score, reasons }) => ({
+        alumniId: m.id, name: m.name, role: m.role, company: m.company, location: m.location,
+        graduationYear: m.graduationYear, department: m.department, avatar: m.avatar || null,
+        score, reasons
+      }))
+    });
   } catch (err) {
     return next(err);
   }
@@ -177,3 +258,4 @@ router.post('/api/mentorships/:id/end', signedIn, async (req, res, next) => {
 });
 
 module.exports = router;
+module.exports.scoreMentor = scoreMentor;

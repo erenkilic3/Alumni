@@ -18,12 +18,30 @@ const { ApiJobController } = require('../controllers');
  * 7. DELETE /api/jobs/:id     -> Delete job posting
  */
 
+const JOB_FIELDS = ['title', 'company', 'location', 'type', 'description', 'requirements', 'salaryRange', 'contactEmail', 'postedBy', 'alumniId', 'deadline', 'status'];
+
+/** A job posting the content filter flags waits for an admin (routes/api-held.routes.js). */
+async function holdJob(req, res, next) {
+  try {
+    const b = req.body || {};
+    if (!String(b.title || '').trim() || !String(b.company || '').trim()) return next(); // the controller explains what is missing
+    const payload = {};
+    JOB_FIELDS.forEach((k) => { if (b[k] !== undefined) payload[k] = b[k]; });
+    if (req.params.alumniId) payload.alumniId = String(req.params.alumniId);
+    const reqs = Array.isArray(b.requirements) ? b.requirements : [b.requirements];
+    const held = await require('./api-held.routes').holdIfFlagged(req, res, 'job', payload, [b.title, b.company, b.description, b.location, ...reqs]);
+    return held ? undefined : next();
+  } catch (err) {
+    return next(err);
+  }
+}
+
 // Count endpoint (must precede /:id)
 router.get('/api/jobs/count', ApiJobController.count);
 
 // Direct collection endpoints
 router.get('/api/jobs', ApiJobController.getAll);
-router.post('/api/jobs', alumniOrAdmin, actAsSelf, fillPoster, ApiJobController.create);
+router.post('/api/jobs', alumniOrAdmin, actAsSelf, fillPoster, holdJob, ApiJobController.create);
 
 // Direct single resource endpoints (both plural and singular aliases)
 router.get('/api/jobs/:id', ApiJobController.getById);
@@ -39,3 +57,4 @@ router.delete('/api/jobs/:id', ownsJob, ApiJobController.delete);
 router.delete('/api/job/:id', ownsJob, ApiJobController.delete);
 
 module.exports = router;
+module.exports.holdJob = holdJob;

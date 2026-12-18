@@ -38,6 +38,11 @@
     .person-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 32px; margin-top: 28px; }
     .person-section { margin-bottom: 32px; }
     .person-section h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
+    .badge-list { display: flex; flex-wrap: wrap; gap: 10px; padding: 0; margin: 0; list-style: none; }
+    .badge-item { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px 6px 6px; background: var(--surface, #fff); }
+    .badge-icon { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--clay-wash, #f6e7df); color: var(--clay, #b4532a); flex: none; }
+    .badge-item strong { display: block; font-size: 14px; }
+    .badge-item span span { display: block; font-size: 12.5px; color: var(--muted); }
     .person-bio { margin: 0; font-size: 15px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
     .muted-note { color: var(--muted); font-size: 14px; margin: 0; }
     .skill-list { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -388,6 +393,10 @@
                 <h2>About</h2>
                 ${p.bio ? `<p class="person-bio">${esc(p.bio)}</p>` : `<p class="muted-note">${esc(first)} hasn't written a bio yet.</p>`}
               </section>
+              <section class="person-section" id="badgeSection" hidden>
+                <h2>Badges</h2>
+                <ul class="badge-list" id="badgeList"></ul>
+              </section>
               ${Array.isArray(p.experience) && p.experience.length ? `
               <section class="person-section">
                 <h2>Experience</h2>
@@ -513,6 +522,28 @@
         });
       }
 
+      const BADGE_ICON = {
+        mentor: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+        donor: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+        referrer: '<path d="M13 4h3a2 2 0 0 1 2 2v14M2 20h3M13 20h9M10 12v.01M13 4.56v16.157a.5.5 0 0 1-.6.49l-7-1.556A1 1 0 0 1 5 18.67V5.78a1 1 0 0 1 .78-.97l6-1.33a1 1 0 0 1 1.22.98Z"/>',
+        organizer: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+        recruiter: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+        storyteller: '<path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>',
+        volunteer: '<path d="M11 14h2a2 2 0 1 0 0-4h-3c-.6 0-1.1.2-1.4.6L3 16"/><path d="m7 20 1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a2 2 0 0 0-2.75-2.91l-4.2 3.9"/><path d="m2 15 6 6"/>',
+        verified: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>'
+      };
+      // Badges for giving back (mentoring, referrals, events…); members only.
+      async function loadBadges(p) {
+        const tr = (s) => (window.AlumniI18n && window.AlumniI18n.t ? window.AlumniI18n.t(s) : s);
+        const res = await fetch(`${API_BASE}/api/alumni/${encodeURIComponent(p.id)}/badges`).catch(() => null);
+        const data = res && res.ok ? await res.json().catch(() => ({})) : {};
+        const list = data.badges || [];
+        const section = document.getElementById('badgeSection');
+        if (!section || !list.length) return;
+        document.getElementById('badgeList').innerHTML = list.map((b) => `<li class="badge-item"><span class="badge-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${BADGE_ICON[b.key] || BADGE_ICON.storyteller}</svg></span><span><strong>${esc(tr(b.label))}</strong><span>${esc(tr(b.text))}</span></span></li>`).join('');
+        section.hidden = false;
+      }
+
       async function load() {
         if (!id) return notFound();
         try {
@@ -527,6 +558,9 @@
           ]);
           const similar = all.filter((a) => a.id !== p.id && a.department === p.department).slice(0, 3);
           render(p, jobs.slice(0, 4), similar);
+          if (p.userId && currentUser()) loadBadges(p);
+          // Coming from a mentor suggestion: bring the request form into view once it has loaded.
+          if (location.hash === '#mentorCard') setTimeout(() => { const c = document.getElementById('mentorCard'); if (c) c.scrollIntoView({ block: 'center' }); }, 600);
         } catch (_) {
           root.innerHTML = `<a class="back-link" href="/">&larr; Back to directory</a>
             <div class="empty-state" role="status"><h3>Couldn't load this profile</h3><p>Please refresh the page in a moment.</p></div>`;

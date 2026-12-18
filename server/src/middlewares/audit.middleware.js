@@ -92,6 +92,14 @@ function describe(method, path, body, before) {
     const list = body && Array.isArray(body.schoolDomains) ? body.schoolDomains.join(', ') : '';
     return { action: 'settings.verification', summary: `Set school email domains: ${list || '(none)'}`.slice(0, 300) };
   }
+  if ((m = path.match(/^\/api\/admin\/held\/([^/]+)\/decide$/))) {
+    const approve = body && String(body.decision || '').toLowerCase() === 'approve';
+    return { action: approve ? 'held.approve' : 'held.reject', targetType: 'held_content', targetId: m[1], summary: `${approve ? 'Approved' : 'Rejected'} held post #${m[1]}` };
+  }
+  if (path === '/api/admin/content-filter') {
+    const n = body && Array.isArray(body.words) ? body.words.length : String((body && body.words) || '').split(/[\n,]/).filter((w) => w.trim()).length;
+    return { action: 'settings.content_filter', summary: `Content filter ${body && body.enabled === false ? 'turned off' : 'on'}, ${n} extra word(s)` };
+  }
   if (path === '/api/admin/branding') {
     const name = (body && String(body.name || '').replace(/\s+/g, ' ').trim()) || 'AlumniSphere';
     const logo = body && body.logo === null ? ', logo removed' : body && typeof body.logo === 'string' ? ', new logo' : '';

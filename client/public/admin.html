@@ -704,7 +704,16 @@
       .primary-nav { display: none; }
       .metrics-strip { grid-template-columns: repeat(2, 1fr); }
     }
-  </style>
+      .held-box { border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin-bottom: 28px; background: var(--surface, #fff); }
+    .held-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+    .held-head h2, .reports-title { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+    .reports-title { margin: 0 0 12px; }
+    .held-body { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.55; background: var(--surface-tint, #f6f7f6); border-radius: 8px; padding: 10px 12px; max-height: 220px; overflow: auto; }
+    .held-settings { margin-top: 14px; }
+    .held-settings summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+    .held-settings form { display: grid; gap: 8px; margin-top: 10px; max-width: 620px; }
+    .held-toggle { display: flex; gap: 8px; align-items: flex-start; font-size: 14.5px; }
+</style>
   <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="/site-chrome.css">
 </head>
@@ -1038,6 +1047,28 @@
         </section>
 
         <section id="pane-reports" class="tab-pane">
+          <div class="held-box" id="heldSection">
+            <div class="held-head">
+              <h2>Waiting for approval <span class="tab-count" id="heldCount" hidden></span></h2>
+              <div class="report-filter" role="group" aria-label="Show held posts">
+                <button type="button" data-held-status="PENDING" aria-pressed="true">Waiting</button>
+                <button type="button" data-held-status="DONE" aria-pressed="false">Decided</button>
+              </div>
+            </div>
+            <p class="verif-help">Posts the content filter caught (bad language, spam). They are not visible to anyone until you approve them.</p>
+            <div id="heldList" class="report-list"></div>
+            <details class="held-settings" id="filterSettings">
+              <summary>Content filter settings</summary>
+              <form id="filterForm">
+                <label class="held-toggle"><input type="checkbox" id="filterOn"> Check group posts, groups, events and job posts before they are published</label>
+                <label for="filterWords">Extra words to hold (one per line or separated by commas)</label>
+                <textarea id="filterWords" rows="4" maxlength="6000" placeholder="e.g. a competitor's name, a known scam phrase"></textarea>
+                <p class="verif-help" id="filterHelp"></p>
+                <button type="submit" class="btn btn-primary btn-sm">Save filter</button>
+              </form>
+            </details>
+          </div>
+          <h2 class="reports-title">Reports from members</h2>
           <div class="report-filter" role="group" aria-label="Show reports">
             <button type="button" data-report-status="OPEN" aria-pressed="true">Open</button>
             <button type="button" data-report-status="CLOSED" aria-pressed="false">Handled</button>
@@ -1287,6 +1318,8 @@
             .then((r) => (r.ok ? r.json() : {})).then((d) => d.suspensions || {}).catch(() => ({}));
           renderUsers(data.users || []);
           loadReports();
+          loadHeld();
+          loadFilter();
           loadVerifications();
           loadInvitations();
           loadAudit(false);
@@ -1649,6 +1682,81 @@
           showBanner(err.message, true);
           card.querySelectorAll('button').forEach((b) => { b.disabled = false; });
         }
+      });
+
+      // ---- Content held by the filter
+      let heldStatus = 'PENDING';
+      const HELD_KIND = { group_post: 'Group post', group: 'Group', event: 'Event', job: 'Job' };
+      const HELD_WHY = { INAPPROPRIATE: 'Bad language', SPAM: 'Looks like spam' };
+      function heldBody(i) {
+        const p = i.payload || {};
+        if (i.kind === 'group_post') return p.body || '';
+        if (i.kind === 'group') return [p.name, p.description].filter(Boolean).join('\n\n');
+        if (i.kind === 'event') { const v = p.value || {}; return [v.title, v.location, v.description].filter(Boolean).join('\n\n'); }
+        if (i.kind === 'job') return [p.title + (p.company ? ' · ' + p.company : ''), p.location, p.description, Array.isArray(p.requirements) ? p.requirements.join(', ') : p.requirements].filter(Boolean).join('\n\n');
+        return '';
+      }
+      async function loadHeld() {
+        const list = document.getElementById('heldList');
+        try {
+          const d = await invCall('GET', '/api/admin/held?status=' + heldStatus);
+          const badge = document.getElementById('heldCount');
+          badge.textContent = d.pending; badge.hidden = !d.pending;
+          if (!d.items.length) { list.innerHTML = '<div class="reports-empty">' + (heldStatus === 'PENDING' ? 'Nothing is waiting.' : 'Nothing decided yet.') + '</div>'; return; }
+          list.innerHTML = d.items.map((i) => `
+            <article class="report-card" data-held="${escapeHtml(i.id)}">
+              <div class="report-top">
+                <span class="report-reason">${escapeHtml(HELD_WHY[i.reason] || i.reason)}</span>
+                <span class="report-type">${escapeHtml(HELD_KIND[i.kind] || i.kind)}</span>
+                <time class="report-time" datetime="${escapeHtml(i.createdAt)}">${escapeHtml(when(i.createdAt))}</time>
+              </div>
+              <p class="report-meta"><span>By</span> <strong class="user-content">${escapeHtml(i.authorName)}</strong> · <span>${escapeHtml(i.why)}</span></p>
+              <div class="held-body user-content">${escapeHtml(heldBody(i))}</div>
+              ${i.status === 'PENDING' ? `
+                <div class="report-actions">
+                  <input type="text" maxlength="500" placeholder="Note to the author if you reject (optional)" aria-label="Note" data-note>
+                  <button type="button" class="btn btn-primary btn-sm" data-held-act="approve">Approve and publish</button>
+                  <button type="button" class="btn btn-outline btn-sm" data-held-act="reject">Reject</button>
+                </div>` : `<p class="report-outcome"><strong>${escapeHtml(i.status === 'APPROVED' ? 'Published' : 'Rejected')}</strong> · ${escapeHtml(when(i.decidedAt))}</p>`}
+            </article>`).join('');
+        } catch (err) {
+          list.innerHTML = '<div class="reports-empty">' + escapeHtml(err.message) + '</div>';
+        }
+      }
+      document.getElementById('heldList').addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-held-act]');
+        if (!btn) return;
+        const card = btn.closest('[data-held]');
+        card.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+        try {
+          await invCall('POST', '/api/admin/held/' + encodeURIComponent(card.dataset.held) + '/decide', { decision: btn.dataset.heldAct, note: (card.querySelector('[data-note]') || {}).value || '' });
+          showBanner(btn.dataset.heldAct === 'approve' ? 'Published.' : 'Rejected. The author was told.');
+          loadHeld();
+        } catch (err) {
+          showBanner(err.message, true);
+          card.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+        }
+      });
+      document.querySelectorAll('[data-held-status]').forEach((b) => b.addEventListener('click', () => {
+        heldStatus = b.dataset.heldStatus;
+        document.querySelectorAll('[data-held-status]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        loadHeld();
+      }));
+      async function loadFilter() {
+        try {
+          const d = await invCall('GET', '/api/admin/content-filter');
+          document.getElementById('filterOn').checked = d.enabled;
+          document.getElementById('filterWords').value = d.words.join('\n');
+          document.getElementById('filterHelp').textContent = AlumniI18n.t('Built in: {n} common insults and slurs (Turkish and English), plus spam signs such as many links, link shorteners and text in capitals. Admins are never filtered.').replace('{n}', d.baseCount);
+        } catch (_) { /* shown when opened again */ }
+      }
+      document.getElementById('filterForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          const d = await invCall('PUT', '/api/admin/content-filter', { enabled: document.getElementById('filterOn').checked, words: document.getElementById('filterWords').value });
+          document.getElementById('filterWords').value = d.words.join('\n');
+          showBanner('Content filter saved.');
+        } catch (err) { showBanner(err.message, true); }
       });
 
       document.querySelectorAll('[data-report-status]').forEach((b) => b.addEventListener('click', () => {

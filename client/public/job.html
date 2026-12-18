@@ -90,6 +90,17 @@
     .applicant-actions { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
     .applicant-actions select { width: auto; flex: 1; padding: 6px 10px; }
     .applicant-actions a { font-size: 13px; }
+    .applicants-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+    .app-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 14px; }
+    .app-filter .chip { font-size: 12.5px; padding: 4px 10px; min-height: 30px; }
+    .app-filter .chip { cursor: pointer; height: auto; }
+    .app-filter .chip[hidden] { display: none; }
+    .app-filter .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface, #fff); }
+    .app-filter .chip span { opacity: .75; margin-left: 2px; }
+    .private-note { margin: 10px 0 0; }
+    .private-note textarea { width: 100%; margin-top: 8px; font-size: 14px; }
+    .note-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+    .note-msg { font-size: 13px; color: var(--muted); }
 
     .poster { display: flex; gap: 12px; align-items: center; }
     .poster .avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-tint, #f1f3f2); font-weight: 600; font-size: 14px; flex: none; }
@@ -238,24 +249,39 @@
           </section>`;
       }
 
-      function applicantsCard(apps) {
-        const options = [['PENDING', 'New'], ['REVIEWING', 'In review'], ['SHORTLISTED', 'Shortlisted'], ['ACCEPTED', 'Accepted'], ['REJECTED', 'Not selected']];
+      const APP_STATUS = [['PENDING', 'New'], ['REVIEWING', 'In review'], ['SHORTLISTED', 'Shortlisted'], ['ACCEPTED', 'Accepted'], ['REJECTED', 'Not selected']];
+      const statusOf = (a) => String(a.status || 'PENDING').toUpperCase();
+
+      function applicantsCard(apps, notes) {
+        const count = (k) => apps.filter((a) => statusOf(a) === k).length;
         return `
-          <section class="side-card">
-            <h2>Applicants (${apps.length})</h2>
-            ${apps.length ? '<p>Changing a status emails the applicant.</p>' : '<p>No one has applied yet. Share the link with students who might be a fit.</p>'}
+          <section class="side-card" id="applicantsCard">
+            <div class="applicants-top">
+              <h2>Applicants (${apps.length})</h2>
+              ${apps.length ? '<button type="button" class="link-btn" id="csvBtn">Download (CSV)</button>' : ''}
+            </div>
+            ${apps.length ? '<p>Changing a status emails the applicant. Your notes are private.</p>' : '<p>No one has applied yet. Share the link with students who might be a fit.</p>'}
+            ${apps.length > 1 ? `<div class="app-filter" role="group" aria-label="Show applicants">
+              <button type="button" class="chip" data-filter="" aria-pressed="true">All <span>${apps.length}</span></button>
+              ${APP_STATUS.map(([v, l]) => `<button type="button" class="chip" data-filter="${v}" aria-pressed="false" ${count(v) ? '' : 'hidden'}>${l} <span data-count="${v}">${count(v)}</span></button>`).join('')}
+            </div>` : ''}
             ${apps.map((a) => `
-              <div class="applicant">
+              <div class="applicant" data-status="${esc(statusOf(a))}">
                 <div class="applicant-head"><strong>${esc(a.applicantName)}</strong><span>${esc(dateText(a.createdAt))}</span></div>
                 ${a.coverLetter ? `<details><summary>Read their note</summary><p>${esc(a.coverLetter)}</p></details>` : ''}
                 <div class="applicant-actions">
                   <select data-app="${esc(a.id)}" aria-label="Status for ${esc(a.applicantName)}">
-                    ${options.map(([v, l]) => `<option value="${v}" ${String(a.status || 'PENDING').toUpperCase() === v ? 'selected' : ''}>${l}</option>`).join('')}
+                    ${APP_STATUS.map(([v, l]) => `<option value="${v}" ${statusOf(a) === v ? 'selected' : ''}>${l}</option>`).join('')}
                   </select>
                   ${a.applicantHasCv && a.userId ? `<button type="button" class="link-btn" data-cv-user="${esc(a.userId)}" data-cv-name="${esc(a.applicantName)}">CV (PDF)</button>` : ''}
                   ${safeUrl(a.resumeUrl) ? `<a href="${esc(safeUrl(a.resumeUrl))}" target="_blank" rel="noopener noreferrer">${a.applicantHasCv ? 'Portfolio' : 'CV'}</a>` : ''}
                   <a href="mailto:${esc(a.applicantEmail)}">Email</a>
                 </div>
+                <details class="private-note" ${notes[a.id] ? 'open' : ''}>
+                  <summary>${notes[a.id] ? 'Your note' : 'Add a private note'}</summary>
+                  <textarea rows="3" maxlength="2000" data-note="${esc(a.id)}" aria-label="Private note about ${esc(a.applicantName)}" placeholder="Only you can see this. E.g. strong portfolio, call on Monday.">${esc(notes[a.id] || '')}</textarea>
+                  <div class="note-row"><button type="button" class="btn btn-secondary btn-sm" data-save-note="${esc(a.id)}">Save note</button><span class="note-msg" role="status"></span></div>
+                </details>
               </div>`).join('')}
           </section>`;
       }
@@ -281,7 +307,7 @@
         });
       }
 
-      function render(job, { myApp, apps, isOwner, poster }) {
+      function render(job, { myApp, apps, isOwner, poster, notes }) {
         const closed = String(job.status || 'ACTIVE').toUpperCase() !== 'ACTIVE';
         const reqs = Array.isArray(job.requirements) ? job.requirements.filter(Boolean) : [];
         document.title = `${job.title} at ${job.company} — AlumniSphere`;
@@ -320,7 +346,7 @@
             <aside>
               <div class="sticky">
                 ${applyCard(job, myApp, isOwner, closed)}
-                ${isOwner ? applicantsCard(apps) : ''}
+                ${isOwner ? applicantsCard(apps, notes || {}) : ''}
                 <section class="side-card">
                   <h2>Shared by</h2>
                   <div class="poster">
@@ -337,7 +363,7 @@
             </aside>
           </div>`;
 
-        bind(job, { myApp, isOwner, closed });
+        bind(job, { myApp, isOwner, closed, apps });
         if (!closed) loadReferrers(job);
         const reportBtn = document.getElementById('reportJobBtn');
         if (reportBtn) {
@@ -394,7 +420,7 @@
         }));
       }
 
-      function bind(job, { myApp, isOwner, closed }) {
+      function bind(job, { myApp, isOwner, closed, apps }) {
         bindSave(job);
         bindCv();
         document.getElementById('shareBtn').addEventListener('click', async (e) => {
@@ -446,9 +472,59 @@
             try {
               await api(`/api/applications/${encodeURIComponent(sel.dataset.app)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: sel.value }) });
               previous = sel.value;
+              sel.closest('.applicant').dataset.status = sel.value;
+              recount();
             } catch (err) { alert(err.message); sel.value = previous; }
             sel.disabled = false;
           });
+        });
+
+        // Applicant tools: status filter, private notes, CSV download.
+        const card = document.getElementById('applicantsCard');
+        if (!card) return;
+        let filter = '';
+        const applyFilter = () => card.querySelectorAll('.applicant').forEach((el) => { el.hidden = Boolean(filter) && el.dataset.status !== filter; });
+        function recount() {
+          APP_STATUS.forEach(([v]) => {
+            const n = card.querySelectorAll(`.applicant[data-status="${v}"]`).length;
+            const span = card.querySelector(`[data-count="${v}"]`);
+            if (!span) return;
+            span.textContent = n;
+            span.closest('.chip').hidden = !n && filter !== v;
+          });
+          applyFilter();
+        }
+        card.querySelectorAll('[data-filter]').forEach((chip) => chip.addEventListener('click', () => {
+          filter = chip.dataset.filter;
+          card.querySelectorAll('[data-filter]').forEach((c) => c.setAttribute('aria-pressed', String(c === chip)));
+          recount();
+        }));
+        card.querySelectorAll('[data-save-note]').forEach((btn) => btn.addEventListener('click', async () => {
+          const id = btn.dataset.saveNote;
+          const box = card.querySelector(`textarea[data-note="${CSS.escape(id)}"]`);
+          const msg = btn.parentElement.querySelector('.note-msg');
+          btn.disabled = true;
+          try {
+            await api(`/api/applications/${encodeURIComponent(id)}/note`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ note: box.value }) });
+            msg.textContent = AlumniI18n.t('Saved.');
+            setTimeout(() => { msg.textContent = ''; }, 2500);
+          } catch (err) { msg.textContent = AlumniI18n.t(err.message); }
+          btn.disabled = false;
+        }));
+        const csvBtn = document.getElementById('csvBtn');
+        if (csvBtn) csvBtn.addEventListener('click', async () => {
+          csvBtn.disabled = true;
+          try {
+            const res = await fetch(`${API}/api/jobs/${encodeURIComponent(job.id)}/applications.csv`);
+            if (!res.ok) throw new Error('Could not download the list.');
+            const url = URL.createObjectURL(await res.blob());
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = (res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/)?.[1] || 'applicants.csv';
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          } catch (err) { alert(AlumniI18n.t(err.message)); }
+          csvBtn.disabled = false;
         });
       }
 
@@ -471,13 +547,14 @@
         if (!job) return notFound();
 
         const isOwner = Boolean(user && (String(user.id) === String(job.userId) || role === 'ADMIN'));
-        const [myApp, apps, poster] = await Promise.all([
+        const [myApp, apps, poster, notes] = await Promise.all([
           user && !isOwner ? api('/api/applications').then((d) => (d.applications || []).find((a) => String(a.jobId) === String(job.id)) || null).catch(() => null) : null,
           isOwner ? api(`/api/jobs/${encodeURIComponent(job.id)}/applications`).then((d) => d.applications || []).catch(() => []) : [],
           job.alumniId ? api(`/api/alumni/${encodeURIComponent(job.alumniId)}`).then((d) => d.alumni).catch(() => null)
-            : job.userId ? api(`/api/users/${encodeURIComponent(job.userId)}/alumni`).then((d) => d.alumni || (d.profiles || [])[0] || null).catch(() => null) : null
+            : job.userId ? api(`/api/users/${encodeURIComponent(job.userId)}/alumni`).then((d) => d.alumni || (d.profiles || [])[0] || null).catch(() => null) : null,
+          isOwner ? api(`/api/jobs/${encodeURIComponent(job.id)}/applicant-notes`).then((d) => d.notes || {}).catch(() => ({})) : {}
         ]);
-        render(job, { myApp, apps, isOwner, poster });
+        render(job, { myApp, apps, isOwner, poster, notes });
       }
       load();
     })();

@@ -136,6 +136,9 @@ app.get('/give/:id', seo.page('give.html', 'campaign'));
 app.get('/newsletters', seo.page('newsletters.html'));
 app.get('/newsletters/:id', seo.page('newsletters.html', 'newsletter'));
 app.get('/app', seo.page('app.html'));
+// Digital alumni card, and the public page its QR code opens.
+app.get('/card', seo.page('card.html'));
+app.get('/card/verify/:token', seo.page('card.html'));
 
 // Groups: /groups and /groups/<group id>
 app.get('/groups', seo.page('groups.html'));

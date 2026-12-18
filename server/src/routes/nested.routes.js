@@ -33,6 +33,9 @@ const { NestedController } = require('../controllers');
  *    - GET  /api/jobs/:jobId/alumni           -> Get alumnus who referred this job
  */
 
+// Flagged job postings wait for an admin (routes/api-held.routes.js).
+const holdJob = (req, res, next) => require('./api-job.routes').holdJob(req, res, next);
+
 // 1. User -> Announcements
 router.get('/api/users/:userId/announcements', NestedController.getUserAnnouncements);
 router.post('/api/users/:userId/announcements', admin, NestedController.createUserAnnouncement);
@@ -43,14 +46,14 @@ router.post('/api/users/:userId/alumni', alumniOrAdmin, isSelfOrAdmin, NestedCon
 
 // 3. User -> Jobs
 router.get('/api/users/:userId/jobs', NestedController.getUserJobs);
-router.post('/api/users/:userId/jobs', alumniOrAdmin, isSelfOrAdmin, NestedController.createUserJob);
+router.post('/api/users/:userId/jobs', alumniOrAdmin, isSelfOrAdmin, holdJob, NestedController.createUserJob);
 
 // 4. Alumni -> User
 router.get('/api/alumni/:alumniId/user', ownsAlumni, NestedController.getAlumniUser);
 
 // 5. Alumni -> Jobs
 router.get('/api/alumni/:alumniId/jobs', NestedController.getAlumniJobs);
-router.post('/api/alumni/:alumniId/jobs', alumniOrAdmin, ownsAlumni, NestedController.createAlumniJob);
+router.post('/api/alumni/:alumniId/jobs', alumniOrAdmin, ownsAlumni, holdJob, NestedController.createAlumniJob);
 
 // 6. Job -> User & Alumni
 router.get('/api/jobs/:jobId/user', ownsJob, NestedController.getJobUser);

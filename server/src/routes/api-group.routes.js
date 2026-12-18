@@ -5,6 +5,8 @@ const { rateLimit } = require('../middlewares/security');
 const Groups = require('../models/group.model');
 const Events = require('../models/event.model');
 const notify = require('../services/notify.service');
+// Flagged posts wait for an admin instead of being published (routes/api-held.routes.js).
+const holdIfFlagged = (...args) => require('./api-held.routes').holdIfFlagged(...args);
 const realtime = require('../services/realtime.service');
 
 /**
@@ -94,6 +96,7 @@ router.post('/api/groups', alumniOrAdmin, createLimit, async (req, res, next) =>
     const { value, error } = validate(req.body || {});
     if (error) return bad(res, error);
     if (await Groups.nameTaken(value.name)) return bad(res, 'A group with this name already exists.', 409);
+    if (await holdIfFlagged(req, res, 'group', value, [value.name, value.description])) return undefined;
     const g = await Groups.create({ ...value, createdBy: req.user.id });
     return res.status(201).json({ success: true, group: await decorate(req, g) });
   } catch (err) {
@@ -188,6 +191,7 @@ router.post('/api/groups/:id/posts', signedIn, async (req, res, next) => {
     if (body.length < 2) return bad(res, 'Write something first.');
     if (body.length > 2000) return bad(res, 'Posts can be at most 2000 characters.');
     if (await Groups.recentPostCount(req.user.id) >= POSTS_PER_HOUR) return bad(res, 'You have posted a lot in the last hour. Please wait a little.', 429);
+    if (await holdIfFlagged(req, res, 'group_post', { groupId: g.id, body }, [body])) return undefined;
     const post = await Groups.addPost(g.id, req.user.id, body);
     notify.groupPost(g, post, req.user);
     // The author's other tabs update too (other members hear through their notification).

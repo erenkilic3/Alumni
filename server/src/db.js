@@ -782,6 +782,48 @@ async function initDb() {
     await pool.query('CREATE INDEX IF NOT EXISTS idx_verif_status ON verification_requests (status, created_at DESC)');
     await pool.query('CREATE INDEX IF NOT EXISTS idx_verif_user ON verification_requests (user_id)');
 
+    // 11. Posts the content filter held back until an admin approves them.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS held_content (
+        id BIGSERIAL PRIMARY KEY,
+        kind VARCHAR(20) NOT NULL,
+        user_id VARCHAR(255) REFERENCES users(id) ON DELETE CASCADE,
+        payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+        reason VARCHAR(20) NOT NULL,
+        why TEXT,
+        status VARCHAR(10) NOT NULL DEFAULT 'PENDING',
+        result_id VARCHAR(255),
+        decided_by VARCHAR(255),
+        decided_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_held_status ON held_content (status, created_at DESC)');
+
+    // 12. The job poster's private note on an applicant (never shown to the applicant).
+    await pool.query('ALTER TABLE applications ADD COLUMN IF NOT EXISTS poster_note TEXT');
+
+    // 13. Indexes for the busiest lookups (job lists, applications per job/person, directory filters, RSVPs).
+    const indexes = [
+      'CREATE INDEX IF NOT EXISTS idx_applications_job ON applications (job_id, created_at DESC)',
+      'CREATE INDEX IF NOT EXISTS idx_applications_user ON applications (user_id, created_at DESC)',
+      'CREATE INDEX IF NOT EXISTS idx_jobs_status_created ON job_postings (status, created_at DESC)',
+      'CREATE INDEX IF NOT EXISTS idx_jobs_user ON job_postings (user_id)',
+      'CREATE INDEX IF NOT EXISTS idx_alumni_year ON alumni (graduation_year)',
+      'CREATE INDEX IF NOT EXISTS idx_alumni_department ON alumni (department)',
+      'CREATE INDEX IF NOT EXISTS idx_alumni_mentor ON alumni (is_mentor) WHERE is_mentor = TRUE',
+      'CREATE INDEX IF NOT EXISTS idx_alumni_company_lower ON alumni (LOWER(company))',
+      'CREATE INDEX IF NOT EXISTS idx_event_rsvps_user ON event_rsvps (user_id)',
+      'CREATE INDEX IF NOT EXISTS idx_events_created_by ON events (created_by)',
+      'CREATE INDEX IF NOT EXISTS idx_group_posts_user ON group_posts (user_id, created_at DESC)',
+      'CREATE INDEX IF NOT EXISTS idx_mentorships_mentor ON mentorships (mentor_user_id, status)',
+      'CREATE INDEX IF NOT EXISTS idx_announcements_created ON announcements (created_at DESC)'
+    ];
+    for (const sql of indexes) {
+      // One failing index (e.g. a column an old database lacks) must not stop the server from starting.
+      await pool.query(sql).catch((err) => console.warn('⚠️ Index skipped:', sql.split(' ON ')[0], err.message));
+    }
+
     // Demo data is only for local development; production starts empty.
     if (!shouldSeedDemoData()) {
       console.log('✅ PostgreSQL schema verified (demo data seeding disabled).');

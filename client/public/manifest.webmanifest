@@ -72,8 +72,8 @@
       ]
     },
     {
-      "name": "Stories",
-      "url": "/stories",
+      "name": "Alumni card",
+      "url": "/card",
       "icons": [
         {
           "src": "/icons/icon-192.png",

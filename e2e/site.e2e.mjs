@@ -1502,12 +1502,119 @@ scenario('LinkedIn import: the data export ZIP fills the profile form and experi
   assert.equal(me.json.alumni.experience[1].end, '2019-02');
 });
 
+scenario('alumni card: a graduate opens the card with its QR code, the check page says valid, badges show on the card and the profile', async (page) => {
+  const mentor = verified(await member('ALUMNI', { name: 'Kart Sahibi', graduationYear: 2014 }));
+  const mentee = verified(await member('STUDENT', { name: 'Rozet Gören' }));
+  await api('PATCH', `/api/alumni/${mentor.alumni.id}`, { token: mentor.token, body: { isMentor: true } });
+  const ask = await api('POST', `/api/alumni/${mentor.alumni.id}/mentorship`, { token: mentee.token, body: { topic: 'CAREER', message: 'I would love some advice on my first job search.' } });
+  await api('POST', `/api/mentorships/${ask.json.mentorship.id}/accept`, { token: mentor.token, body: {} });
+
+  await page.goto('/card');
+  await page.waitFor(`document.querySelector('a[href^="/login"]')`, { message: 'guests are asked to sign in' });
+
+  await page.signIn(mentor);
+  await page.goto('/card');
+  await page.waitFor(`document.querySelector('.acard .acard-qr svg') && document.querySelector('.acard-name')?.textContent === 'Kart Sahibi'`, { message: 'card with QR code' });
+  assert.match(await page.text('.acard-meta'), /2014/);
+  assert.match(await page.text('.acard-foot'), /2014-[A-Z0-9]{8}/);
+  await page.waitFor(`/Mentored 1 person/.test(document.querySelector('.cd-badges').innerText)`, { message: 'mentor badge on the card page' });
+
+  // The link in the QR code opens the public check page.
+  const card = (await api('GET', '/api/me/card', { token: mentor.token })).json.card;
+  await page.goto('/404-blank');
+  await page.eval(`localStorage.clear(), true`);
+  await page.goto(new URL(card.verifyUrl).pathname);
+  await page.waitFor(`document.querySelector('.vf.ok h1')?.textContent === 'Valid card'`, { message: 'valid card' });
+  assert.match(await page.text('.vf dl'), /Kart Sahibi/);
+  await page.goto('/card/verify/' + card.token.slice(0, -2) + 'zz');
+  await page.waitFor(`document.querySelector('.vf.bad h1')?.textContent === 'Not a valid card'`, { message: 'forged card' });
+
+  // The badge on the public profile, for signed-in members.
+  await page.signIn(mentee);
+  await page.goto(`/people/${mentor.alumni.id}`);
+  await page.waitFor(`!document.getElementById('badgeSection').hidden && /Mentor/.test(document.getElementById('badgeList').innerText)`, { message: 'badge on the profile' });
+});
+
+scenario('content filter: a rude group post waits for an admin, who approves it from Admin → Reports; it then appears in the group', async (page) => {
+  const owner = verified(await member('ALUMNI', { name: 'Filtre Kurucu' }));
+  const made = await api('POST', '/api/groups', { token: owner.token, body: { name: `Filter group ${Date.now().toString(36)}`, kind: 'interest' } });
+  const groupId = made.json.group.id;
+
+  await page.signIn(owner);
+  await page.goto(`/groups/${groupId}`);
+  await page.waitFor(`document.getElementById('composer')`, { message: 'composer' });
+  await page.fill('#postText', 'Bu toplantı tam bir salaklık oldu');
+  await page.eval(`document.getElementById('composer').requestSubmit(), true`);
+  await page.waitFor(`/an admin has checked it/.test(document.getElementById('postMsg').textContent)`, { message: 'told it waits for an admin' });
+  assert.equal(await page.eval(`document.querySelectorAll('.post').length`), 0, 'not published');
+
+  await page.signIn(admin);
+  await page.goto('/admin?tab=reports');
+  await page.waitFor(`[...document.querySelectorAll('#heldList [data-held]')].some((c) => /salaklık/.test(c.innerText))`, { message: 'held post in the admin queue' });
+  await page.eval(`[...document.querySelectorAll('#heldList [data-held]')].find((c) => /salaklık/.test(c.innerText)).querySelector('[data-held-act="approve"]').click(), true`);
+  await page.waitFor(`![...document.querySelectorAll('#heldList [data-held]')].some((c) => /salaklık/.test(c.innerText))`, { message: 'gone from the queue' });
+
+  await page.signIn(owner);
+  await page.goto(`/groups/${groupId}`);
+  await page.waitFor(`document.querySelectorAll('.post').length === 1 && /salaklık/.test(document.querySelector('.post').innerText)`, { message: 'published after approval' });
+});
+
+scenario('applicants: the poster filters by status, keeps a private note and downloads a CSV', async (page) => {
+  const poster = verified(await member('ALUMNI', { name: 'İlan Sahibi' }));
+  const a = verified(await member('STUDENT', { name: 'Birinci Aday' }));
+  const b = verified(await member('STUDENT', { name: 'İkinci Aday' }));
+  const jobId = await postJob(poster, 'Data Intern');
+  for (const who of [a, b]) await api('POST', '/api/applications', { token: who.token, body: { jobId, coverLetter: 'I would love to work with your data team.' } });
+  const apps = await api('GET', `/api/jobs/${jobId}/applications`, { token: poster.token });
+  const first = (apps.json.applications || apps.json.data).find((x) => x.applicantName === 'Birinci Aday');
+  await api('PATCH', `/api/applications/${first.id}`, { token: poster.token, body: { status: 'SHORTLISTED' } });
+
+  await page.signIn(poster);
+  await page.goto(`/jobs/${jobId}`);
+  await page.waitFor(`document.querySelectorAll('.applicant').length === 2 && document.querySelector('[data-filter="SHORTLISTED"]')`, { message: 'applicants with filters' });
+  await page.click('[data-filter="SHORTLISTED"]');
+  await page.waitFor(`[...document.querySelectorAll('.applicant')].filter((x) => !x.hidden).length === 1`, { message: 'filtered to shortlisted' });
+  assert.match(await page.eval(`[...document.querySelectorAll('.applicant')].find((x) => !x.hidden).innerText`), /Birinci Aday/);
+
+  await page.eval(`document.querySelector('.applicant:not([hidden]) .private-note').open = true, true`);
+  await page.fill(`textarea[data-note="${first.id}"]`, 'Great SQL answers. Invite to interview.');
+  await page.click(`[data-save-note="${first.id}"]`);
+  await page.waitFor(`/Saved/.test(document.querySelector('[data-save-note="${first.id}"]').parentElement.innerText)`, { message: 'note saved' });
+  const notes = await api('GET', `/api/jobs/${jobId}/applicant-notes`, { token: poster.token });
+  assert.equal(notes.json.notes[first.id], 'Great SQL answers. Invite to interview.');
+  await page.goto(`/jobs/${jobId}`);
+  await page.waitFor(`document.querySelector('textarea[data-note="${first.id}"]')?.value === 'Great SQL answers. Invite to interview.'`, { message: 'note kept after reload' });
+
+  await page.eval(`window.__csv = null; const orig = URL.createObjectURL; URL.createObjectURL = (blob) => { blob.text().then((t) => { window.__csv = t; }); return orig(blob); }; true`);
+  await page.click('#csvBtn');
+  await page.waitFor(`window.__csv && window.__csv.includes('Great SQL answers')`, { message: 'CSV downloaded with the note' });
+});
+
+scenario('mentor suggestions and calendar subscription: matching mentors on the mentorship page; the events page offers a feed', async (page) => {
+  const tag = Date.now().toString(36);
+  const student = verified(await member('STUDENT', { name: 'Öneri Arayan', department: `Bölüm ${tag}` }));
+  const mentor = verified(await member('ALUMNI', { name: 'Uygun Mentor', department: `Bölüm ${tag}` }));
+  await api('PATCH', `/api/alumni/${mentor.alumni.id}`, { token: mentor.token, body: { isMentor: true, department: `Bölüm ${tag}`, industry: 'Data' } });
+
+  await page.signIn(student);
+  await page.goto('/mentorship');
+  await page.waitFor(`!document.getElementById('msSuggest').hidden && /Uygun Mentor/.test(document.getElementById('sgList').innerText)`, { message: 'suggested mentor' });
+  assert.match(await page.eval(`[...document.querySelectorAll('.sg-card')].find((c) => /Uygun Mentor/.test(c.innerText)).innerText`), /Same department/);
+
+  await page.goto('/events');
+  await page.waitFor(`document.getElementById('subApple')?.getAttribute('href')?.startsWith('webcal:')`, { message: 'webcal link' });
+  assert.match(await page.eval(`document.getElementById('subGoogle').href`), /calendar\.google\.com.*cid=webcal/);
+  const ics = await fetch(API + '/api/calendar.ics');
+  assert.equal(ics.status, 200);
+  assert.match(await ics.text(), /BEGIN:VCALENDAR/);
+});
+
 scenario('accessibility: pages have names for every control, alt text, a language and enough contrast, in both themes', async (page) => {
   const student = verified(await member('STUDENT', { name: 'Ada Erişim' }));
   const runs = [
-    [null, ['/', '/news', '/events', '/groups', '/classes', '/stories', '/volunteers', '/give', '/newsletters', '/app', '/integrations', '/login', '/register', '/reset-password', '/privacy', '/nope']],
-    [student, ['/student', '/profile', '/messages', '/mentorship', '/referrals', '/groups', '/surveys', '/volunteers']],
-    [admin, ['/admin', '/admin?tab=system', '/admin/mail', '/alumni-portal', '/surveys?new=1', '/give?new=1', '/newsletters?new=1', '/companies']]
+    [null, ['/', '/news', '/events', '/groups', '/classes', '/stories', '/volunteers', '/give', '/newsletters', '/app', '/integrations', '/login', '/register', '/reset-password', '/privacy', '/card/verify/bad.token', '/nope']],
+    [student, ['/student', '/profile', '/messages', '/mentorship', '/referrals', '/groups', '/surveys', '/volunteers', '/card']],
+    [admin, ['/admin', '/admin?tab=system', '/admin?tab=reports', '/admin/mail', '/alumni-portal', '/surveys?new=1', '/give?new=1', '/newsletters?new=1', '/companies']]
   ];
   const failures = [];
   for (const theme of ['light', 'dark']) {

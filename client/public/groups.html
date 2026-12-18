@@ -181,6 +181,8 @@
           const res = existing ? await call('PATCH', `/api/groups/${encodeURIComponent(existing.id)}`, body) : await call('POST', '/api/groups', body);
           btn.disabled = false;
           if (!res.ok) { msg.className = 'form-msg error'; msg.textContent = res.data.error || 'Could not save the group. Please try again.'; return; }
+          // The content filter held it: an admin publishes it after a look.
+          if (res.data.held) { btn.disabled = true; msg.className = 'form-msg'; msg.textContent = window.AlumniI18n ? AlumniI18n.t(res.data.message) : res.data.message; return; }
           onDone(res.data.group);
         });
         document.getElementById('grName').focus();
@@ -449,6 +451,7 @@
               btn.disabled = false;
               if (!r.ok) { msg.className = 'form-msg error'; msg.textContent = r.data.error || 'Could not post. Please try again.'; return; }
               text.value = '';
+              if (r.data.held) { msg.className = 'form-msg'; msg.textContent = window.AlumniI18n ? AlumniI18n.t(r.data.message) : r.data.message; return; }
               loadPosts(false);
             });
           }

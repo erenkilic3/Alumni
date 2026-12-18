@@ -23,7 +23,7 @@ const CATEGORIES = {
   announcements: { types: ['announcement'] },
   surveys: { types: ['survey'] },
   giving: { types: ['donation_confirmed'] },
-  admin: { types: ['report_filed', 'verification_request', 'story_submitted', 'donation_pledged', 'system_error'], adminOnly: true }
+  admin: { types: ['report_filed', 'content_held', 'verification_request', 'story_submitted', 'donation_pledged', 'system_error'], adminOnly: true }
 };
 // Account notices (verification outcome) are always delivered.
 const CATEGORY_OF = {};

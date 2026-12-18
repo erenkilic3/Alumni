@@ -4,6 +4,8 @@ const { signedIn, alumniOrAdmin, isAdmin } = require('../middlewares/guards');
 const { rateLimit } = require('../middlewares/security');
 const Events = require('../models/event.model');
 const notify = require('../services/notify.service');
+// Flagged posts wait for an admin instead of being published (routes/api-held.routes.js).
+const holdIfFlagged = (...args) => require('./api-held.routes').holdIfFlagged(...args);
 const { siteUrl } = require('../utils/site-url');
 
 /**
@@ -12,6 +14,7 @@ const { siteUrl } = require('../utils/site-url');
  *   GET    /api/events?when=upcoming|past|all     list (public); `going` is set for the signed-in member
  *   GET    /api/events/:id                         one event (public); attendees for signed-in members
  *   GET    /api/events/:id/ics                     calendar file
+ *   GET    /api/calendar.ics                       subscription feed of all events
  *   POST   /api/events                             create (alumni, admin)
  *   PATCH  /api/events/:id                         change (organiser, admin); attendees are told
  *   DELETE /api/events/:id                         cancel (organiser, admin); attendees are told
@@ -133,25 +136,51 @@ const fold = (line) => {
   return out.join('\r\n');
 };
 
+/** One VEVENT block for an event. */
+function vevent(req, e) {
+  const url = `${siteUrl(req)}/events/${e.id}`;
+  const end = e.endsAt || new Date(new Date(e.startsAt).getTime() + 2 * 3600e3).toISOString();
+  return [
+    'BEGIN:VEVENT',
+    `UID:event-${e.id}@alumnisphere`,
+    `DTSTAMP:${icsDate(e.updatedAt || e.createdAt || new Date().toISOString())}`,
+    `DTSTART:${icsDate(e.startsAt)}`,
+    `DTEND:${icsDate(end)}`,
+    `SUMMARY:${icsText(e.title)}`,
+    `DESCRIPTION:${icsText([e.description, e.onlineUrl, url].filter(Boolean).join('\n\n'))}`,
+    ...(e.location ? [`LOCATION:${icsText(e.location)}`] : e.onlineUrl ? [`LOCATION:${icsText(e.onlineUrl)}`] : []),
+    `URL:${url}`,
+    'END:VEVENT'
+  ];
+}
+
+// Calendar subscription: every event from the last 60 days on; calendar apps refresh it on their own.
+router.get('/api/calendar.ics', async (req, res, next) => {
+  try {
+    const from = Date.now() - 60 * 86400e3;
+    const events = (await Events.list({ when: 'all', limit: 200 })).filter((e) => new Date(e.startsAt).getTime() >= from);
+    const name = require('../services/branding.service').nameSync();
+    const lines = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//AlumniSphere//Events//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+      `X-WR-CALNAME:${icsText(name + ' — Events')}`,
+      'REFRESH-INTERVAL;VALUE=DURATION:PT6H', 'X-PUBLISHED-TTL:PT6H',
+      ...events.flatMap((e) => vevent(req, e)),
+      'END:VCALENDAR'
+    ];
+    res.setHeader('Cache-Control', 'public, max-age=900');
+    res.setHeader('Content-Disposition', 'inline; filename="events.ics"');
+    res.type('text/calendar; charset=utf-8');
+    return res.send(lines.map(fold).join('\r\n') + '\r\n');
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.get('/api/events/:id/ics', async (req, res, next) => {
   try {
     const e = await Events.findById(req.params.id);
     if (!e) return bad(res, 'Event not found.', 404);
-    const url = `${siteUrl(req)}/events/${e.id}`;
-    const end = e.endsAt || new Date(new Date(e.startsAt).getTime() + 2 * 3600e3).toISOString();
-    const lines = [
-      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//AlumniSphere//Events//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
-      'BEGIN:VEVENT',
-      `UID:event-${e.id}@alumnisphere`,
-      `DTSTAMP:${icsDate(new Date().toISOString())}`,
-      `DTSTART:${icsDate(e.startsAt)}`,
-      `DTEND:${icsDate(end)}`,
-      `SUMMARY:${icsText(e.title)}`,
-      `DESCRIPTION:${icsText([e.description, e.onlineUrl, url].filter(Boolean).join('\n\n'))}`,
-      ...(e.location ? [`LOCATION:${icsText(e.location)}`] : e.onlineUrl ? [`LOCATION:${icsText(e.onlineUrl)}`] : []),
-      `URL:${url}`,
-      'END:VEVENT', 'END:VCALENDAR'
-    ];
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//AlumniSphere//Events//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...vevent(req, e), 'END:VCALENDAR'];
     res.setHeader('Content-Disposition', `attachment; filename="event-${e.id}.ics"`);
     res.type('text/calendar; charset=utf-8');
     return res.send(lines.map(fold).join('\r\n') + '\r\n');
@@ -172,6 +201,7 @@ router.post('/api/events', alumniOrAdmin, createLimit, async (req, res, next) =>
       if (!group) return bad(res, 'That group no longer exists.', 404);
       if (!isAdmin(req) && !(await Groups.roleOf(group.id, req.user.id))) return bad(res, 'Join the group to create events in it.', 403);
     }
+    if (await holdIfFlagged(req, res, 'event', { value, groupId: group ? group.id : null }, [value.title, value.description, value.location])) return undefined;
     const event = await Events.create({ ...value, createdBy: req.user.id, organizerName: req.user.name, groupId: group ? group.id : null });
     if (group) await notify.groupEvent(event, group, req.user);
     else await notify.event(event, req.user);

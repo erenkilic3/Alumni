@@ -461,6 +461,7 @@
     const links = [];
     if (dashboard) links.push('<a role="menuitem" href="' + dashboard.href + '">' + (role === 'ADMIN' ? 'Admin dashboard' : 'Dashboard') + '</a>');
     links.push('<a role="menuitem" href="/profile">My profile</a>');
+    links.push('<a role="menuitem" href="/card">Alumni card</a>');
     links.push('<a role="menuitem" href="/mentorship">Mentorship</a>');
     links.push('<a role="menuitem" href="/referrals">Referrals</a>');
     if (role === 'ADMIN') links.push('<a role="menuitem" href="/admin/mail">Email</a>');
@@ -640,6 +641,9 @@
     if (n.type === 'referral_referred') return (d.name || 'The graduate') + ' referred you for ' + (d.jobTitle || 'the role') + ' at ' + (d.company || '') + '.';
     if (n.type === 'referral_declined') return (d.name || 'The graduate') + " can't refer you for " + (d.jobTitle || 'the role') + '.';
     if (n.type === 'report_filed') return 'New report to review: ' + (d.label || '');
+    if (n.type === 'content_held') return 'Held by the content filter: ' + (d.label || '');
+    if (n.type === 'held_approved') return 'Your post was approved and published: ' + (d.label || '');
+    if (n.type === 'held_rejected') return 'Your post was not published: ' + (d.label || '') + (d.note ? ' — ' + d.note : '');
     if (n.type === 'group_post') return (d.name || 'Someone') + ' posted in ' + (d.groupName || 'your group') + '.';
     if (n.type === 'group_event') return 'New event in ' + (d.groupName || 'your group') + ': ' + (d.title || '');
     if (n.type === 'verification_request') return (d.name || 'A member') + ' asked to be verified.';
@@ -683,6 +687,9 @@
     verification_request: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
     verification_approved: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
     verification_rejected: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M10 9l4 4M14 9l-4 4"/>',
+    content_held: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4M12 16h.01"/>',
+    held_approved: '<path d="M20 6 9 17l-5-5"/>',
+    held_rejected: '<path d="M18 6 6 18M6 6l12 12"/>',
     report_filed: '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.33 2q2 0 3.67-.8a.5.5 0 0 1 .7.46v9.62a1 1 0 0 1-.4.8A6 6 0 0 1 16 15c-3 0-5-2-7.33-2q-2 0-3.67.8"/>'
   };
 

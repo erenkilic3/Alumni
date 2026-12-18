@@ -2395,7 +2395,8 @@ test('branding: admins set the school name, colours and logo; unsafe values are 
   // Keeping the logo: leaving it out of the request changes nothing.
   assert.ok((await put({ name: 'Kuzey Lisesi Mezunları' })).json.branding.logo);
   // Server messages that named the product now name the school.
-  const cls = await api('GET', '/api/classes/1951');
+  // 1931: no test registers graduates that early (the class test picks 1950–1979).
+  const cls = await api('GET', '/api/classes/1931');
   assert.match(cls.text, /Kuzey Lisesi Mezunları/);
   assert.ok(!cls.text.includes('AlumniSphere'));
   // Back to the defaults (other tests expect them).
@@ -2403,4 +2404,183 @@ test('branding: admins set the school name, colours and logo; unsafe values are 
   assert.equal(reset.json.branding.name, 'AlumniSphere');
   assert.equal(reset.json.branding.logo, '');
   assert.equal((await fetch(BASE + '/api/branding/logo')).status, 404);
+});
+
+test('content filter: flagged posts, groups, events and jobs wait for an admin; approving publishes them, rejecting tells the author', async () => {
+  const adminTok = await adminToken();
+  const author = await register('filtera', 'ALUMNI');
+  const tag = Date.now().toString(36);
+  const made = await api('POST', '/api/groups', { token: author.token, body: { name: `Filter club ${tag}`, kind: 'interest' } });
+  assert.equal(made.status, 201, made.text);
+  const g = made.json.group;
+
+  // A clean post goes straight through.
+  const clean = await api('POST', `/api/groups/${g.id}/posts`, { token: author.token, body: { body: 'Who is coming to the reunion on Saturday?' } });
+  assert.equal(clean.status, 201, clean.text);
+
+  // Bad language is held: nothing appears in the group.
+  const rude = await api('POST', `/api/groups/${g.id}/posts`, { token: author.token, body: { body: 'Sen tam bir gerizekalısın' } });
+  assert.equal(rude.status, 202, rude.text);
+  assert.equal(rude.json.held, true);
+  let posts = await api('GET', `/api/groups/${g.id}/posts`, { token: author.token });
+  assert.equal(posts.json.posts.length, 1, 'the held post is not visible');
+
+  // Spam job posting is held too (link shortener + spam words).
+  const spamJob = await api('POST', '/api/jobs', { token: author.token, body: { title: `Earn crypto ${tag}`, company: 'Bonus Ltd', description: 'Kazan! Bonus casino https://bit.ly/xyz' } });
+  assert.equal(spamJob.status, 202, spamJob.text);
+  const jobs = await api('GET', `/api/jobs?search=${tag}`);
+  assert.equal((jobs.json.jobs || jobs.json.data || []).length, 0, 'the held job is not listed');
+
+  // Admins see the queue; members cannot.
+  assert.equal((await api('GET', '/api/admin/held', { token: author.token })).status, 403);
+  const queue = await api('GET', '/api/admin/held', { token: adminTok });
+  assert.equal(queue.status, 200, queue.text);
+  const heldPost = queue.json.items.find((i) => i.id === rude.json.heldId);
+  const heldJob = queue.json.items.find((i) => i.id === spamJob.json.heldId);
+  assert.equal(heldPost.reason, 'INAPPROPRIATE');
+  assert.equal(heldJob.reason, 'SPAM');
+  assert.equal(heldPost.authorName, author.user.name);
+
+  // Approve the post: it is published under the author's name.
+  const ok = await api('POST', `/api/admin/held/${heldPost.id}/decide`, { token: adminTok, body: { decision: 'approve' } });
+  assert.equal(ok.status, 200, ok.text);
+  posts = await api('GET', `/api/groups/${g.id}/posts`, { token: author.token });
+  assert.equal(posts.json.posts.length, 2);
+  assert.ok(posts.json.posts.some((p) => p.body === 'Sen tam bir gerizekalısın' && p.mine));
+  assert.equal((await api('POST', `/api/admin/held/${heldPost.id}/decide`, { token: adminTok, body: { decision: 'reject' } })).status, 409, 'decided once');
+
+  // Reject the job: the author is told, nothing is published.
+  assert.equal((await api('POST', `/api/admin/held/${heldJob.id}/decide`, { token: adminTok, body: { decision: 'reject', note: 'Looks like a scam.' } })).status, 200);
+  const notes = await api('GET', '/api/me/notifications', { token: author.token });
+  const list = notes.json.notifications || [];
+  assert.ok(list.some((n) => n.type === 'held_rejected'), 'author told about the rejection');
+  assert.ok(list.some((n) => n.type === 'held_approved'), 'author told about the approval');
+
+  // Admins are never filtered; the filter can be turned off and given extra words.
+  const adminPost = await api('POST', '/api/jobs', { token: adminTok, body: { title: `Casino bonus ${tag}`, company: 'Admin Co', description: 'https://bit.ly/a bonus casino kazan' } });
+  assert.ok([200, 201].includes(adminPost.status), adminPost.text);
+  const saved = await api('PUT', '/api/admin/content-filter', { token: adminTok, body: { enabled: true, words: `Zorgblat${tag}, kötü kelime` } });
+  assert.equal(saved.status, 200, saved.text);
+  assert.deepEqual(saved.json.words, [`zorgblat${tag}`, 'kotu kelime']);
+  const custom = await api('POST', `/api/groups/${g.id}/posts`, { token: author.token, body: { body: `This is ZORGBLAT${tag} again` } });
+  assert.equal(custom.status, 202, 'extra words are held');
+  await api('PUT', '/api/admin/content-filter', { token: adminTok, body: { enabled: false, words: '' } });
+  const off = await api('POST', `/api/groups/${g.id}/posts`, { token: author.token, body: { body: 'salak bir şaka, filtre kapalı' } });
+  assert.equal(off.status, 201, 'nothing is held when the filter is off');
+  await api('PUT', '/api/admin/content-filter', { token: adminTok, body: { enabled: true, words: '' } });
+});
+
+test('applicant tools: the poster keeps private notes, filters by status and downloads a CSV; applicants never see the notes', async () => {
+  const poster = await register('tooler', 'ALUMNI');
+  const applicant = await register('toolee', 'STUDENT');
+  const job = await api('POST', '/api/jobs', { token: poster.token, body: { title: 'Data Intern', company: 'Numbers Inc', description: 'Help us clean data for the summer.' } });
+  const jobId = (job.json.job || job.json).id;
+  const apply = await api('POST', '/api/applications', { token: applicant.token, body: { jobId, coverLetter: '=HYPERLINK("http://evil")' } });
+  const appId = (apply.json.application || apply.json).id;
+
+  assert.equal((await api('PUT', `/api/applications/${appId}/note`, { token: applicant.token, body: { note: 'me' } })).status, 403);
+  assert.equal((await api('PUT', `/api/applications/${appId}/note`, { token: poster.token, body: { note: 'x'.repeat(2001) } })).status, 400);
+  const saved = await api('PUT', `/api/applications/${appId}/note`, { token: poster.token, body: { note: 'Strong SQL. Call on Monday.' } });
+  assert.equal(saved.status, 200, saved.text);
+  const notes = await api('GET', `/api/jobs/${jobId}/applicant-notes`, { token: poster.token });
+  assert.equal(notes.json.notes[appId], 'Strong SQL. Call on Monday.');
+  assert.equal((await api('GET', `/api/jobs/${jobId}/applicant-notes`, { token: applicant.token })).status, 403);
+
+  const mine = await api('GET', `/api/applications/${appId}`, { token: applicant.token });
+  assert.ok(!JSON.stringify(mine.json).includes('Call on Monday'), 'the applicant never sees the note');
+
+  const csv = await api('GET', `/api/jobs/${jobId}/applications.csv`, { token: poster.token });
+  assert.equal(csv.status, 200);
+  assert.match(csv.headers.get('content-type'), /text\/csv/);
+  assert.match(csv.text, /Strong SQL\. Call on Monday\./);
+  assert.match(csv.text, /"'=HYPERLINK\(""http:\/\/evil""\)"/, 'formulas are neutralised');
+  assert.equal((await api('GET', `/api/jobs/${jobId}/applications.csv`, { token: applicant.token })).status, 403);
+});
+
+test('alumni card: signed number and QR link; anyone can check it; a suspended account stops checking out; badges', async () => {
+  const adminTok = await adminToken();
+  const holder = await register('cardholder', 'ALUMNI', { graduationYear: 2015 });
+  assert.equal((await api('GET', '/api/me/card')).status, 401);
+  const mine = await api('GET', '/api/me/card', { token: holder.token });
+  assert.equal(mine.status, 200, mine.text);
+  const c = mine.json.card;
+  assert.equal(c.name, holder.user.name);
+  assert.equal(c.kind, 'alumni');
+  assert.match(c.number, /^2015-[A-Z0-9]{8}$/);
+  assert.ok(c.verifyUrl.endsWith('/card/verify/' + c.token));
+
+  const check = await api('GET', `/api/card/verify/${c.token}`);
+  assert.equal(check.json.valid, true);
+  assert.equal(check.json.card.name, holder.user.name);
+  assert.equal(check.json.card.number, c.number);
+  assert.ok(!JSON.stringify(check.json).includes(holder.email), 'no email on the check page');
+
+  // A forged or edited token fails.
+  const forged = c.token.slice(0, -1) + (c.token.endsWith('A') ? 'B' : 'A');
+  assert.equal((await api('GET', `/api/card/verify/${forged}`)).json.valid, false);
+  assert.equal((await api('GET', `/api/card/verify/${Buffer.from('1').toString('base64url')}.AAAAAAAAAAAAAAAA`)).json.valid, false);
+
+  await api('PUT', `/api/admin/users/${holder.user.id}/suspension`, { token: adminTok, body: { reason: 'test' } });
+  const suspended = await api('GET', `/api/card/verify/${c.token}`);
+  assert.equal(suspended.json.valid, false);
+  assert.equal(suspended.json.reason, 'suspended');
+  await api('DELETE', `/api/admin/users/${holder.user.id}/suspension`, { token: adminTok });
+  assert.equal((await api('GET', `/api/card/verify/${c.token}`)).json.valid, true);
+
+  // Badges come from what a member did.
+  const mentor = await register('badgementor', 'ALUMNI');
+  const mentee = await register('badgementee', 'STUDENT');
+  await api('PATCH', `/api/alumni/${mentor.alumni.id}`, { token: mentor.token, body: { isMentor: true } });
+  assert.deepEqual((await api('GET', '/api/me/badges', { token: mentor.token })).json.badges, []);
+  const ask = await api('POST', `/api/alumni/${mentor.alumni.id}/mentorship`, { token: mentee.token, body: { topic: 'CAREER', message: 'I would like advice about my first job search, please.' } });
+  assert.equal(ask.status, 201, ask.text);
+  await api('POST', `/api/mentorships/${ask.json.mentorship.id}/accept`, { token: mentor.token, body: {} });
+  const badges = await api('GET', `/api/alumni/${mentor.alumni.id}/badges`, { token: mentee.token });
+  assert.equal(badges.status, 200, badges.text);
+  assert.deepEqual(badges.json.badges.map((b) => b.key), ['mentor']);
+  assert.equal(badges.json.badges[0].text, 'Mentored 1 person');
+  assert.equal((await api('GET', `/api/alumni/${mentor.alumni.id}/badges`)).status, 401, 'members only');
+});
+
+test('mentor suggestions: mentors who share department, industry, skills or city come first; asked mentors drop out', async () => {
+  const tag = Date.now().toString(36);
+  const me = await register('sgme', 'ALUMNI', { graduationYear: 2022 });
+  await api('PATCH', `/api/alumni/${me.alumni.id}`, { token: me.token, body: { department: `Dept ${tag}`, industry: `Ind ${tag}`, skills: [`skill${tag}`, 'SQL'], location: 'Ankara' } });
+  const close = await register('sgclose', 'ALUMNI', { graduationYear: 2015 });
+  await api('PATCH', `/api/alumni/${close.alumni.id}`, { token: close.token, body: { isMentor: true, department: `Dept ${tag}`, industry: `Ind ${tag}`, skills: [`Skill${tag}`], location: 'Ankara, Türkiye' } });
+  const some = await register('sgsome', 'ALUMNI');
+  await api('PATCH', `/api/alumni/${some.alumni.id}`, { token: some.token, body: { isMentor: true, department: 'Other', industry: `ind ${tag}`, location: 'İzmir' } });
+  const none = await register('sgnone', 'ALUMNI');
+  await api('PATCH', `/api/alumni/${none.alumni.id}`, { token: none.token, body: { isMentor: true, department: 'Nothing alike', industry: 'Mining', location: 'Remote' } });
+
+  const res = await api('GET', '/api/me/mentor-suggestions', { token: me.token });
+  assert.equal(res.status, 200, res.text);
+  const ids = res.json.suggestions.map((s) => s.alumniId);
+  assert.ok(ids.indexOf(close.alumni.id) === 0, 'the closest match is first');
+  assert.ok(ids.includes(some.alumni.id));
+  assert.ok(!ids.includes(none.alumni.id), 'no overlap, no suggestion');
+  const top = res.json.suggestions[0];
+  assert.equal(top.reasons.sameDepartment, `Dept ${tag}`);
+  assert.deepEqual(top.reasons.skills, [`Skill${tag}`]);
+  assert.equal(top.reasons.sameCity, 'Ankara');
+  assert.equal(top.reasons.yearsAhead, 7);
+
+  await api('POST', `/api/alumni/${close.alumni.id}/mentorship`, { token: me.token, body: { topic: 'CAREER', message: 'Could you help me plan the next step of my career?' } });
+  const after = await api('GET', '/api/me/mentor-suggestions', { token: me.token });
+  assert.ok(!after.json.suggestions.some((s) => s.alumniId === close.alumni.id), 'already asked');
+});
+
+test('calendar feed: one subscription with every event from the last two months on', async () => {
+  const host = await register('calhost', 'ALUMNI');
+  const startsAt = new Date(Date.now() + 5 * 86400e3).toISOString();
+  const made = await api('POST', '/api/events', { token: host.token, body: { title: 'Feed reunion, with commas; and semicolons', startsAt, location: 'Main hall' } });
+  assert.equal(made.status, 201, made.text);
+  const feed = await api('GET', '/api/calendar.ics');
+  assert.equal(feed.status, 200);
+  assert.match(feed.headers.get('content-type'), /text\/calendar/);
+  assert.match(feed.text, /^BEGIN:VCALENDAR\r\n/);
+  assert.match(feed.text, /X-WR-CALNAME:/);
+  assert.match(feed.text, new RegExp(`UID:event-${made.json.event.id}@alumnisphere`));
+  assert.ok(feed.text.includes('SUMMARY:Feed reunion\\, with commas\\; and semicolons'), 'commas and semicolons are escaped');
+  assert.match(feed.text, /END:VCALENDAR\r\n$/);
 });
