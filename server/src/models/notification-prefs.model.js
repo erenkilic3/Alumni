@@ -51,6 +51,7 @@ function normalise(raw) {
     mutedGroups,
     weeklyDigest: src.weeklyDigest !== false,
     newsletter: src.newsletter !== false,
+    eventEmails: src.eventEmails !== false,
     lang: src.lang === 'tr' || src.lang === 'en' ? src.lang : null
   };
 }
@@ -91,6 +92,7 @@ class NotificationPrefsModel {
     const current = await this.get(userId);
     const next = { ...current, categories: JSON.parse(JSON.stringify(current.categories)), mutedGroups: current.mutedGroups.slice() };
     if (typeof change.weeklyDigest === 'boolean') next.weeklyDigest = change.weeklyDigest;
+    if (typeof change.eventEmails === 'boolean') next.eventEmails = change.eventEmails;
     if (typeof change.newsletter === 'boolean') next.newsletter = change.newsletter;
     if (change.lang === 'tr' || change.lang === 'en') next.lang = change.lang;
     const cats = change && typeof change.categories === 'object' ? change.categories : {};

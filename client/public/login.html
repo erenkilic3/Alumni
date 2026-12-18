@@ -542,6 +542,8 @@
     .mfa-help { margin: 0 0 14px; font-size: 14px; color: var(--muted, #666); }
     #mfaCode { letter-spacing: .15em; font-variant-numeric: tabular-nums; }
     .mfa-back { margin-top: 10px; }
+      .passkey-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; }
+    .passkey-btn[hidden] { display: none; }
   </style>
   <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="/site-chrome.css">
@@ -604,6 +606,10 @@
         <div id="googleLoginBtnContainer"></div>
         <div id="linkedinLoginBtnContainer"></div>
         <div id="googleLoginStatus" class="social-status"></div>
+        <button type="button" id="passkeyLoginBtn" class="btn btn-outline btn-block passkey-btn" hidden>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h3"/><circle cx="17" cy="15" r="2.5"/><path d="M17 17.5V22m0-2h2"/></svg>
+          <span>Sign in with a passkey</span>
+        </button>
       </div>
 
       <div class="auth-divider"><span>or continue with email</span></div>
@@ -650,6 +656,7 @@
 
   <script src="/nav-role.js"></script>
   <script src="/google-auth.js"></script>
+  <script src="/passkey.js"></script>
   <script>
     (function () {
       const API_BASE = ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && window.location.port === '3000') ? 'http://localhost:5001' : '';
@@ -852,6 +859,27 @@
           submitBtn.textContent = 'Log in';
         }
       });
+
+      // Passkey: Face ID, fingerprint or the device PIN instead of a password.
+      const passkeyBtn = document.getElementById('passkeyLoginBtn');
+      if (window.AlumniPasskey && window.AlumniPasskey.supported()) {
+        passkeyBtn.hidden = false;
+        passkeyBtn.addEventListener('click', async function () {
+          passkeyBtn.disabled = true;
+          try {
+            const data = await window.AlumniPasskey.login();
+            if (data.mfaRequired) { showMfaStep(data.mfaToken); return; }
+            localStorage.setItem('alumni_auth_user', JSON.stringify(data.user));
+            if (data.token && document.getElementById('loginRemember').checked) localStorage.setItem('alumni_auth_token', data.token);
+            if (window.AlumniNav) window.AlumniNav.refresh();
+            window.location.href = nextUrl(data.user);
+          } catch (err) {
+            showAlert('error', 'Passkey sign-in failed', err.message);
+          } finally {
+            passkeyBtn.disabled = false;
+          }
+        });
+      }
 
       renderSessionState();
 

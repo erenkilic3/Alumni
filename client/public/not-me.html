@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#111418">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <title>Wasn't you? — AlumniSphere</title>
+  <meta name="description" content="Secure your AlumniSphere account.">
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/fonts/inter.css">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    .nm-page { flex: 1 0 auto; padding: 56px 0 80px; }
+    .nm { max-width: 520px; margin: 0 auto; border: 1px solid var(--line); border-radius: 14px; padding: 28px; background: var(--surface, #fff); }
+    .nm h1:focus { outline: none; }
+    .nm h1 { margin: 0 0 10px; font-size: 26px; letter-spacing: -0.01em; }
+    .nm p { color: var(--muted); line-height: 1.55; }
+    .nm ol { padding-left: 20px; line-height: 1.7; }
+    .nm .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="nm-page">
+    <div class="container">
+      <div class="nm" id="nm" aria-live="polite">
+        <h1 tabindex="-1">Wasn't you?</h1>
+        <p>If someone else signed in to your account, we'll sign out every device right away. Then choose a new password.</p>
+        <div class="actions"><button type="button" class="btn btn-primary" id="nmGo">Sign out everywhere</button><a class="btn btn-ghost" href="/">It was me</a></div>
+        <p class="verify-msg" id="nmMsg" role="status"></p>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const t = (s) => (window.AlumniI18n ? window.AlumniI18n.t(s) : s);
+      const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const token = new URLSearchParams(location.search).get('token') || '';
+      // Keep the token out of the address bar and history once it's been read.
+      history.replaceState(null, '', location.pathname);
+      const box = document.getElementById('nm');
+      const msg = document.getElementById('nmMsg');
+      if (!token) { msg.textContent = t('This link is incomplete. Open it again from the email.'); document.getElementById('nmGo').disabled = true; return; }
+      document.getElementById('nmGo').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        msg.textContent = t('Signing out every device…');
+        try {
+          const res = await fetch(API_BASE + '/api/security/not-me', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+          const d = await res.json().catch(() => ({}));
+          if (!res.ok || !d.success) throw new Error(d.error || t('Something went wrong. Please try again.'));
+          localStorage.removeItem('alumni_auth_token');
+          localStorage.removeItem('alumni_auth_user');
+          const reset = '/reset-password' + (d.email ? '?email=' + encodeURIComponent(d.email) : '');
+          box.innerHTML = `<h1 tabindex="-1">${esc(t('Every device is signed out'))}</h1>` +
+            `<p>${esc(t('Nobody can use your account until they sign in again. Now make sure they can\'t:'))}</p>` +
+            `<ol><li>${esc(t('Choose a new password you don\'t use anywhere else.'))}</li><li>${esc(t('Turn on two-step sign-in in your profile\'s security settings.'))}</li><li>${esc(t('If you use the same password on your email, change it there too.'))}</li></ol>` +
+            `<div class="actions"><a class="btn btn-primary" href="${esc(reset)}">${esc(t('Choose a new password'))}</a></div>`;
+          box.querySelector('h1').focus();
+        } catch (err) {
+          msg.textContent = err.message;
+          btn.disabled = false;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

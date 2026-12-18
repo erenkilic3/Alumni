@@ -2,8 +2,9 @@
  * Email delivery, admin alerts and confirmation reminders (all admin only).
  *
  *   GET    /api/admin/mail-health                       delivery counts, suppressions, alert settings
- *   PUT    /api/admin/mail-health/alerts                { enabled, kinds: { downtime, errors, queue } }
+ *   PUT    /api/admin/mail-health/alerts                { enabled, kinds: { downtime, errors, queue, weekly } }
  *   POST   /api/admin/mail-health/alerts/test           sends a test alert to every eligible admin
+ *   POST   /api/admin/mail-health/weekly-report         sends this week's report now
  *   DELETE /api/admin/mail-health/suppressions/:email   allow email to an address again
  *   GET    /api/admin/verification-reminders            who would get one, today's room
  *   POST   /api/admin/verification-reminders            start sending (background)
@@ -48,6 +49,16 @@ router.post('/api/admin/mail-health/alerts/test', admin, testLimit, async (req, 
       return res.status(409).json({ success: false, error: 'No admin has a confirmed email address, so alerts have nowhere to go.' });
     }
     return res.json({ success: true, sent: r.sent });
+  } catch (err) { return fail(res, err); }
+});
+
+router.post('/api/admin/mail-health/weekly-report', admin, testLimit, async (req, res) => {
+  try {
+    const r = await Health.sendWeeklyReport({ force: true });
+    if (r.skipped === 'no_recipients') {
+      return res.status(409).json({ success: false, error: 'No admin has a confirmed email address, so alerts have nowhere to go.' });
+    }
+    return res.json({ success: true, sent: r.sent, stats: await Health.weeklyStats() });
   } catch (err) { return fail(res, err); }
 });
 

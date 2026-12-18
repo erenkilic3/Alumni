@@ -106,6 +106,37 @@ router.get('/api/events', async (req, res, next) => {
   }
 });
 
+// Feedback after an event: attendees rate it 1–5 (with an optional note) once it has ended;
+// the organiser and admins see the average and the notes.
+//   GET /api/events/:id/feedback    { canRate, mine, summary? }
+//   PUT /api/events/:id/feedback    { rating, comment }
+const feedbackLimit = rateLimit({ name: 'event-feedback', windowMs: 60 * 60 * 1000, max: 30, key: (req) => String(req.user ? req.user.id : '') });
+router.get('/api/events/:id/feedback', signedIn, async (req, res, next) => {
+  try {
+    const e = await Events.findById(req.params.id);
+    if (!e) return bad(res, 'Event not found.', 404);
+    const EventMail = require('../services/event-mail.service');
+    const going = await Events.isGoing(e.id, req.user.id);
+    const out = { success: true, ended: ended(e), canRate: ended(e) && going, mine: going ? await EventMail.Store.feedbackOf(e.id, req.user.id) : null };
+    if (canManage(req, e)) out.summary = await EventMail.Store.summary(e.id);
+    return res.json(out);
+  } catch (err) { return next(err); }
+});
+router.put('/api/events/:id/feedback', signedIn, feedbackLimit, async (req, res, next) => {
+  try {
+    const e = await Events.findById(req.params.id);
+    if (!e) return bad(res, 'Event not found.', 404);
+    if (!ended(e)) return bad(res, 'You can rate the event once it is over.');
+    if (!(await Events.isGoing(e.id, req.user.id))) return bad(res, 'Only people who went to the event can rate it.', 403);
+    const rating = Number(req.body && req.body.rating);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) return bad(res, 'Choose a rating from 1 to 5.');
+    const comment = String((req.body && req.body.comment) || '').trim().slice(0, 1000);
+    const EventMail = require('../services/event-mail.service');
+    await EventMail.Store.saveFeedback(e.id, req.user.id, rating, comment);
+    return res.json({ success: true, mine: { rating, comment } });
+  } catch (err) { return next(err); }
+});
+
 router.get('/api/events/:id', async (req, res, next) => {
   try {
     const e = await Events.findById(req.params.id);

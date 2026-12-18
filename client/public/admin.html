@@ -1169,8 +1169,9 @@
               <label class="held-toggle"><input type="checkbox" id="alertDowntime"> The site was down for more than 5 minutes</label>
               <label class="held-toggle"><input type="checkbox" id="alertErrors"> Many server errors in a short time</label>
               <label class="held-toggle"><input type="checkbox" id="alertQueue"> Daily at 09:00: posts, reports and graduate checks waiting</label>
+              <label class="held-toggle"><input type="checkbox" id="alertWeekly"> Weekly report on Monday 08:00: new members, activity, jobs, events and email</label>
               <p class="verif-help" id="alertHelp"></p>
-              <div class="inv-actions"><button type="submit" class="btn btn-primary btn-sm">Save</button><button type="button" class="btn btn-ghost btn-sm" id="alertTest">Send a test alert</button></div>
+              <div class="inv-actions"><button type="submit" class="btn btn-primary btn-sm">Save</button><button type="button" class="btn btn-ghost btn-sm" id="alertTest">Send a test alert</button><button type="button" class="btn btn-ghost btn-sm" id="weeklyNow">Send this week's report now</button></div>
             </form>
           </div>
           <div class="create-box" id="brandBox">
@@ -1807,6 +1808,7 @@
           document.getElementById('alertDowntime').checked = d.alerts.kinds.downtime;
           document.getElementById('alertErrors').checked = d.alerts.kinds.errors;
           document.getElementById('alertQueue').checked = d.alerts.kinds.queue;
+          document.getElementById('alertWeekly').checked = d.alerts.kinds.weekly !== false;
           document.getElementById('alertHelp').textContent = d.alertRecipients
             ? t('Alerts go to {n} admin(s).').replace('{n}', d.alertRecipients)
             : t('No admin has a confirmed email address yet, so alerts have nowhere to go. Confirm yours from your profile.');
@@ -1826,7 +1828,7 @@
         try {
           await invCall('PUT', '/api/admin/mail-health/alerts', {
             enabled: document.getElementById('alertOn').checked,
-            kinds: { downtime: document.getElementById('alertDowntime').checked, errors: document.getElementById('alertErrors').checked, queue: document.getElementById('alertQueue').checked }
+            kinds: { downtime: document.getElementById('alertDowntime').checked, errors: document.getElementById('alertErrors').checked, queue: document.getElementById('alertQueue').checked, weekly: document.getElementById('alertWeekly').checked }
           });
           showBanner(AlumniI18n.t('Alert settings saved.'));
         } catch (err) { showBanner(err.message, true); }
@@ -1836,6 +1838,16 @@
           const d = await invCall('POST', '/api/admin/mail-health/alerts/test');
           showBanner(AlumniI18n.t('Test alert sent to {n} admin(s).').replace('{n}', d.sent));
         } catch (err) { showBanner(err.message, true); }
+      });
+
+      document.getElementById('weeklyNow').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        try {
+          const d = await invCall('POST', '/api/admin/mail-health/weekly-report');
+          showBanner(AlumniI18n.t('Weekly report sent to {n} admin(s).').replace('{n}', d.sent));
+        } catch (err) { showBanner(err.message, true); }
+        finally { btn.disabled = false; }
       });
 
       let remindPoll = null;

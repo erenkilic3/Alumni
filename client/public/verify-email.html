@@ -153,7 +153,7 @@
             </form>
           </details>
           <a class="verify-skip" id="vSkip">Continue to the site</a>`;
-        card.querySelector('#vSkip').href = next;
+        card.querySelector('#vSkip').href = '/welcome?next=' + encodeURIComponent(next || '/');
         const msg = card.querySelector('#vMsg');
         const setMsg = (text, err) => { msg.textContent = text; msg.className = 'verify-msg' + (err ? ' err' : ''); };
 
@@ -241,7 +241,7 @@
       function confirmed(next) {
         document.title = t('Email confirmed') + ' — AlumniSphere';
         show(true, 'Email confirmed', 'Thanks! Your profile now shows that your email address is verified.', '<a class="btn btn-primary btn-sm" id="vGo">Continue</a>');
-        card.querySelector('#vGo').href = next || '/';
+        card.querySelector('#vGo').href = '/welcome?next=' + encodeURIComponent(next || '/');
       }
 
       if (inboxMode) inbox();

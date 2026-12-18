@@ -109,6 +109,9 @@ function describe(method, path, body, before) {
   if ((m = path.match(/^\/api\/admin\/mail-health\/suppressions\/(.+)$/))) {
     return { action: 'mail.unsuppress', summary: `Allowed email to ${decodeURIComponent(m[1])} again`.slice(0, 300) };
   }
+  if (path === '/api/admin/mail-health/weekly-report') {
+    return { action: 'mail.weekly_report', summary: 'Sent the weekly report to admins' };
+  }
   if (path === '/api/admin/verification-reminders') {
     return { action: 'mail.verification_reminders', summary: 'Sent email confirmation reminders to unconfirmed members' };
   }

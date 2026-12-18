@@ -265,6 +265,14 @@
       <p class="sub">Protect your account with a code from your phone, and see where you are signed in.</p>
       <div id="securityMsg" class="alert" role="status"></div>
       <div id="mfaBox"><p class="sub" style="margin:0">Loading…</p></div>
+      <div class="sec-sessions" id="passkeyBox" hidden>
+        <div class="sec-head">
+          <strong>Passkeys</strong>
+          <button type="button" id="addPasskey" class="btn btn-outline">Add a passkey</button>
+        </div>
+        <p class="sub" style="margin:4px 0 0">Sign in with Face ID, your fingerprint or your device PIN instead of a password. Nothing secret leaves your device.</p>
+        <div id="passkeyList"></div>
+      </div>
       <div class="sec-sessions">
         <div class="sec-head">
           <strong>Where you're signed in</strong>
@@ -336,6 +344,7 @@
   </main>
 
   <script src="/nav-role.js"></script>
+  <script src="/passkey.js"></script>
   <script src="/qr.js"></script>
   <script>
     (function () {
@@ -587,6 +596,8 @@
           <div class="digest-row">
             <label class="digest-toggle"><input type="checkbox" id="newsletterToggle"${prefs.newsletter !== false ? ' checked' : ''}> <span>Newsletter by email</span></label>
             <p class="sub">News from the school a few times a year. Past issues are on <a href="/newsletters">the newsletter page</a>.</p>
+            <label class="digest-toggle"><input type="checkbox" id="eventMailToggle"${prefs.eventEmails !== false ? ' checked' : ''}> <span>Event reminders by email</span></label>
+            <p class="sub">A reminder the day before an event you are going to, and a short "how was it?" afterwards.</p>
           </div>`;
       }
       // ---- Sign-in and security: two-step sign-in and signed-in devices
@@ -605,7 +616,7 @@
         return d;
       }
       const fmtWhen = (v) => (v ? new Date(v).toLocaleString(document.documentElement.lang || 'en', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
-      const METHOD = { password: 'Email and password', google: 'Google', linkedin: 'LinkedIn', invitation: 'Invitation' };
+      const METHOD = { password: 'Email and password', google: 'Google', linkedin: 'LinkedIn', invitation: 'Invitation', passkey: 'Passkey' };
 
       function drawMfa() {
         const m = secState.mfa;
@@ -646,6 +657,7 @@
           secPanel.style.display = 'block';
           drawMfa();
           drawSessions();
+          drawPasskeys();
         } catch (err) { /* panel stays hidden */ }
       }
 
@@ -756,6 +768,43 @@
           secNote('Signed out.');
         } catch (err) { secNote(err.message, true); b.disabled = false; }
       });
+      // ---- Passkeys
+      async function drawPasskeys() {
+        const box = document.getElementById('passkeyBox');
+        const listEl = document.getElementById('passkeyList');
+        const can = window.AlumniPasskey && window.AlumniPasskey.supported();
+        let keys = [];
+        try { keys = window.AlumniPasskey ? await window.AlumniPasskey.list() : []; } catch (_) { return; }
+        if (!can && !keys.length) return;
+        box.hidden = false;
+        document.getElementById('addPasskey').hidden = !can;
+        listEl.innerHTML = keys.map((k) => `<div class="sec-session">
+            <div>
+              <strong><span data-no-i18n>${esc(k.name)}</span>${k.backedUp ? '<span class="sec-this">Synced</span>' : ''}</strong>
+              <p><span>Added</span> <span>${esc(fmtWhen(k.createdAt))}</span> · ${k.lastUsedAt ? `<span>Last used</span> <span>${esc(fmtWhen(k.lastUsedAt))}</span>` : '<span>Not used yet</span>'}</p>
+            </div>
+            <button type="button" class="btn btn-outline" data-passkey-remove="${esc(k.id)}">Remove</button>
+          </div>`).join('') || '<p class="sub" style="margin:10px 0 0">You have no passkeys yet.</p>';
+      }
+      document.getElementById('addPasskey').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        try {
+          await window.AlumniPasskey.register('');
+          secNote('Passkey added. Next time, choose "Sign in with a passkey" on the sign-in page.');
+          await drawPasskeys();
+        } catch (err) { secNote(err.message, true); }
+        finally { btn.disabled = false; }
+      });
+      document.getElementById('passkeyList').addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-passkey-remove]');
+        if (!b) return;
+        if (!confirm(window.AlumniI18n ? window.AlumniI18n.t('Remove this passkey? You can add it again later.') : 'Remove this passkey? You can add it again later.')) return;
+        b.disabled = true;
+        try { await window.AlumniPasskey.remove(b.dataset.passkeyRemove); secNote('Passkey removed.'); await drawPasskeys(); }
+        catch (err) { secNote(err.message, true); b.disabled = false; }
+      });
+
       document.getElementById('signOutOthers').addEventListener('click', async (e) => {
         if (!window.confirm('Sign out on every other device and browser? You stay signed in here.')) return;
         e.currentTarget.disabled = true;
@@ -796,10 +845,10 @@
         setTimeout(() => URL.revokeObjectURL(url), 60000);
       });
       prefsBody.addEventListener('change', async (e) => {
-        const box = e.target.closest('input[data-cat], #digestToggle, #newsletterToggle');
+        const box = e.target.closest('input[data-cat], #digestToggle, #newsletterToggle, #eventMailToggle');
         if (!box) return;
         box.disabled = true;
-        const body = box.id === 'digestToggle' ? { weeklyDigest: box.checked } : box.id === 'newsletterToggle' ? { newsletter: box.checked } : { categories: { [box.dataset.cat]: { [box.dataset.ch]: box.checked } } };
+        const body = box.id === 'digestToggle' ? { weeklyDigest: box.checked } : box.id === 'newsletterToggle' ? { newsletter: box.checked } : box.id === 'eventMailToggle' ? { eventEmails: box.checked } : { categories: { [box.dataset.cat]: { [box.dataset.ch]: box.checked } } };
         const r = await fetch(API_BASE + '/api/me/notification-prefs', { method: 'PUT', headers: authHeadersCv({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) }).catch(() => null);
         box.disabled = false;
         if (!r || !r.ok) { box.checked = !box.checked; prefsMsg.className = 'alert visible error'; prefsMsg.textContent = 'Could not save. Please try again.'; return; }

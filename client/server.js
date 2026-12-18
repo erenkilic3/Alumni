@@ -84,7 +84,11 @@ const PAGES = {
   '/verify-email': 'verify-email.html',
   '/invite': 'invite.html',
   '/unsubscribe': 'unsubscribe.html',
-  '/privacy': 'privacy.html'
+  '/privacy': 'privacy.html',
+  '/search': 'search.html',
+  '/welcome': 'welcome.html',
+  '/not-me': 'not-me.html',
+  '/status': 'status.html'
 };
 
 Object.entries(PAGES).forEach(([route, file]) => {

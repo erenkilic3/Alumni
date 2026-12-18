@@ -2639,7 +2639,7 @@ test('mail health: admins see delivery status, set alert emails, and preview con
 
   const saved = await api('PUT', '/api/admin/mail-health/alerts', { token, body: { enabled: true, kinds: { errors: false } } });
   assert.equal(saved.status, 200);
-  assert.deepEqual(saved.json.alerts.kinds, { downtime: true, errors: false, queue: true });
+  assert.deepEqual(saved.json.alerts.kinds, { downtime: true, errors: false, queue: true, weekly: true });
   const back = await api('GET', '/api/admin/mail-health', { token });
   assert.equal(back.json.alerts.kinds.errors, false);
   await api('PUT', '/api/admin/mail-health/alerts', { token, body: { kinds: { errors: true } } });
@@ -2679,4 +2679,103 @@ test('unconfirmed address: a typo at sign-up is fixed and a new link goes to the
   assert.equal((await api('POST', '/api/verify-email', { body: { token: ok.json.devVerifyToken } })).status, 200);
   const again = await api('PUT', '/api/me/unconfirmed-email', { token: m.token, body: { email: `typo.third.${uid}@test.local` } });
   assert.equal(again.status, 409, 'confirmed: change it from the profile');
+});
+
+test('site search: one box finds people, jobs, groups and companies, ignoring Turkish letters', async () => {
+  const tag = uid.replace(/[^a-z]/g, '').slice(0, 5) || 'zz';
+  const person = await register('searcher', 'ALUMNI', { company: `Şirketçi${tag} AŞ`, graduationYear: 2015 });
+  await api('PATCH', `/api/users/${person.user.id}`, { token: person.token, body: { name: `Gülşen Öztürk${tag}` } });
+  await api('PATCH', `/api/alumni/${person.alumni.id}`, { token: person.token, body: { name: `Gülşen Öztürk${tag}`, role: 'Veri Bilimci' } });
+
+  const short = await api('GET', '/api/search?q=a');
+  assert.equal(short.status, 200);
+  assert.equal(short.json.total, 0, 'one letter is too short');
+
+  // Typed without Turkish letters.
+  const r = await api('GET', `/api/search?q=${encodeURIComponent('gulsen ozturk' + tag)}`);
+  assert.equal(r.status, 200, r.text);
+  assert.ok(r.json.results.people.items.some((p) => p.id === String(person.alumni.id)), 'found by name');
+  const hit = r.json.results.people.items.find((p) => p.id === String(person.alumni.id));
+  assert.equal(hit.url, `/people/${person.alumni.id}`);
+
+  const company = await api('GET', `/api/search?q=${encodeURIComponent('sirketci' + tag)}&type=companies`);
+  assert.equal(company.json.results.companies.items.length, 1);
+  assert.match(company.json.results.companies.items[0].url, /^\/companies\//);
+  assert.equal(company.json.results.people, undefined, 'only the asked type');
+
+  // Every word must match.
+  const none = await api('GET', `/api/search?q=${encodeURIComponent('gulsen' + tag + ' nonexistentword')}`);
+  assert.equal(none.json.total, 0);
+});
+
+test('passkeys over HTTP: add one, sign in with it (no password), list and remove it', async () => {
+  const { fakeAuthenticator } = require('./helpers/fake-passkey');
+  const m = await register('passkeyer', 'STUDENT');
+  const origin = 'http://localhost:3000';
+  const H = { Origin: origin };
+
+  assert.equal((await api('GET', '/api/me/passkeys')).status, 401);
+  // Not from an allowed origin.
+  assert.equal((await api('POST', '/api/me/passkeys/options', { token: m.token, headers: { Origin: 'https://evil.example' } })).status, 400);
+
+  const opt = await api('POST', '/api/me/passkeys/options', { token: m.token, headers: H });
+  assert.equal(opt.status, 200, opt.text);
+  assert.equal(opt.json.options.rp.id, 'localhost');
+  assert.equal(opt.json.options.authenticatorSelection.residentKey, 'required');
+  const auth = fakeAuthenticator({ origin, rpId: 'localhost', userId: m.user.id });
+  const added = await api('POST', '/api/me/passkeys', { token: m.token, headers: H, body: { credential: auth.register(opt.json.options.challenge), name: 'My laptop' } });
+  assert.equal(added.status, 201, added.text);
+  assert.equal(added.json.passkey.name, 'My laptop');
+  // The same challenge can't be used twice.
+  assert.equal((await api('POST', '/api/me/passkeys', { token: m.token, headers: H, body: { credential: auth.register(opt.json.options.challenge) } })).status, 400);
+
+  // Sign in with it, signed out.
+  const lo = await api('POST', '/api/passkeys/login/options', { headers: H });
+  assert.equal(lo.status, 200);
+  const signed = await api('POST', '/api/passkeys/login', { headers: H, body: { credential: auth.sign(lo.json.options.challenge) } });
+  assert.equal(signed.status, 200, signed.text);
+  assert.equal(signed.json.user.id, m.user.id);
+  assert.ok(signed.json.token);
+  const me = await api('GET', '/api/me/passkeys', { token: signed.json.token });
+  assert.equal(me.json.passkeys.length, 1);
+  assert.ok(me.json.passkeys[0].lastUsedAt, 'last use recorded');
+
+  // A replayed response fails (its challenge is used up).
+  assert.equal((await api('POST', '/api/passkeys/login', { headers: H, body: { credential: auth.sign(lo.json.options.challenge) } })).status, 401);
+  // A passkey nobody added.
+  const stranger = fakeAuthenticator({ origin, rpId: 'localhost', userId: 'x' });
+  const lo2 = await api('POST', '/api/passkeys/login/options', { headers: H });
+  assert.equal((await api('POST', '/api/passkeys/login', { headers: H, body: { credential: stranger.sign(lo2.json.options.challenge) } })).status, 401);
+
+  assert.equal((await api('DELETE', `/api/me/passkeys/${me.json.passkeys[0].id}`, { token: m.token })).status, 200);
+  const lo3 = await api('POST', '/api/passkeys/login/options', { headers: H });
+  assert.equal((await api('POST', '/api/passkeys/login', { headers: H, body: { credential: auth.sign(lo3.json.options.challenge) } })).status, 401, 'removed passkeys stop working');
+});
+
+test('security link, status page, event feedback rules and the weekly report', async () => {
+  // "It wasn't me" needs a valid link.
+  assert.equal((await api('POST', '/api/security/not-me', { body: { token: 'nope' } })).status, 400);
+  // (A valid link is tested in features.test.js, where the link and the check share a secret.)
+
+  const status = await api('GET', '/api/status');
+  assert.equal(status.status, 200);
+  assert.equal(status.json.days.length, 90);
+  assert.ok(['operational', 'degraded'].includes(status.json.status));
+
+  const host = await register('fbhost', 'ALUMNI');
+  const guest = await register('fbguest', 'STUDENT');
+  const soon = (h) => new Date(Date.now() + h * 3600e3).toISOString();
+  const ev = await api('POST', '/api/events', { token: host.token, body: { title: 'Feedback night', description: 'x', location: 'Hall', startsAt: soon(30), endsAt: soon(32) } });
+  const id = ev.json.event.id;
+  await api('POST', `/api/events/${id}/rsvp`, { token: guest.token });
+  assert.equal((await api('PUT', `/api/events/${id}/feedback`, { token: guest.token, body: { rating: 5 } })).status, 400, 'not over yet');
+  const g = await api('GET', `/api/events/${id}/feedback`, { token: guest.token });
+  assert.equal(g.json.canRate, false);
+  assert.equal(g.json.summary, undefined, 'guests do not see the summary');
+  const h = await api('GET', `/api/events/${id}/feedback`, { token: host.token });
+  assert.equal(h.json.summary.count, 0, 'the organiser does');
+
+  const admin = await adminToken();
+  const weekly = await api('POST', '/api/admin/mail-health/weekly-report', { token: admin });
+  if (!process.env.TEST_DATABASE_URL) assert.equal(weekly.status, 409, 'no admin with a confirmed address');
 });

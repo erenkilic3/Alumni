@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#111418">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <title>Welcome — AlumniSphere</title>
+  <meta name="description" content="Set up your AlumniSphere profile in a few steps.">
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/fonts/inter.css">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    .wz-page { flex: 1 0 auto; padding: 40px 0 80px; }
+    .wz { max-width: 620px; margin: 0 auto; }
+    .wz-progress { display: flex; gap: 6px; margin: 0 0 24px; }
+    .wz-progress span { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+    .wz-progress span.on { background: var(--accent, #8b2635); }
+    .wz-step-n { color: var(--muted); font-size: 14px; margin: 0 0 6px; }
+    .wz h1:focus { outline: none; }
+    .wz h1 { margin: 0 0 8px; font-size: clamp(26px, 3vw, 34px); letter-spacing: -0.02em; }
+    .wz .lead { color: var(--muted); margin: 0 0 24px; font-size: 16px; }
+    .wz-card { border: 1px solid var(--line); border-radius: 14px; padding: 22px; background: var(--surface, #fff); }
+    .wz label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 6px; }
+    .wz label:first-child { margin-top: 0; }
+    .wz input[type=text], .wz select { width: 100%; padding: 10px 12px; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--surface, #fff); color: var(--ink); }
+    .wz-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 560px) { .wz-row { grid-template-columns: 1fr; } }
+    .wz-check { display: flex !important; gap: 10px; align-items: flex-start; font-weight: 400 !important; margin-top: 18px !important; }
+    .wz-check input { margin-top: 3px; }
+    .wz-photo { display: flex; gap: 18px; align-items: center; }
+    .wz-photo .av { width: 96px; height: 96px; border-radius: 50%; background: var(--surface-tint, #eef0f2); display: grid; place-items: center; overflow: hidden; font-size: 30px; font-weight: 600; color: var(--muted); flex: none; }
+    .wz-photo .av img { width: 100%; height: 100%; object-fit: cover; }
+    .wz-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .wz-chips button { border: 1px solid var(--line); background: var(--surface, #fff); color: var(--ink); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+    .wz-chips button[aria-pressed="true"] { background: var(--ink); color: var(--paper, #fff); border-color: var(--ink); }
+    .wz-groups { display: grid; gap: 10px; }
+    .wz-group { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
+    .wz-group strong { display: block; }
+    .wz-group span { color: var(--muted); font-size: 14px; }
+    .wz-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 22px; }
+    .wz-actions .skip { background: none; border: 0; color: var(--muted); font: inherit; cursor: pointer; text-decoration: underline; }
+    .wz-msg { min-height: 20px; margin: 12px 0 0; font-size: 14px; color: var(--muted); }
+    .wz-msg.err { color: #b42318; }
+    .wz-done { text-align: center; padding: 20px 0; }
+    .wz-done .big { font-size: 48px; }
+    .wz-next { display: grid; gap: 10px; margin: 20px 0 0; text-align: left; }
+    .wz-next a { display: block; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; color: inherit; text-decoration: none; }
+    .wz-next a:hover { border-color: var(--ink); }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="wz-page">
+    <div class="container">
+      <div class="wz" id="wz" aria-live="polite"><p class="lead">Loading…</p></div>
+    </div>
+  </main>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const t = (s) => (window.AlumniI18n ? window.AlumniI18n.t(s) : s);
+      const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const root = document.getElementById('wz');
+      const params = new URLSearchParams(location.search);
+      const safeNext = (v) => (v && v.charAt(0) === '/' && v.charAt(1) !== '/' && v.charAt(1) !== '\\' && !/^\/welcome\b/.test(v) ? v : null);
+      let user = null;
+      try { user = JSON.parse(localStorage.getItem('alumni_auth_user') || 'null'); } catch (_) {}
+      if (!user || !localStorage.getItem('alumni_auth_token')) { location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search)); return; }
+      const DASH = { ALUMNI: '/alumni-portal', STUDENT: '/student', ADMIN: '/admin' };
+      const next = safeNext(params.get('next')) || DASH[user.role] || '/';
+      const doneKey = 'alumni_welcomed_' + user.id;
+      // Shown once per person; ?again=1 opens it anyway (from the profile page).
+      if (localStorage.getItem(doneKey) && params.get('again') !== '1') { location.replace(next); return; }
+      if (user.role === 'ADMIN') { localStorage.setItem(doneKey, '1'); location.replace(next); return; }
+
+      const isAlumni = user.role === 'ALUMNI';
+      const INDUSTRIES = ['Software & Internet', 'Telecommunications', 'Finance & Banking', 'Consulting', 'Manufacturing', 'Automotive', 'Defense & Aerospace', 'Energy', 'Construction & Real Estate', 'Healthcare', 'Pharmaceuticals', 'Education', 'Research', 'Public Sector', 'Retail & E-commerce', 'Media & Entertainment', 'Other'];
+      const INTERESTS = ['Software', 'Data & AI', 'Cyber security', 'Product management', 'Design', 'Finance', 'Consulting', 'Research', 'Entrepreneurship', 'Internships', 'Studying abroad', 'Mentorship'];
+      const STEPS = isAlumni ? ['photo', 'work', 'skills', 'groups'] : ['interests', 'groups'];
+      let alumni = null;
+      let step = 0;
+      const state = { interests: new Set(JSON.parse(localStorage.getItem('alumni_interests') || '[]')), joined: new Set() };
+
+      async function api(method, path, body) {
+        const res = await fetch(API_BASE + path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) throw new Error(data.error || t('Something went wrong. Please try again.'));
+        return data;
+      }
+
+      function frame(title, lead, body, opts) {
+        opts = opts || {};
+        root.innerHTML =
+          `<div class="wz-progress" aria-hidden="true">${STEPS.map((_, i) => `<span class="${i <= step ? 'on' : ''}"></span>`).join('')}</div>` +
+          `<p class="wz-step-n">${esc(t('Step {n} of {total}').replace('{n}', step + 1).replace('{total}', STEPS.length))}</p>` +
+          `<h1 tabindex="-1">${esc(t(title))}</h1><p class="lead">${esc(t(lead))}</p>` +
+          `<div class="wz-card">${body}</div>` +
+          `<p class="wz-msg" id="wzMsg" role="status"></p>` +
+          `<div class="wz-actions"><button type="button" class="skip" id="wzSkip">${esc(t(step === STEPS.length - 1 ? 'Skip and finish' : 'Skip this step'))}</button>` +
+          `<button type="button" class="btn btn-primary" id="wzNext">${esc(t(opts.nextLabel || (step === STEPS.length - 1 ? 'Finish' : 'Save and continue')))}</button></div>`;
+        root.querySelector('h1').focus({ preventScroll: true });
+        document.getElementById('wzSkip').onclick = () => go(step + 1);
+        document.getElementById('wzNext').onclick = async (e) => {
+          const btn = e.currentTarget;
+          btn.disabled = true;
+          try { await (opts.save ? opts.save() : null); go(step + 1); }
+          catch (err) { msg(err.message, true); btn.disabled = false; }
+        };
+      }
+      const msg = (text, err) => { const m = document.getElementById('wzMsg'); if (m) { m.textContent = text; m.className = 'wz-msg' + (err ? ' err' : ''); } };
+
+      async function ensureAlumni(fields) {
+        if (alumni) { const d = await api('PATCH', '/api/alumni/' + encodeURIComponent(alumni.id), fields); alumni = d.alumni || d.data || Object.assign(alumni, fields); return; }
+        const d = await api('POST', '/api/users/' + encodeURIComponent(user.id) + '/alumni', Object.assign({ name: user.name, department: user.department || 'Computer Engineering', graduationYear: user.graduationYear || new Date().getFullYear() }, fields));
+        alumni = d.alumni || d.data;
+      }
+
+      function resizeImage(file) {
+        return new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => {
+            URL.revokeObjectURL(url);
+            const side = Math.min(img.naturalWidth, img.naturalHeight);
+            const size = Math.min(400, side);
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = size;
+            canvas.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+            for (const q of [0.88, 0.75, 0.6]) { const data = canvas.toDataURL('image/jpeg', q); if (data.length * 0.75 < 280 * 1024) return resolve(data); }
+            reject(new Error(t('That image is too detailed to upload. Try another photo.')));
+          };
+          img.onerror = () => { URL.revokeObjectURL(url); reject(new Error(t("That file couldn't be read as an image."))); };
+          img.src = url;
+        });
+      }
+
+      const VIEWS = {
+        photo() {
+          const initials = String(user.name || '?').split(/\s+/).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
+          const av = alumni && alumni.avatar ? `<img src="${esc(API_BASE + alumni.avatar)}" alt="">` : esc(initials);
+          frame('Add a photo', 'Classmates recognise a face faster than a name. A clear, friendly photo works best.',
+            `<div class="wz-photo"><div class="av" id="wzAv">${av}</div><div>
+              <label class="btn btn-outline btn-sm" for="wzFile" style="display:inline-flex;margin:0">${esc(t('Choose a photo'))}</label>
+              <input type="file" id="wzFile" accept="image/*" hidden>
+              <p class="wz-msg" style="margin-top:8px">${esc(t('JPEG, PNG or WebP. We crop it to a square.'))}</p></div></div>`,
+            { nextLabel: 'Continue' });
+          document.getElementById('wzFile').addEventListener('change', async (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            msg(t('Uploading…'));
+            try {
+              const image = await resizeImage(file);
+              if (!alumni) await ensureAlumni({});
+              const d = await api('PUT', '/api/alumni/' + encodeURIComponent(alumni.id) + '/avatar', { image });
+              alumni.avatar = d.avatar;
+              document.getElementById('wzAv').innerHTML = `<img src="${esc(API_BASE + d.avatar)}" alt="">`;
+              msg(t('Photo saved.'));
+            } catch (err) { msg(err.message, true); }
+          });
+        },
+        work() {
+          const a = alumni || {};
+          frame('Where do you work?', 'This puts you on the alumni map and helps students find people in their field.',
+            `<div class="wz-row"><div><label for="wzRole">Job title</label><input type="text" id="wzRole" maxlength="120" value="${esc(a.role)}" placeholder="${esc(t('e.g. Software Engineer'))}"></div>
+             <div><label for="wzCompany">Company</label><input type="text" id="wzCompany" maxlength="120" value="${esc(a.company)}"></div></div>
+             <div class="wz-row"><div><label for="wzCity">City</label><input type="text" id="wzCity" maxlength="120" value="${esc(a.location)}" placeholder="${esc(t('e.g. Istanbul'))}"></div>
+             <div><label for="wzIndustry">Industry</label><select id="wzIndustry"><option value="">${esc(t('Choose your industry'))}</option>${INDUSTRIES.map((i) => `<option${a.industry === i ? ' selected' : ''}>${esc(i)}</option>`).join('')}</select></div></div>`,
+            { save: () => ensureAlumni({ role: val('wzRole'), company: val('wzCompany'), location: val('wzCity'), industry: document.getElementById('wzIndustry').value }) });
+        },
+        skills() {
+          const a = alumni || {};
+          const skills = Array.isArray(a.skills) ? a.skills.join(', ') : (a.skills || '');
+          frame('What are you good at?', 'Skills help people find you for advice, referrals and projects.',
+            `<label for="wzSkills">Skills, separated by commas</label><input type="text" id="wzSkills" maxlength="400" value="${esc(skills)}" placeholder="${esc(t('e.g. Java, cloud, project management'))}">
+             <label class="wz-check"><input type="checkbox" id="wzMentor"${a.isMentor ? ' checked' : ''}><span><strong>${esc(t('I can mentor students'))}</strong><br><span style="color:var(--muted)">${esc(t('Students can ask you for a short chat. You choose whom to accept.'))}</span></span></label>`,
+            { save: () => ensureAlumni({ skills: val('wzSkills'), isMentor: document.getElementById('wzMentor').checked }) });
+        },
+        interests() {
+          frame('What are you interested in?', 'Pick a few topics. We use them to suggest groups, jobs and people.',
+            `<div class="wz-chips" role="group" aria-label="${esc(t('Interests'))}">${INTERESTS.map((i) => `<button type="button" data-i="${esc(i)}" aria-pressed="${state.interests.has(i)}">${esc(t(i))}</button>`).join('')}</div>`,
+            { save: async () => { localStorage.setItem('alumni_interests', JSON.stringify([...state.interests])); } });
+          root.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('click', () => {
+            const i = b.dataset.i;
+            if (state.interests.has(i)) state.interests.delete(i); else state.interests.add(i);
+            b.setAttribute('aria-pressed', state.interests.has(i));
+          }));
+        },
+        async groups() {
+          frame('Join a few groups', 'Groups are where your class, city and field talk. You can leave any time.', '<p class="lead" style="margin:0">' + esc(t('Loading…')) + '</p>', { nextLabel: 'Finish' });
+          let groups = [];
+          try { groups = (await api('GET', '/api/groups')).groups || []; } catch (_) {}
+          const card = root.querySelector('.wz-card');
+          if (!card) return;
+          // Suggest the class / city / field groups that match first, then the busiest.
+          const hints = [String(user.graduationYear || (alumni && alumni.graduationYear) || ''), alumni && alumni.location, alumni && alumni.industry, user.department].concat([...state.interests]).filter(Boolean).map((s) => String(s).toLowerCase());
+          const fit = (g) => hints.reduce((n, h) => n + ((g.name + ' ' + (g.description || '')).toLowerCase().includes(h) ? 1 : 0), 0);
+          groups = groups.filter((g) => !g.joined).sort((a, b) => fit(b) - fit(a) || (b.memberCount || 0) - (a.memberCount || 0)).slice(0, 6);
+          if (!groups.length) { card.innerHTML = `<p style="margin:0">${esc(t("There are no groups to join yet. You can start one from the Groups page."))}</p>`; return; }
+          card.innerHTML = `<div class="wz-groups">${groups.map((g) => `<div class="wz-group"><div><strong data-no-i18n>${esc(g.name)}</strong><span>${esc(t('{n} member(s)').replace('{n}', g.memberCount || 0))}</span></div><button type="button" class="btn btn-ghost btn-sm" data-g="${esc(g.id)}" aria-pressed="false">${esc(t('Join'))}</button></div>`).join('')}</div>`;
+          card.querySelectorAll('[data-g]').forEach((b) => b.addEventListener('click', async () => {
+            if (b.getAttribute('aria-pressed') === 'true') return;
+            b.disabled = true;
+            try { await api('POST', '/api/groups/' + encodeURIComponent(b.dataset.g) + '/join'); b.textContent = t('Joined ✓'); b.setAttribute('aria-pressed', 'true'); }
+            catch (err) { msg(err.message, true); b.disabled = false; }
+          }));
+        }
+      };
+      const val = (id) => document.getElementById(id).value.trim();
+
+      function finish() {
+        localStorage.setItem(doneKey, '1');
+        const links = isAlumni
+          ? [['/', 'Find classmates', 'Search the directory by year, company or city.'], ['/#jobs', 'Share a job', 'Post an opening at your company for fellow graduates.'], ['/events', 'See upcoming events', 'Reunions, talks and meetups.']]
+          : [['/mentorship', 'Find a mentor', 'Ask a graduate in your field for a short chat.'], ['/#jobs', 'Browse jobs and internships', 'Openings shared by graduates.'], ['/events', 'See upcoming events', 'Talks, career days and meetups.']];
+        root.innerHTML = `<div class="wz-done"><div class="big" aria-hidden="true">🎉</div><h1 tabindex="-1">${esc(t("You're all set"))}</h1><p class="lead">${esc(t('Your profile is ready. Here are a few good places to start.'))}</p></div>` +
+          `<div class="wz-next">${links.map(([h, a, b]) => `<a href="${h}"><strong>${esc(t(a))}</strong><br><span style="color:var(--muted)">${esc(t(b))}</span></a>`).join('')}</div>` +
+          `<div class="wz-actions" style="justify-content:center"><a class="btn btn-primary" id="wzGo" href="${esc(next)}">${esc(t('Go to my dashboard'))}</a></div>`;
+        root.querySelector('h1').focus({ preventScroll: true });
+      }
+      function go(n) { step = n; if (step >= STEPS.length) return finish(); VIEWS[STEPS[step]](); window.scrollTo({ top: 0 }); }
+
+      (async () => {
+        if (isAlumni) {
+          try { const d = await api('GET', '/api/users/' + encodeURIComponent(user.id) + '/alumni'); alumni = d.alumni || null; } catch (_) {}
+        }
+        go(0);
+      })();
+    })();
+  </script>
+</body>
+</html>

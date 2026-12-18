@@ -817,6 +817,71 @@ async function initDb() {
     `);
     await pool.query('CREATE INDEX IF NOT EXISTS idx_email_log_pending ON email_log (status, created_at)').catch(() => {});
     await pool.query('CREATE INDEX IF NOT EXISTS idx_email_log_email ON email_log (email, category, created_at DESC)').catch(() => {});
+    // Public status page: minutes the server was up each day (UTC), and outages it noticed.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS uptime_days (
+        day DATE PRIMARY KEY,
+        up_minutes INTEGER NOT NULL DEFAULT 0,
+        first_beat TIMESTAMPTZ DEFAULT NOW(),
+        last_beat TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS status_incidents (
+        id BIGSERIAL PRIMARY KEY,
+        started_at TIMESTAMPTZ NOT NULL,
+        ended_at TIMESTAMPTZ NOT NULL,
+        kind VARCHAR(20) NOT NULL DEFAULT 'down'
+      );
+    `);
+    // Event emails already sent (reminder the day before, "how was it?" after), and the answers.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS event_mails (
+        event_id BIGINT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+        user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        kind VARCHAR(12) NOT NULL,
+        sent_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (event_id, user_id, kind)
+      );
+    `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS event_feedback (
+        event_id BIGINT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+        user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        rating SMALLINT NOT NULL CHECK (rating BETWEEN 1 AND 5),
+        comment TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (event_id, user_id)
+      );
+    `);
+    // Passkeys: sign in with the phone's or computer's lock (WebAuthn). Public keys only.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS passkeys (
+        id BIGSERIAL PRIMARY KEY,
+        user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        credential_id VARCHAR(1400) NOT NULL UNIQUE,
+        public_key JSONB NOT NULL,
+        alg INTEGER NOT NULL,
+        sign_count BIGINT NOT NULL DEFAULT 0,
+        transports VARCHAR(120),
+        backed_up BOOLEAN DEFAULT FALSE,
+        name VARCHAR(80) NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        last_used_at TIMESTAMPTZ
+      );
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys (user_id)').catch(() => {});
+    // Devices (browser + system) a member has signed in from; a new one gets an email.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS known_devices (
+        user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        label VARCHAR(80) NOT NULL,
+        first_seen TIMESTAMPTZ DEFAULT NOW(),
+        last_seen TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (user_id, label)
+      );
+    `);
     await pool.query(`
       CREATE TABLE IF NOT EXISTS email_suppressions (
         email VARCHAR(255) PRIMARY KEY,

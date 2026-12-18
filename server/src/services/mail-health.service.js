@@ -74,13 +74,13 @@ async function checkDeliveries({ fetchImpl = (...a) => fetch(...a), pauseMs = 60
 
 // ---------------------------------------------------------------- 2. admin alerts
 
-const ALERT_KINDS = ['downtime', 'errors', 'queue'];
-const COOLDOWN_MS = { downtime: 0, errors: 60 * 60 * 1000, queue: 20 * 60 * 60 * 1000 };
+const ALERT_KINDS = ['downtime', 'errors', 'queue', 'weekly'];
+const COOLDOWN_MS = { downtime: 0, errors: 60 * 60 * 1000, queue: 20 * 60 * 60 * 1000, weekly: 6 * 24 * 60 * 60 * 1000 };
 const lastAlert = {}; // kind → ms (also kept in app_settings so a restart doesn't repeat it)
 
 async function alertSettings() {
   const s = await Settings.get('admin_alerts', null).catch(() => null);
-  const out = { enabled: true, kinds: { downtime: true, errors: true, queue: true } };
+  const out = { enabled: true, kinds: { downtime: true, errors: true, queue: true, weekly: true } };
   if (s && typeof s === 'object') {
     if (typeof s.enabled === 'boolean') out.enabled = s.enabled;
     ALERT_KINDS.forEach((k) => { if (s.kinds && typeof s.kinds[k] === 'boolean') out.kinds[k] = s.kinds[k]; });
@@ -173,6 +173,7 @@ async function checkDowntimeAtStart(now = Date.now()) {
   const last = Number(prev);
   if (!last || now - last < DOWN_AFTER_MS) return null;
   const minutes = Math.round((now - last) / 60000);
+  await require('./status.service').recordIncident(last, now).catch(() => null);
   const fmt = (ms, locale) => new Date(ms).toLocaleString(locale, { timeZone: 'Europe/Istanbul', dateStyle: 'medium', timeStyle: 'short' });
   return alertAdmins('downtime', {
     title: { en: `The site was down for about ${minutes} minutes`, tr: `Site yaklaşık ${minutes} dakika kapalıydı` },
@@ -214,6 +215,67 @@ async function sendQueueSummary() {
 function isQueueHour(now = new Date()) {
   const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Istanbul', hour: '2-digit', hourCycle: 'h23' }).format(now));
   return hour === 9;
+}
+
+// weekly: Monday morning, how the site did over the last 7 days compared with the 7 before.
+async function weeklyStats(now = Date.now()) {
+  const WEEK = 7 * 864e5;
+  const inWeek = (t, back = 0) => { const x = Date.parse(t); return x > now - WEEK * (back + 1) && x <= now - WEEK * back; };
+  const UserModel = require('../models/user.model');
+  const Jobs = require('../models/job-posting.model');
+  const Events = require('../models/event.model');
+  const Applications = require('../models/application.model');
+  const [users, seen, jobs, events, apps, mail] = await Promise.all([
+    UserModel.findAll({}).catch(() => []),
+    UserModel.lastSeenMap().catch(() => new Map()),
+    Jobs.findAll({}).catch(() => []),
+    Events.list({ when: 'all', limit: 200 }).catch(() => []),
+    (Applications.findAll ? Applications.findAll({}) : Promise.resolve([])).catch(() => []),
+    EmailLog.summary(7).catch(() => ({}))
+  ]);
+  const seenTimes = seen instanceof Map ? [...seen.values()] : Object.values(seen || {});
+  const pair = (list, field) => [list.filter((x) => x[field] && inWeek(x[field])).length, list.filter((x) => x[field] && inWeek(x[field], 1)).length];
+  return {
+    members: users.length,
+    newMembers: pair(users, 'createdAt'),
+    confirmed: users.filter((u) => u.emailVerified === true).length,
+    active: [seenTimes.filter((t) => t && inWeek(t)).length, seenTimes.filter((t) => t && inWeek(t, 1)).length],
+    jobs: pair(jobs, 'createdAt'),
+    applications: pair(apps, 'createdAt'),
+    events: pair(events, 'createdAt'),
+    upcomingEvents: events.filter((e) => Date.parse(e.startsAt) > now).length,
+    mail: { sent: Object.values(mail).reduce((a, b) => a + b, 0), bounced: mail.bounced || 0, complained: mail.complained || 0 }
+  };
+}
+
+function isWeeklyReportTime(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Istanbul', weekday: 'short', hour: '2-digit', hourCycle: 'h23' }).formatToParts(now);
+  return parts.find((p) => p.type === 'weekday').value === 'Mon' && Number(parts.find((p) => p.type === 'hour').value) === 8;
+}
+
+async function sendWeeklyReport({ force = false } = {}) {
+  const s = await weeklyStats();
+  const trend = ([now, before], lang) => {
+    if (now === before) return lang === 'tr' ? '(geçen haftayla aynı)' : '(same as last week)';
+    const d = now - before;
+    return lang === 'tr' ? `(geçen hafta ${before}, ${d > 0 ? '+' : ''}${d})` : `(last week ${before}, ${d > 0 ? '+' : ''}${d})`;
+  };
+  const line = (en, tr, pairV) => ({ en: `${en}: ${pairV[0]} ${trend(pairV, 'en')}`, tr: `${tr}: ${pairV[0]} ${trend(pairV, 'tr')}` });
+  const lines = [
+    { en: `Members: ${s.members} in total, ${s.confirmed} with a confirmed email.`, tr: `Üyeler: toplam ${s.members}, e-postası onaylı ${s.confirmed}.` },
+    line('New members', 'Yeni üyeler', s.newMembers),
+    line('Members who used the site', 'Siteyi kullanan üyeler', s.active),
+    line('New job posts', 'Yeni iş ilanları', s.jobs),
+    line('Job applications', 'İş başvuruları', s.applications),
+    line('New events', 'Yeni etkinlikler', s.events),
+    { en: `Upcoming events: ${s.upcomingEvents}.`, tr: `Yaklaşan etkinlikler: ${s.upcomingEvents}.` },
+    { en: `Emails sent: ${s.mail.sent} (${s.mail.bounced} bounced, ${s.mail.complained} marked as spam).`, tr: `Gönderilen e-postalar: ${s.mail.sent} (${s.mail.bounced} geri döndü, ${s.mail.complained} spam olarak işaretlendi).` }
+  ];
+  const q = await queueCounts().catch(() => null);
+  if (q && (q.held || q.reports || q.grads)) {
+    lines.push({ en: `Waiting for an admin: ${q.held} held post(s), ${q.reports} report(s), ${q.grads} graduate check(s).`, tr: `Yönetici bekleyenler: ${q.held} gönderi, ${q.reports} şikâyet, ${q.grads} mezuniyet doğrulaması.` });
+  }
+  return alertAdmins('weekly', { title: { en: 'Your weekly report', tr: 'Haftalık rapor' }, lines, path: '/admin?tab=analytics' }, { force });
 }
 
 // ---------------------------------------------------------------- 3. confirmation reminders
@@ -304,7 +366,14 @@ function start() {
   // Only with a database: in memory there is no earlier heartbeat to compare with.
   const db = require('../db');
   db.onConnect(() => checkDowntimeAtStart().catch(() => null));
-  timers.push(setInterval(() => { if (db.isDbConnected) Settings.set('heartbeat', Date.now()).catch(() => null); }, HEARTBEAT_MS));
+  const Status = require('./status.service');
+  timers.push(setInterval(() => {
+    if (!db.isDbConnected) return;
+    Settings.set('heartbeat', Date.now()).catch(() => null);
+    Status.beat().catch(() => null);
+  }, HEARTBEAT_MS));
+  db.onConnect(() => Status.beat().catch(() => null));
+  timers.push(setInterval(() => { if (isWeeklyReportTime()) sendWeeklyReport().catch(() => null); }, 30 * 60 * 1000));
   timers.push(setInterval(() => checkDeliveries().catch((err) => { deliveryStats.error = err.message; }), 10 * 60 * 1000));
   timers.push(setInterval(() => { if (isQueueHour()) sendQueueSummary().catch(() => null); }, 30 * 60 * 1000));
   timers.forEach((t) => t.unref());
@@ -322,7 +391,7 @@ async function status() {
 module.exports = {
   checkDeliveries, mapEvent,
   alertAdmins, alertSettings, saveAlertSettings, alertRecipients, noteServerError, checkDowntimeAtStart,
-  sendQueueSummary, queueCounts, isQueueHour,
+  sendQueueSummary, queueCounts, isQueueHour, weeklyStats, sendWeeklyReport, isWeeklyReportTime,
   reminderPreview, startReminders, reminderCandidates, reminderState: () => ({ ...reminder }),
   start, status,
   _reset() { resendKeyRejected = false; recentErrors = []; Object.keys(lastAlert).forEach((k) => delete lastAlert[k]); }

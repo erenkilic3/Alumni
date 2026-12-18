@@ -77,6 +77,11 @@ app.use(require('./middlewares/audit.middleware').auditMiddleware);
 app.use(require('./services/monitor.service').serverErrors);
 // Big public lists are built once and served from memory until anything changes (see the file).
 app.use(require('./middlewares/response-cache').middleware);
+// Site search keeps its lists for a few seconds; any change makes it read them again.
+app.use((req, res, next) => {
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) res.on('finish', () => require('./routes/api-search.routes').forget());
+  next();
+});
 
 // In-memory alumni used only when PostgreSQL is unavailable. No placeholder profiles.
 let mockAlumni = [];
@@ -539,6 +544,9 @@ app.use(require('./routes/api-privacy.routes'));
 app.use(require('./routes/api-branding.routes'));
 app.use(require('./routes/api-held.routes'));
 app.use(require('./routes/api-mail-health.routes'));
+app.use(require('./routes/api-search.routes'));
+app.use(require('./routes/api-passkey.routes'));
+app.use(require('./routes/api-status.routes'));
 app.use(require('./routes/api-applicant-tools.routes'));
 app.use(require('./routes/api-card.routes'));
 app.use(require('./routes/api-security.routes'));
@@ -2362,6 +2370,7 @@ if (require.main === module) {
     require('./services/job-match.service').startReminderSchedule();
     require('./services/digest.service').startDigestSchedule();
     require('./services/mail-health.service').start();
+    require('./services/event-mail.service').start();
   });
 }
 

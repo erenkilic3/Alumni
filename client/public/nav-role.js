@@ -461,6 +461,7 @@
     const links = [];
     if (dashboard) links.push('<a role="menuitem" href="' + dashboard.href + '">' + (role === 'ADMIN' ? 'Admin dashboard' : 'Dashboard') + '</a>');
     links.push('<a role="menuitem" href="/profile">My profile</a>');
+    links.push('<a role="menuitem" href="/search">Search</a>');
     links.push('<a role="menuitem" href="/card">Alumni card</a>');
     links.push('<a role="menuitem" href="/mentorship">Mentorship</a>');
     links.push('<a role="menuitem" href="/referrals">Referrals</a>');
@@ -510,7 +511,7 @@
       '<div class="container site-footer">' +
         '<div class="site-footer-brand"><strong>AlumniSphere</strong>' + footerTagline() + '</div>' +
         '<nav class="site-footer-links" aria-label="Footer">' +
-          '<a href="/">Directory</a><a href="/#jobs">Jobs</a><a href="/integrations">Alumni map</a><a href="/news">Announcements</a><a href="/events">Events</a><a href="/groups">Groups</a><a href="/classes">Classes</a><a href="/stories">Alumni stories</a><a href="/volunteers">Volunteer pool</a><a href="/surveys">Surveys</a><a href="/companies">Companies</a><a href="/give">Give</a><a href="/newsletters">Newsletter</a><a href="/app">Get the app</a><a href="/privacy">Privacy</a>' +
+          '<a href="/">Directory</a><a href="/#jobs">Jobs</a><a href="/integrations">Alumni map</a><a href="/news">Announcements</a><a href="/events">Events</a><a href="/groups">Groups</a><a href="/classes">Classes</a><a href="/stories">Alumni stories</a><a href="/volunteers">Volunteer pool</a><a href="/surveys">Surveys</a><a href="/companies">Companies</a><a href="/give">Give</a><a href="/newsletters">Newsletter</a><a href="/app">Get the app</a><a href="/search">Search</a><a href="/status">Status</a><a href="/privacy">Privacy</a>' +
         '</nav>' +
         '<div class="site-footer-copy">&copy; ' + new Date().getFullYear() + ' AlumniSphere</div>' +
       '</div>';
@@ -717,6 +718,28 @@
       void btn.offsetWidth; // restart the animation
       btn.classList.add('ring');
     }
+  }
+
+  // A search button for everyone (on phones it lives in the account menu / footer instead).
+  function renderSearch() {
+    const right = document.querySelector('.navbar .nav-right');
+    if (!right || right.querySelector('[data-chrome="search"]') || window.location.pathname === '/search') return;
+    const a = document.createElement('a');
+    a.className = 'nav-search';
+    a.href = '/search';
+    a.setAttribute('data-chrome', 'search');
+    a.setAttribute('aria-label', 'Search');
+    a.title = 'Search (/)';
+    a.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+    right.insertBefore(a, right.firstChild);
+    // "/" anywhere (outside a text field) opens search.
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      e.preventDefault();
+      window.location.href = '/search';
+    });
   }
 
   function renderBell(role) {
@@ -947,6 +970,7 @@
     ensureThemeItem();
     renderAccount(user, role);
     renderBell(role);
+    renderSearch();
     renderFooter();
     renderVerifyBanner(user, role);
     showDeletedNotice();

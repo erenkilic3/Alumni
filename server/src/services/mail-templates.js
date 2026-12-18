@@ -153,6 +153,36 @@ function passwordChanged(user, { loginUrl, lang }) {
   };
 }
 
+function newDevice(user, { device, when, ip, notMeUrl, securityUrl, lang }) {
+  lang = norm(lang);
+  const name = firstName(user, lang);
+  const detail = `${esc(device)}<br>${esc(when)}<br>${lang === 'tr' ? 'Ağ adresi' : 'Network address'}: ${esc(ip)}`;
+  if (lang === 'tr') {
+    return {
+      subject: 'AlumniSphere hesabına yeni bir cihazdan giriş yapıldı',
+      text: [`Merhaba ${name},`, '', 'Hesabına daha önce kullanmadığın bir cihazdan giriş yapıldı:', `${device} — ${when} — ağ adresi ${ip}`, '', 'Bu sen değilsen, bu bağlantıyla tüm cihazlardan çıkış yap ve şifreni değiştir:', notMeUrl, '', 'Sendin ise bir şey yapmana gerek yok.'].join('\n'),
+      html: layout({
+        lang, kicker: 'Güvenlik bildirimi', title: 'Yeni bir cihazdan giriş',
+        paragraphs: [`Merhaba ${esc(name)}, hesabına daha önce kullanmadığın bir cihazdan giriş yapıldı:`, `<span style="display:block;padding:12px 14px;background:#f6f7f8;border-radius:8px;color:#111827">${detail}</span>`, '<strong>Bu sen değilsen</strong> aşağıdaki butona bas: tüm cihazlardan çıkış yapılır, sonra yeni bir şifre belirlersin.'],
+        button: { url: notMeUrl, label: 'Ben değildim, hesabımı koru' },
+        note: `Sendin ise bir şey yapmana gerek yok. Oturumlarını <a href="${esc(securityUrl)}" style="color:#245442">güvenlik ayarlarından</a> görebilirsin.`,
+        footer: 'Bu e-posta yalnızca yeni bir cihaz kullanıldığında gönderilir.'
+      })
+    };
+  }
+  return {
+    subject: 'New sign-in to your AlumniSphere account',
+    text: [`Hello ${name},`, '', 'Your account was signed in to from a device you have not used before:', `${device} — ${when} — network address ${ip}`, '', "If this wasn't you, use this link to sign out everywhere and change your password:", notMeUrl, '', 'If it was you, there is nothing to do.'].join('\n'),
+    html: layout({
+      lang, kicker: 'Security notice', title: 'New sign-in from another device',
+      paragraphs: [`Hello ${esc(name)}, your account was signed in to from a device you have not used before:`, `<span style="display:block;padding:12px 14px;background:#f6f7f8;border-radius:8px;color:#111827">${detail}</span>`, "<strong>If this wasn't you</strong>, press the button below: you are signed out everywhere, then you set a new password."],
+      button: { url: notMeUrl, label: "It wasn't me — secure my account" },
+      note: `If it was you, there is nothing to do. You can see where you are signed in under <a href="${esc(securityUrl)}" style="color:#245442">security settings</a>.`,
+      footer: 'This email is only sent when a new device is used.'
+    })
+  };
+}
+
 /**
  * Alert for admins. lines: [{ en, tr }] plain-text sentences.
  * @param {{ kind: string, title: {en,tr}, lines: Array<{en,tr}>, url: string, lang: string }} a
@@ -176,4 +206,4 @@ function adminAlert({ title, lines = [], url, lang }) {
   };
 }
 
-module.exports = { welcome, verify, reset, passwordChanged, adminAlert, layout, esc };
+module.exports = { welcome, verify, reset, passwordChanged, newDevice, adminAlert, layout, esc };

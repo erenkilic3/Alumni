@@ -18,7 +18,7 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const API = (process.env.INTERNAL_API_URL || 'http://localhost:5001').replace(/\/$/, '');
 const SITE = 'AlumniSphere';
 const DEFAULT_DESCRIPTION = 'The alumni network for our graduates and students: find classmates, ask alumni for career advice, and see jobs, internships and events shared by graduates.';
-const PRIVATE_PATHS = ['/admin', '/profile', '/messages', '/alumni-portal', '/student', '/mentorship', '/referrals', '/login', '/register', '/reset-password', '/verify-email', '/invite', '/unsubscribe', '/api/'];
+const PRIVATE_PATHS = ['/admin', '/profile', '/messages', '/alumni-portal', '/student', '/mentorship', '/referrals', '/login', '/register', '/reset-password', '/verify-email', '/invite', '/unsubscribe', '/welcome', '/not-me', '/search', '/api/'];
 
 const cache = new Map();
 function template(file) {
@@ -270,6 +270,7 @@ async function sitemap(req, res) {
     { loc: '/newsletters', freq: 'monthly', priority: '0.5' },
     ...((stories && stories.stories) || []).map((s) => ({ loc: `/stories/${encodeURIComponent(s.id)}`, lastmod: day(s.updatedAt || s.publishedAt), freq: 'monthly', priority: '0.6' })),
     { loc: '/privacy', freq: 'yearly', priority: '0.2' },
+    { loc: '/status', freq: 'daily', priority: '0.1' },
     ...((groups && groups.groups) || []).map((g) => ({ loc: `/groups/${encodeURIComponent(g.id)}`, lastmod: day(g.lastActivityAt || g.updatedAt || g.createdAt), freq: 'weekly', priority: '0.5' })),
     ...((jobs && jobs.jobs) || []).filter((j) => String(j.status || 'ACTIVE').toUpperCase() === 'ACTIVE')
       .map((j) => ({ loc: `/jobs/${encodeURIComponent(j.id)}`, lastmod: day(j.updatedAt || j.createdAt), freq: 'weekly', priority: '0.7' })),

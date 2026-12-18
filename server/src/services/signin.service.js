@@ -30,6 +30,8 @@ async function startSession(req, res, user, method = 'password') {
   });
   const token = issueToken(user, { sid });
   if (res) setSessionCookie(res, token);
+  // A device this member hasn't used before gets a "was this you?" email.
+  await require('./new-device.service').check(req, user, method);
   return token;
 }
 

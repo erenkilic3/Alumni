@@ -19,7 +19,7 @@ const EmailLog = require('../models/email-log.model');
 // Sent even to an address that marked our mail as spam: the member asked for these just now.
 const REQUESTED = ['Password Reset', 'Email Verification', 'Security Alert'];
 // Mass mailings. They stop at 80% of the daily limit so account emails always have room.
-const BULK = ['Newsletter', 'Weekly Digest', 'Verification Reminder'];
+const BULK = ['Newsletter', 'Weekly Digest', 'Verification Reminder', 'Event Reminder', 'Event Feedback'];
 const dailyLimit = () => Math.max(1, Number(process.env.MAIL_DAILY_LIMIT) || 100);
 const startOfDayUtc = () => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); return d; };
 

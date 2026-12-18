@@ -88,6 +88,23 @@
       .ev-detail { grid-template-columns: 1fr; gap: 24px; }
       .ev-grid { grid-template-columns: 1fr; }
     }
+      .fb-card { margin-top: 28px; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface, #fff); }
+    .fb-card h2 { margin: 0 0 12px; font-size: 18px; }
+    .fb-rate { display: flex; flex-direction: row; gap: 4px; }
+    .fb-rate label { cursor: pointer; font-size: 30px; line-height: 1; color: var(--line); }
+    .fb-rate input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    .fb-rate label:has(input:checked), .fb-rate label:has(~ label input:checked) { color: #d4a017; }
+    .fb-rate input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+    .fb-label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 6px; }
+    .fb-card textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface, #fff); color: var(--ink); margin-bottom: 12px; }
+    .fb-avg { margin: 0 0 10px; } .fb-avg strong { font-size: 26px; }
+    .fb-bars { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .fb-bars th { text-align: left; font-weight: 500; width: 44px; padding: 3px 0; white-space: nowrap; }
+    .fb-bars td:last-child { width: 32px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .fb-bar { display: block; height: 8px; border-radius: 4px; background: #d4a017; min-width: 2px; }
+    .fb-comments { list-style: none; padding: 0; margin: 14px 0 0; }
+    .fb-comments li { padding: 8px 0; border-top: 1px solid var(--line); }
+    .fb-stars { color: #d4a017; } .fb-who { color: var(--muted); font-size: 14px; }
   </style>
 </head>
 <body>
@@ -404,6 +421,7 @@
                   ${e.groupId ? `<li>${icon.people}<span><span>Group:</span> <a class="user-content" href="/groups/${encodeURIComponent(e.groupId)}">${esc(e.groupName)}</a></span></li>` : ''}
                 </ul>
                 ${e.description ? `<div class="ev-desc user-content">${esc(e.description)}</div>` : ''}
+                <div id="feedbackSlot"></div>
                 ${e.canManage ? `<div class="ev-form-actions" id="manageRow">
                   <button type="button" class="btn btn-secondary btn-sm" id="editBtn">Edit event</button>
                   <button type="button" class="btn btn-secondary btn-sm" id="deleteBtn">Cancel event</button>
@@ -413,6 +431,8 @@
                 ${token() && !e.canManage ? '<div class="safety-links"><button type="button" id="reportEventBtn">Report event</button></div>' : ''}
               </aside>
             </div>`;
+
+          if (token()) drawFeedback(e);
 
           const reportBtn = document.getElementById('reportEventBtn');
           if (reportBtn) {
@@ -457,6 +477,54 @@
             const res = await call('DELETE', `/api/events/${encodeURIComponent(e.id)}`);
             if (res.ok) location.href = '/events';
             else { del.disabled = false; window.alert(res.data.error || 'Could not cancel the event.'); }
+          });
+        }
+
+        // After the event: "How was it?" for people who went; the organiser sees the answers.
+        async function drawFeedback(e) {
+          const slot = document.getElementById('feedbackSlot');
+          const res = await call('GET', `/api/events/${encodeURIComponent(e.id)}/feedback`);
+          if (!slot || !res.ok || !res.data.ended) return;
+          const d = res.data;
+          let html = '';
+          if (d.summary) {
+            const s = d.summary;
+            const at = (n) => s.byRating[n - 1] || 0; // byRating[0] counts the 1-star ratings
+            const max = Math.max(1, ...[1, 2, 3, 4, 5].map(at));
+            html += `<section class="fb-card" id="feedbackSummary"><h2>Feedback from attendees</h2>` +
+              (s.count
+                ? `<p class="fb-avg"><strong>${esc(s.average.toFixed(1))}</strong> / 5 · <span>${esc(AlumniI18n.t('{n} rating(s)').replace('{n}', s.count))}</span></p>` +
+                  `<table class="fb-bars"><caption class="visually-hidden">Ratings</caption>${[5, 4, 3, 2, 1].map((n) => `<tr data-stars="${n}"><th scope="row">${n} ★</th><td><span class="fb-bar" style="width:${Math.round((at(n) / max) * 100)}%"></span></td><td>${at(n)}</td></tr>`).join('')}</table>` +
+                  (s.comments.length ? `<ul class="fb-comments">${s.comments.slice(0, 20).map((c) => `<li><span class="fb-stars" aria-label="${c.rating} / 5">${'★'.repeat(c.rating)}</span> <span class="user-content">${esc(c.comment)}</span>${c.name ? ` <span class="fb-who user-content">— ${esc(c.name)}</span>` : ''}</li>`).join('')}</ul>` : '')
+                : '<p class="side-note">No ratings yet. Attendees get an email asking how it was.</p>') +
+              `</section>`;
+          }
+          if (d.canRate) {
+            const pre = Number(new URLSearchParams(location.search).get('rate')) || (d.mine && d.mine.rating) || 0;
+            html += `<section class="fb-card" id="feedback"><h2>How was it?</h2>
+              <form id="fbForm" novalidate>
+                <div class="fb-rate" role="radiogroup" aria-label="${esc(AlumniI18n.t('Your rating'))}">${[1, 2, 3, 4, 5].map((n) => `<label><input type="radio" name="fbRating" value="${n}"${n === pre ? ' checked' : ''}><span aria-hidden="true">★</span><span class="visually-hidden">${n} / 5</span></label>`).join('')}</div>
+                <label for="fbComment" class="fb-label">Anything the organiser should know? (optional)</label>
+                <textarea id="fbComment" maxlength="1000" rows="3">${esc((d.mine && d.mine.comment) || '')}</textarea>
+                <button type="submit" class="btn btn-primary btn-sm">${d.mine ? 'Update my rating' : 'Send'}</button>
+                <p class="side-note" id="fbMsg" role="status">${d.mine ? esc(AlumniI18n.t('Thanks, your rating is saved.')) : ''}</p>
+              </form></section>`;
+          }
+          slot.innerHTML = html;
+          const form = document.getElementById('fbForm');
+          if (!form) return;
+          if (location.hash === '#feedback') form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          form.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const picked = form.querySelector('input[name=fbRating]:checked');
+            const msg = document.getElementById('fbMsg');
+            if (!picked) { msg.textContent = AlumniI18n.t('Choose a rating from 1 to 5.'); return; }
+            const btn = form.querySelector('button[type=submit]');
+            btn.disabled = true;
+            const r = await call('PUT', `/api/events/${encodeURIComponent(e.id)}/feedback`, { rating: Number(picked.value), comment: document.getElementById('fbComment').value.trim() });
+            btn.disabled = false;
+            msg.textContent = AlumniI18n.t(r.ok ? 'Thanks, your rating is saved.' : (r.data.error || 'Something went wrong. Please try again.'));
+            if (r.ok) { btn.textContent = AlumniI18n.t('Update my rating'); if (e.canManage) drawFeedback(e); }
           });
         }
 

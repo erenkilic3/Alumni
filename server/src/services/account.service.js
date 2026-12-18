@@ -97,6 +97,8 @@ async function exportData(userId) {
   }));
   const notificationPrefs = await NotificationPrefs.get(user.id).catch(() => null);
   const sessions = (await Sessions.listForUser(user.id).catch(() => [])).map((x) => ({ method: x.method, ip: x.ip, userAgent: x.userAgent, createdAt: x.createdAt, lastSeenAt: x.lastSeenAt }));
+  const knownDevices = await require('./new-device.service').KnownDevices.list(user.id).catch(() => []);
+  const passkeys = (await require('../models/passkey.model').listForUser(user.id).catch(() => [])).map((p) => ({ name: p.name, createdAt: p.createdAt, lastUsedAt: p.lastUsedAt }));
   const mfa = await Mfa.get(user.id).catch(() => null);
   const groupData = await Groups.exportFor(user.id).catch(() => ({ groups: [], posts: [] }));
   const stories = await Stories.listForUser(user.id).catch(() => []);
@@ -136,7 +138,7 @@ async function exportData(userId) {
     volunteerOffer: volunteerOffer ? { kinds: volunteerOffer.kinds, topics: volunteerOffer.topics, availability: volunteerOffer.availability, note: volunteerOffer.note, updatedAt: volunteerOffer.updatedAt } : null,
     postsWaitingForReview: heldPosts.map((h) => ({ kind: h.kind, content: h.payload, status: h.status, createdAt: h.createdAt, decidedAt: h.decidedAt })),
     notificationPrefs,
-    signIn: { twoStep: Boolean(mfa && mfa.enabledAt), twoStepSince: mfa ? mfa.enabledAt : null, sessions },
+    signIn: { twoStep: Boolean(mfa && mfa.enabledAt), twoStepSince: mfa ? mfa.enabledAt : null, sessions, knownDevices, passkeys },
     notifications
   };
 }
@@ -188,6 +190,9 @@ async function deleteAccount(userId) {
   await donations().forgetUser(user.id).catch(() => null);
   await Sessions.deleteForUser(user.id).catch(() => null);
   await Mfa.deleteForUser(user.id).catch(() => null);
+  await require('./new-device.service').KnownDevices.forget(user.id).catch(() => null);
+  await require('./event-mail.service').Store.deleteForUser(user.id).catch(() => null);
+  await require('../models/passkey.model').deleteForUser(user.id).catch(() => null);
   require('./realtime.service').forget(user.id);
   await UserModel.delete(user.id);
   if (UserModel.passwordHashes) UserModel.passwordHashes.delete(String(user.id));

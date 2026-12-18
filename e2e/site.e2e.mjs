@@ -1652,7 +1652,7 @@ scenario('sign-up email confirmation: a new member lands on "check your inbox", 
   await page.waitFor(`location.pathname === '/verify-email' && /Check your inbox/.test(document.querySelector('h1')?.textContent || '')`, { timeout: 15000, message: 'check-your-inbox screen after sign-up' });
   assert.match(await page.eval(`document.getElementById('vSent').innerText`), new RegExp(`new\\.${tag}@gmial`));
   assert.match(await page.eval(`document.getElementById('vResend').textContent`), /Resend in \d+ s/, 'first resend waits a minute');
-  assert.match(await page.eval(`document.getElementById('vSkip').getAttribute('href')`), /^\/student/);
+  assert.match(await page.eval(`document.getElementById('vSkip').getAttribute('href')`), /^\/welcome\?next=%2Fstudent/);
 
   // The typo is fixed here; a new link goes to the right address.
   await page.eval(`document.getElementById('vChange').open = true, true`);
@@ -1668,15 +1668,15 @@ scenario('sign-up email confirmation: a new member lands on "check your inbox", 
   const done = await api('POST', '/api/verify-email', { body: { token } });
   assert.equal(done.status, 200, done.text);
   await page.waitFor(`/Email confirmed/.test(document.querySelector('h1')?.textContent || '')`, { timeout: 15000, message: 'confirmed without reloading' });
-  assert.match(await page.eval(`document.getElementById('vGo').getAttribute('href')`), /^\/student/);
+  assert.match(await page.eval(`document.getElementById('vGo').getAttribute('href')`), /^\/welcome\?next=%2Fstudent/);
   assert.equal(await page.eval(`JSON.parse(localStorage.getItem('alumni_auth_user')).emailVerified`), true);
 });
 
 scenario('accessibility: pages have names for every control, alt text, a language and enough contrast, in both themes', async (page) => {
   const student = verified(await member('STUDENT', { name: 'Ada Erişim' }));
   const runs = [
-    [null, ['/', '/news', '/events', '/groups', '/classes', '/stories', '/volunteers', '/give', '/newsletters', '/app', '/integrations', '/login', '/register', '/reset-password', '/privacy', '/card/verify/bad.token', '/nope']],
-    [student, ['/student', '/verify-email?sent=1', '/profile', '/messages', '/mentorship', '/referrals', '/groups', '/surveys', '/volunteers', '/card']],
+    [null, ['/', '/news', '/events', '/groups', '/classes', '/stories', '/volunteers', '/give', '/newsletters', '/app', '/integrations', '/login', '/register', '/reset-password', '/privacy', '/card/verify/bad.token', '/nope', '/search?q=ay', '/status', '/not-me?token=x']],
+    [student, ['/welcome?again=1', '/student', '/verify-email?sent=1', '/profile', '/messages', '/mentorship', '/referrals', '/groups', '/surveys', '/volunteers', '/card']],
     [admin, ['/admin', '/admin?tab=system', '/admin?tab=reports', '/admin?tab=verifications', '/admin/mail', '/alumni-portal', '/surveys?new=1', '/give?new=1', '/newsletters?new=1', '/companies']]
   ];
   const failures = [];
@@ -1791,4 +1791,141 @@ scenario('school branding: an admin sets the name, tagline, colours and logo; pa
     if (Date.now() > until) throw new Error('defaults never came back');
     await new Promise((r) => setTimeout(r, 400));
   }
+});
+
+scenario('site search: the header button and "/" open search; Turkish letters are optional; results are grouped and link to their pages', async (page) => {
+  const tag = Date.now().toString(36);
+  const alumna = verified(await member('ALUMNI', { name: `Şükriye Öztürkoğlu ${tag}` }));
+  await page.signIn(alumna);
+  await page.goto('/news');
+  await page.waitFor(`document.querySelector('.navbar [data-chrome="search"]')`, { message: 'search button in the header' });
+  await page.eval(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true })), true`);
+  await page.waitFor(`location.pathname === '/search'`, { message: '"/" opens search' });
+  await page.waitFor(`document.activeElement && document.activeElement.id === 'q'`, { message: 'search box focused' });
+  await page.fill('#q', `sukriye ozturkoglu ${tag}`);
+  await page.waitFor(`document.querySelector('.search-group .search-item')`, { message: 'a result' });
+  const first = await page.eval(`(() => { const a = document.querySelector('.search-group .search-item'); return { href: a.getAttribute('href'), text: a.textContent, mark: a.querySelectorAll('mark').length }; })()`);
+  assert.match(first.href, /^\/people\//);
+  assert.match(first.text, /Şükriye Öztürkoğlu/);
+  assert.ok(first.mark >= 2, 'typed words highlighted');
+  assert.match(await page.eval(`location.search`), /q=sukriye/, 'the address keeps the search');
+  await page.click('[data-type="people"]');
+  await page.waitFor(`document.querySelector('[data-type="people"][aria-pressed="true"]')`, { message: 'people tab' });
+  await page.fill('#q', 'zzqqxx-nothing');
+  await page.waitFor(`/Nothing found/.test(document.getElementById('results').textContent)`, { message: 'empty state' });
+});
+
+scenario('welcome steps: a new graduate adds work details and skills, joins a group, and is not asked again', async (page) => {
+  const tag = Date.now().toString(36);
+  const owner = verified(await member('ALUMNI', { name: 'Grup Sahibi' }));
+  const g = await api('POST', '/api/groups', { token: owner.token, body: { name: `Istanbul graduates ${tag}`, kind: 'city', description: 'Meetups in Istanbul.' } });
+  assert.equal(g.status, 201, g.text);
+  const alumna = verified(await member('ALUMNI', { name: 'Yeni Mezun' }));
+  await page.signIn(alumna);
+  await page.goto('/welcome?next=%2Falumni-portal');
+  await page.waitFor(`/Add a photo/.test(document.querySelector('h1')?.textContent || '')`, { message: 'photo step' });
+  await page.click('#wzSkip');
+  await page.waitFor(`document.getElementById('wzRole')`, { message: 'work step' });
+  await page.fill('#wzRole', 'Data Engineer');
+  await page.fill('#wzCompany', `Acme ${tag}`);
+  await page.fill('#wzCity', 'Istanbul');
+  await page.eval(`document.getElementById('wzIndustry').value = 'Software & Internet', true`);
+  await page.click('#wzNext');
+  await page.waitFor(`document.getElementById('wzSkills')`, { message: 'skills step' });
+  await page.fill('#wzSkills', 'Python, SQL');
+  await page.eval(`document.getElementById('wzMentor').checked = true, true`);
+  await page.click('#wzNext');
+  await page.waitFor(`document.querySelector('[data-g]')`, { message: 'group suggestions' });
+  const firstName = await page.eval(`document.querySelector('.wz-group strong').textContent`);
+  assert.match(firstName, /Istanbul/i, 'a group for their city is suggested first');
+  const sel = `[data-g="${g.json.group.id}"]`;
+  await page.click(sel);
+  await page.waitFor(`document.querySelector('${sel}[aria-pressed="true"]')`, { message: 'joined' });
+  await page.click('#wzNext');
+  await page.waitFor(`/all set/.test(document.querySelector('h1')?.textContent || '')`, { message: 'done screen' });
+  assert.equal(await page.eval(`document.getElementById('wzGo').getAttribute('href')`), '/alumni-portal');
+
+  const mine = await api('GET', `/api/users/${alumna.user.id}/alumni`, { token: alumna.token });
+  assert.equal(mine.json.alumni.role, 'Data Engineer');
+  assert.equal(mine.json.alumni.location, 'Istanbul');
+  assert.equal(mine.json.alumni.isMentor, true);
+  const joined = await api('GET', '/api/groups?mine=1', { token: alumna.token });
+  assert.ok(joined.json.groups.some((x) => x.id === g.json.group.id), 'member of the group');
+
+  await page.goto('/welcome?next=%2Falumni-portal');
+  await page.waitFor(`location.pathname === '/alumni-portal'`, { message: 'not shown twice' });
+});
+
+scenario('passkeys: add one in the profile, then sign in with it from the sign-in page', async (page) => {
+  await page.send('WebAuthn.enable', { enableUI: false });
+  await page.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  const student = verified(await member('STUDENT', { name: 'Pasa Anahtar' }));
+  await page.signIn(student);
+  await page.goto('/profile');
+  await page.waitFor(`document.getElementById('passkeyBox') && !document.getElementById('passkeyBox').hidden`, { timeout: 12000, message: 'passkey box' });
+  assert.match(await page.text('#passkeyList'), /no passkeys yet/);
+  await page.click('#addPasskey');
+  await page.waitFor(`document.querySelector('[data-passkey-remove]')`, { timeout: 12000, message: 'passkey listed' });
+  assert.match(await page.text('#securityMsg'), /Passkey added/);
+
+  await api('POST', '/api/logout', { token: student.token });
+  await page.eval(`localStorage.removeItem('alumni_auth_token'); localStorage.removeItem('alumni_auth_user'); true`);
+  await page.goto('/login');
+  await page.waitFor(`!document.getElementById('passkeyLoginBtn').hidden`, { message: 'passkey button' });
+  await page.click('#passkeyLoginBtn');
+  await page.waitFor(`location.pathname === '/student'`, { timeout: 12000, message: 'signed in with the passkey' });
+  assert.equal(await page.eval(`JSON.parse(localStorage.getItem('alumni_auth_user')).email`), student.email);
+});
+
+scenario('status page: 90 daily bars with a table, the overall state and outages', async (page) => {
+  await page.goto('/status');
+  await page.waitFor(`document.querySelectorAll('.st-bars i').length === 90`, { message: '90 bars' });
+  assert.match(await page.text('.st-banner strong'), /working|slow|down/);
+  assert.match(await page.text('#st'), /Recent outages/);
+  const s = await api('GET', '/api/status');
+  assert.equal(s.status, 200);
+  assert.equal(s.json.days.length, 90);
+});
+
+scenario('"wasn\'t me" link: signs out every device and points to a new password; a bad link says so', async (page) => {
+  const crypto = await import('node:crypto');
+  const student = verified(await member('STUDENT', { name: 'Ben Değil' }));
+  const payload = Buffer.from(JSON.stringify({ uid: String(student.user.id), exp: Date.now() + 3600e3 })).toString('base64url');
+  const mac = crypto.createHmac('sha256', 'e2e-secret-e2e-secret-e2e-secret-0001').update('not-me.' + payload).digest('base64url');
+  await page.goto('/not-me?token=bad.token');
+  await page.click('#nmGo');
+  await page.waitFor(`/expired/.test(document.getElementById('nmMsg').textContent)`, { message: 'bad link message' });
+  await page.goto(`/not-me?token=${payload}.${mac}`);
+  assert.equal(await page.eval(`location.search`), '', 'token taken out of the address');
+  await page.click('#nmGo');
+  await page.waitFor(`/signed out/.test(document.querySelector('h1').textContent)`, { message: 'signed out' });
+  assert.match(await page.eval(`document.querySelector('.nm a.btn').getAttribute('href')`), /^\/reset-password/);
+  assert.equal((await api('GET', '/api/me', { token: student.token })).status, 401, 'old session no longer works');
+});
+
+scenario('event feedback: after the event an attendee rates it from the email link, and the organiser sees the summary', async (page) => {
+  const host = verified(await member('ALUMNI', { name: 'Etkinlik Sahibi' }));
+  const guest = verified(await member('STUDENT', { name: 'Katılımcı Öğrenci' }));
+  const made = await api('POST', '/api/events', { token: host.token, body: { title: 'Short meetup', startsAt: new Date(Date.now() - 60e3).toISOString(), endsAt: new Date(Date.now() + 4000).toISOString(), location: 'Cafe' } });
+  assert.equal(made.status, 201, made.text);
+  const id = made.json.event.id;
+  const rsvp = await api('POST', `/api/events/${id}/rsvp`, { token: guest.token });
+  assert.ok(rsvp.status < 300, rsvp.text);
+  await new Promise((r) => setTimeout(r, 4500));
+  await page.signIn(guest);
+  await page.goto(`/events/${id}?rate=4#feedback`);
+  await page.waitFor(`document.getElementById('fbForm')`, { message: 'feedback form' });
+  assert.equal(await page.eval(`document.querySelector('input[name=fbRating]:checked').value`), '4', 'rating from the email link is preselected');
+  await page.fill('#fbComment', 'Great talk, more like this.');
+  await page.eval(`document.getElementById('fbForm').requestSubmit(), true`);
+  await page.waitFor(`/saved/.test(document.getElementById('fbMsg').textContent)`, { message: 'saved' });
+
+  await page.signIn(host);
+  await page.goto(`/events/${id}`);
+  await page.waitFor(`document.getElementById('feedbackSummary')`, { message: 'organiser summary' });
+  const text = await page.text('#feedbackSummary');
+  assert.match(text, /4\.0/);
+  assert.match(text, /Great talk/);
+  assert.equal(await page.eval(`document.querySelector('#feedbackSummary tr[data-stars="4"] td:last-child').textContent`), '1', 'the rating is counted on the 4-star row');
+  assert.equal(await page.eval(`document.querySelector('#feedbackSummary tr[data-stars="3"] td:last-child').textContent`), '0');
 });

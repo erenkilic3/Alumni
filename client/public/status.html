@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#111418">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <title>System status — AlumniSphere</title>
+  <meta name="description" content="Live status and 90-day uptime of AlumniSphere.">
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/fonts/inter.css">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    .st-page { flex: 1 0 auto; padding: 40px 0 80px; }
+    .st { max-width: 860px; margin: 0 auto; }
+    .st h1 { margin: 0 0 20px; font-size: clamp(28px, 3.4vw, 38px); letter-spacing: -0.02em; }
+    .st-banner { display: flex; gap: 14px; align-items: center; padding: 18px 20px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface, #fff); }
+    .st-banner .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+    .st-banner strong { font-size: 18px; display: block; }
+    .st-banner span { color: var(--muted); font-size: 14px; }
+    .ok .dot { background: #1f8a4c; box-shadow: 0 0 0 4px rgba(31,138,76,.15); }
+    .degraded .dot { background: #c27c0e; box-shadow: 0 0 0 4px rgba(194,124,14,.15); }
+    .down .dot { background: #b42318; box-shadow: 0 0 0 4px rgba(180,35,24,.15); }
+    .st-card { margin-top: 24px; padding: 20px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface, #fff); }
+    .st-card h2 { font-size: 16px; margin: 0 0 4px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .st-card h2 .pct { font-variant-numeric: tabular-nums; }
+    .st-bars { display: flex; gap: 2px; height: 34px; align-items: stretch; margin: 14px 0 6px; }
+    .st-bars i { flex: 1; border-radius: 2px; background: #1f8a4c; min-width: 2px; }
+    .st-bars i.mid { background: #c27c0e; }
+    .st-bars i.bad { background: #b42318; }
+    .st-bars i.none { background: var(--line); }
+    .st-bars i:hover, .st-bars i:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+    .st-axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; }
+    .st-tip { min-height: 20px; color: var(--muted); font-size: 14px; margin: 8px 0 0; font-variant-numeric: tabular-nums; }
+    .st-legend { display: flex; gap: 16px; flex-wrap: wrap; color: var(--muted); font-size: 13px; margin-top: 10px; }
+    .st-legend b { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+    .st-list { list-style: none; padding: 0; margin: 12px 0 0; }
+    .st-list li { padding: 10px 0; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .st-list li:first-child { border-top: 0; }
+    .st-meta { color: var(--muted); font-size: 13px; margin-top: 18px; }
+    .st table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 10px; }
+    .st td, .st th { text-align: left; padding: 6px 8px; border-top: 1px solid var(--line); }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="st-page">
+    <div class="container st">
+      <h1>System status</h1>
+      <div id="st" aria-live="polite"><p>Loading…</p></div>
+    </div>
+  </main>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const t = (s) => (window.AlumniI18n ? window.AlumniI18n.t(s) : s);
+      const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const lang = () => document.documentElement.lang || 'en';
+      const day = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString(lang(), { day: 'numeric', month: 'short', year: 'numeric' });
+      const at = (iso) => new Date(iso).toLocaleString(lang(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const pct = (v) => (v == null ? '—' : (Math.floor(v * 100) / 100).toFixed(2) + '%');
+      const root = document.getElementById('st');
+
+      async function load() {
+        let r;
+        try { r = await fetch(API_BASE + '/api/status', { cache: 'no-store' }).then((x) => { if (!x.ok) throw new Error(); return x.json(); }); }
+        catch (_) {
+          root.innerHTML = `<div class="st-banner down"><span class="dot"></span><div><strong>${esc(t('The site is not responding'))}</strong><span>${esc(t('We are looking into it. This page checks again every minute.'))}</span></div></div>`;
+          return;
+        }
+        const s = r;
+        const kind = s.status === 'operational' ? 'ok' : s.status === 'down' ? 'down' : 'degraded';
+        const title = kind === 'ok' ? 'All systems are working' : kind === 'down' ? 'The site is down' : 'Some parts are slow or unavailable';
+        const sub = kind === 'ok' ? 'Website, sign-in, database and email are running normally.' : s.database === false ? 'The database is not reachable; some pages may not load.' : 'We are looking into it.';
+        const days = s.days || [];
+        const tracked = days.filter((d) => d.uptime != null);
+        const bars = days.map((d, i) => {
+          const c = d.uptime == null ? 'none' : d.uptime >= 99.9 ? '' : d.uptime >= 95 ? 'mid' : 'bad';
+          const label = day(d.day) + ': ' + (d.uptime == null ? t('no data') : pct(d.uptime));
+          return `<i class="${c}" tabindex="0" data-i="${i}" title="${esc(label)}" aria-label="${esc(label)}"></i>`;
+        }).join('');
+        const incidents = (s.incidents || []);
+        root.innerHTML =
+          `<div class="st-banner ${kind}"><span class="dot" aria-hidden="true"></span><div><strong>${esc(t(title))}</strong><span>${esc(t(sub))}</span></div></div>` +
+          `<section class="st-card"><h2><span>${esc(t('Uptime, last 90 days'))}</span><span class="pct">${pct(s.uptime90)}</span></h2>` +
+          `<div class="st-bars" role="img" aria-label="${esc(t('Daily uptime for the last 90 days. A table follows.'))}">${bars}</div>` +
+          `<div class="st-axis"><span>${days[0] ? esc(day(days[0].day)) : ''}</span><span>${esc(t('Today'))}</span></div>` +
+          `<p class="st-tip" id="stTip">${esc(t('Point at a day to see its uptime.'))}</p>` +
+          `<div class="st-legend"><span><b style="background:#1f8a4c"></b>${esc(t('Up all day'))}</span><span><b style="background:#c27c0e"></b>${esc(t('Short outage'))}</span><span><b style="background:#b42318"></b>${esc(t('Long outage'))}</span><span><b style="background:var(--line)"></b>${esc(t('No data yet'))}</span></div>` +
+          `<details style="margin-top:12px"><summary>${esc(t('Show as a table'))}</summary><table><thead><tr><th>${esc(t('Day'))}</th><th>${esc(t('Uptime'))}</th></tr></thead><tbody>${tracked.slice().reverse().map((d) => `<tr><td>${esc(day(d.day))}</td><td>${pct(d.uptime)}</td></tr>`).join('') || `<tr><td colspan="2">${esc(t('No data yet'))}</td></tr>`}</tbody></table></details></section>` +
+          `<section class="st-card"><h2><span>${esc(t('Recent outages'))}</span></h2>` +
+          (incidents.length
+            ? `<ul class="st-list">${incidents.map((x) => `<li><span>${esc(at(x.startedAt))}${x.endedAt ? ' – ' + esc(at(x.endedAt)) : ''}</span><span>${esc(t('{n} min').replace('{n}', x.minutes))}</span></li>`).join('')}</ul>`
+            : `<p style="margin:8px 0 0;color:var(--muted)">${esc(t('No outages recorded in the last 90 days.'))}</p>`) +
+          `</section>` +
+          `<p class="st-meta">${esc(t('Checked {time}. This page refreshes every minute.').replace('{time}', at(s.checkedAt || Date.now())))}${s.trackingSince ? ' ' + esc(t('Tracking since {day}.').replace('{day}', day(String(s.trackingSince).slice(0, 10)))) : ''}</p>`;
+        const tip = document.getElementById('stTip');
+        root.querySelectorAll('.st-bars i').forEach((el) => {
+          const show = () => { tip.textContent = el.getAttribute('aria-label'); };
+          el.addEventListener('mouseenter', show);
+          el.addEventListener('focus', show);
+        });
+      }
+      load();
+      setInterval(load, 60000);
+    })();
+  </script>
+</body>
+</html>

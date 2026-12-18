@@ -14,6 +14,7 @@ const { verifyPassword } = require('../utils/password');
  * Sign-in security.
  *
  *   POST   /api/login/2fa                        { mfaToken, code }  second step of signing in
+ *   POST   /api/security/not-me                  { token }  from the new-device email: sign out everywhere
  *   GET    /api/me/security                      two-step status and where the member is signed in
  *   POST   /api/me/2fa/setup                     { password }  new secret + otpauth link (not on yet)
  *   POST   /api/me/2fa/enable                    { code }  turns it on, returns recovery codes (shown once)
@@ -29,16 +30,7 @@ const bad = (res, error, status = 400) => res.status(status).json({ success: fal
 const mfaLimit = rateLimit({ name: 'mfa', windowMs: 15 * 60 * 1000, max: 30 });
 const setupLimit = rateLimit({ name: 'mfa-setup', windowMs: 15 * 60 * 1000, max: 20 });
 
-/** "Chrome on macOS" from a user agent string. */
-function device(ua) {
-  const s = String(ua || '');
-  if (!s) return 'Unknown device';
-  const browser = /Edg\//.test(s) ? 'Edge' : /OPR\//.test(s) ? 'Opera' : /Firefox\//.test(s) ? 'Firefox'
-    : /Chrome\//.test(s) ? 'Chrome' : /Safari\//.test(s) ? 'Safari' : /curl|node|undici/i.test(s) ? 'App' : 'Browser';
-  const os = /iPhone|iPad/.test(s) ? 'iOS' : /Android/.test(s) ? 'Android' : /Mac OS X|Macintosh/.test(s) ? 'macOS'
-    : /Windows/.test(s) ? 'Windows' : /Linux/.test(s) ? 'Linux' : '';
-  return os ? `${browser} on ${os}` : browser;
-}
+const { device } = require('../utils/device');
 
 /** Members who have a password must give it again for these changes. */
 async function passwordOk(user, password) {
@@ -55,6 +47,19 @@ router.post('/api/login/2fa', mfaLimit, async (req, res, next) => {
     if (out.error) return bad(res, out.error, out.status);
     const alumniProfile = await AlumniModel.findByUserId(out.user.id).catch(() => null);
     return res.json({ success: true, token: out.token, user: out.user, alumniProfile, recoveryLeft: out.recoveryLeft });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// "It wasn't me" from the new sign-in email: no sign-in needed (whoever has the email can do it).
+const notMeLimit = rateLimit({ name: 'not-me', windowMs: 15 * 60 * 1000, max: 10 });
+router.post('/api/security/not-me', notMeLimit, async (req, res, next) => {
+  try {
+    const out = await require('../services/new-device.service').notMe(req.body && req.body.token);
+    if (!out.ok) return bad(res, 'This link has expired. Sign in and use “Sign out everywhere else” in your security settings.');
+    clearSessionCookie(res);
+    return res.json({ success: true, email: out.user.email });
   } catch (err) {
     return next(err);
   }

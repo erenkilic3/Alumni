@@ -1132,3 +1132,8 @@ h1, h2, .hero-title { text-wrap: balance; }
 .profile-nudge-close { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 22px; cursor: pointer; }
 .profile-nudge-close:hover { background: var(--surface-tint); color: var(--ink); }
 .verify-change { text-decoration: none; display: inline-flex; align-items: center; }
+
+/* Search button in the header (phones reach search from the account menu and the footer). */
+.navbar .nav-search { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
+.navbar .nav-search:hover { color: var(--ink); background: var(--surface-tint, rgba(0,0,0,.04)); }
+@media (max-width: 560px) { .navbar .nav-search { display: none; } }

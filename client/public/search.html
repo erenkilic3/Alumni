@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <script src="/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#111418">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <title>Search — AlumniSphere</title>
+  <meta name="description" content="Search the alumni directory, jobs, events, groups, stories and companies.">
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/fonts/inter.css">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site-chrome.css">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('alumni_theme') || 'light');</script>
+  <style>
+    .search-page { flex: 1 0 auto; padding: 40px 0 80px; }
+    .search-page h1 { margin: 0 0 18px; font-size: clamp(28px, 3.4vw, 38px); letter-spacing: -0.02em; }
+    .search-box { position: relative; max-width: 720px; }
+    .search-box svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+    .search-box input { width: 100%; padding: 14px 16px 14px 44px; font: inherit; font-size: 17px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface, #fff); color: var(--ink); }
+    .search-box input:focus { outline: 2px solid var(--accent, #8b2635); outline-offset: 1px; }
+    .search-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 8px; }
+    .search-tabs button { border: 1px solid var(--line); background: var(--surface, #fff); color: var(--ink); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+    .search-tabs button[aria-pressed="true"] { background: var(--ink); color: var(--paper, #fff); border-color: var(--ink); }
+    .search-tabs .n { opacity: .7; margin-left: 4px; }
+    .search-hint { color: var(--muted); margin: 18px 0 0; }
+    .search-group { margin: 28px 0 0; max-width: 720px; }
+    .search-group h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 8px; display: flex; justify-content: space-between; align-items: baseline; }
+    .search-group h2 button { text-transform: none; letter-spacing: 0; font-size: 13px; border: 0; background: none; color: var(--accent, #8b2635); cursor: pointer; font-weight: 600; }
+    .search-item { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 10px; color: inherit; text-decoration: none; }
+    .search-item:hover, .search-item:focus-visible { background: var(--surface-tint, rgba(0,0,0,.04)); }
+    .search-item .av { width: 36px; height: 36px; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--surface-tint, #eef0f2); color: var(--muted); font-weight: 600; font-size: 13px; overflow: hidden; }
+    .search-item .av img { width: 100%; height: 100%; object-fit: cover; }
+    .search-item strong { display: block; font-weight: 600; }
+    .search-item span.sub { display: block; color: var(--muted); font-size: 14px; margin-top: 2px; }
+    .search-item mark { background: rgba(214, 170, 40, .28); color: inherit; border-radius: 2px; }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a class="brand" href="/" aria-label="AlumniSphere home">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <span class="brand-title">AlumniSphere</span>
+      </a>
+      <nav class="primary-nav" data-dynamic-nav="true" aria-label="Primary navigation"></nav>
+      <div class="nav-right"></div>
+    </div>
+  </header>
+
+  <main class="search-page">
+    <div class="container">
+      <h1>Search</h1>
+      <form class="search-box" id="searchForm" role="search">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <label class="visually-hidden" for="q">Search people, jobs, events, groups, stories and companies</label>
+        <input id="q" name="q" type="search" autocomplete="off" placeholder="People, jobs, events, groups, companies…" maxlength="100">
+      </form>
+      <div class="search-tabs" id="tabs" role="group" aria-label="Show results for" hidden></div>
+      <div id="results" aria-live="polite"><p class="search-hint">Type at least two letters. Turkish letters don't matter: “ozturk” finds “Öztürk”.</p></div>
+    </div>
+  </main>
+
+  <footer class="footer"></footer>
+  <script src="/nav-role.js"></script>
+  <script>
+    (function () {
+      const API_BASE = ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port === '3000') ? 'http://localhost:5001' : '';
+      const t = (s) => (window.AlumniI18n ? window.AlumniI18n.t(s) : s);
+      const input = document.getElementById('q');
+      const results = document.getElementById('results');
+      const tabs = document.getElementById('tabs');
+      const GROUPS = [['people', 'People'], ['jobs', 'Jobs'], ['events', 'Events'], ['groups', 'Groups'], ['companies', 'Companies'], ['stories', 'Stories']];
+      let type = new URLSearchParams(location.search).get('type') || 'all';
+      if (!GROUPS.some((g) => g[0] === type)) type = 'all';
+      input.value = new URLSearchParams(location.search).get('q') || '';
+
+      const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const fold = (s) => String(s || '').replace(/[İIı]/g, 'i').toLowerCase().replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c');
+      // Highlight the typed words in a name, Turkish letters or not.
+      function mark(text, words) {
+        const raw = String(text || '');
+        const f = fold(raw);
+        const hits = [];
+        words.forEach((w) => { let i = f.indexOf(w); while (w && i >= 0) { hits.push([i, i + w.length]); i = f.indexOf(w, i + w.length); } });
+        if (!hits.length || f.length !== raw.length) return esc(raw);
+        hits.sort((a, b) => a[0] - b[0]);
+        let out = ''; let pos = 0;
+        hits.forEach(([a, b]) => { if (a < pos) return; out += esc(raw.slice(pos, a)) + '<mark>' + esc(raw.slice(a, b)) + '</mark>'; pos = b; });
+        return out + esc(raw.slice(pos));
+      }
+      const initials = (n) => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
+      const when = (iso) => new Date(iso).toLocaleDateString(document.documentElement.lang || 'en', { day: 'numeric', month: 'short', year: 'numeric' });
+
+      function item(kind, x, words) {
+        const icon = kind === 'people'
+          ? (x.avatar ? `<span class="av"><img src="${esc(API_BASE + x.avatar)}" alt=""></span>` : `<span class="av" aria-hidden="true">${esc(initials(x.title))}</span>`)
+          : `<span class="av" aria-hidden="true">${{ jobs: '💼', events: '📅', groups: '👥', companies: '🏢', stories: '📖' }[kind]}</span>`;
+        const sub = kind === 'events' && x.startsAt ? [when(x.startsAt), x.sub].filter(Boolean).join(' · ')
+          : kind === 'companies' ? t('{n} graduate(s) work here').replace('{n}', x.count)
+          : x.sub;
+        return `<a class="search-item" href="${esc(x.url)}">${icon}<span><strong data-no-i18n>${mark(x.title, words)}</strong>${sub ? `<span class="sub" data-no-i18n>${esc(sub)}</span>` : ''}</span></a>`;
+      }
+
+      let seq = 0;
+      let timer = null;
+      async function run() {
+        const q = input.value.trim();
+        const url = new URL(location.href);
+        if (q) url.searchParams.set('q', q); else url.searchParams.delete('q');
+        if (type !== 'all') url.searchParams.set('type', type); else url.searchParams.delete('type');
+        history.replaceState(null, '', url.pathname + url.search);
+        if (q.replace(/\s/g, '').length < 2) {
+          tabs.hidden = true;
+          results.innerHTML = `<p class="search-hint">${esc(t("Type at least two letters. Turkish letters don't matter: “ozturk” finds “Öztürk”."))}</p>`;
+          return;
+        }
+        const mine = ++seq;
+        try {
+          // Counts for every kind come from the "all" search; a single kind gets the long list.
+          const all = await fetch(API_BASE + '/api/search?q=' + encodeURIComponent(q) + '&limit=5').then((r) => r.json());
+          const one = type === 'all' ? null : await fetch(API_BASE + '/api/search?q=' + encodeURIComponent(q) + '&type=' + type + '&limit=50').then((r) => r.json());
+          if (mine !== seq) return;
+          const words = fold(q).split(/\s+/).filter(Boolean);
+          tabs.hidden = false;
+          tabs.innerHTML = `<button type="button" data-type="all" aria-pressed="${type === 'all'}">${esc(t('All'))}<span class="n">${all.total}</span></button>` +
+            GROUPS.map(([k, label]) => `<button type="button" data-type="${k}" aria-pressed="${type === k}">${esc(t(label))}<span class="n">${(all.results[k] || { count: 0 }).count}</span></button>`).join('');
+          const src = one || all;
+          const blocks = GROUPS.filter(([k]) => (type === 'all' || type === k) && src.results[k] && src.results[k].items.length).map(([k, label]) => {
+            const r = src.results[k];
+            const more = type === 'all' && r.count > r.items.length ? `<button type="button" data-type="${k}">${esc(t('See all {n}').replace('{n}', r.count))}</button>` : '';
+            return `<section class="search-group"><h2><span>${esc(t(label))}</span>${more}</h2>${r.items.map((x) => item(k, x, words)).join('')}</section>`;
+          });
+          results.innerHTML = blocks.length ? blocks.join('') : `<p class="search-hint">${esc(t('Nothing found for “{q}”. Try fewer or different words.').replace('{q}', q))}</p>`;
+        } catch (_) {
+          if (mine === seq) results.innerHTML = `<p class="search-hint">${esc(t('Search is not available right now. Please try again.'))}</p>`;
+        }
+      }
+      input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 180); });
+      document.getElementById('searchForm').addEventListener('submit', (e) => { e.preventDefault(); clearTimeout(timer); run(); });
+      document.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-type]');
+        if (!b) return;
+        type = b.dataset.type;
+        run();
+        window.scrollTo({ top: 0 });
+      });
+      // Enter on the box opens the first result.
+      input.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        const first = results.querySelector('.search-item');
+        if (first && input.value.trim()) { e.preventDefault(); location.href = first.href; }
+      });
+      input.focus();
+      if (input.value) run();
+    })();
+  </script>
+</body>
+</html>
